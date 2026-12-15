@@ -1,0 +1,312 @@
+{
+  "case": "Case C",
+  "title": "Celery Worker Crash During Processing",
+  "started_utc": "2026-12-09T05:44:39Z",
+  "worker_stopped_utc": "2026-12-09T05:44:43Z",
+  "worker_restarted_utc": "2026-12-09T05:44:58Z",
+  "pending_observed_utc": "2026-12-09T05:50:15Z",
+  "ended_utc": "2026-12-09T05:52:32Z",
+  "student_id": "ddb6509a-4c30-4288-8fc6-6e3fbf8ffcdd",
+  "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+  "attempt_id": "7027a631-8be4-4103-ad91-c596f8e6a70e",
+  "job_id": "c17783d5-717a-4003-af28-f3a7b14859c8",
+  "mid_flight_evidence": {
+    "redis_db4_llen_while_running": 0,
+    "pg_advisory_waiting_sessions": [
+      {
+        "pid": 4375,
+        "state": "active",
+        "wait_event_type": "Lock",
+        "wait_event": "advisory",
+        "query_prefix": "SELECT pg_advisory_xact_lock(hashtext('bkt:' || $1 || ':' || $2))"
+      }
+    ],
+    "worker_received_logs": [
+      "[2026-12-09 05:44:40,687: INFO/MainProcess] Task ai.analyze_attempt[a6c49e22-f874-47f1-ad88-f455f26ecdcd] received"
+    ],
+    "snapshot_mid": {
+      "timestamp_utc": "2026-12-09T05:44:41Z",
+      "job": {
+        "id": "c17783d5-717a-4003-af28-f3a7b14859c8",
+        "student_id": "ddb6509a-4c30-4288-8fc6-6e3fbf8ffcdd",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "attempt_id": "7027a631-8be4-4103-ad91-c596f8e6a70e",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "RUNNING",
+        "retry_count": 0,
+        "fingerprint": null,
+        "error_message": null,
+        "locked_at": "2026-12-09T05:44:40.689104+00:00",
+        "completed_at": null,
+        "created_at": "2026-12-09T05:44:40.673872+00:00",
+        "updated_at": "2026-12-09T05:44:40.689104+00:00",
+        "result_summary": null
+      },
+      "mastery": [],
+      "mastery_count": 0,
+      "learning_paths": [],
+      "learning_paths_count": 0,
+      "learning_path_items": [],
+      "learning_path_items_count": 0
+    }
+  },
+  "after_crash_evidence": {
+    "redis_db4_llen": 0,
+    "pg_advisory_waiting_after_crash": [],
+    "snapshot_after_crash": {
+      "timestamp_utc": "2026-12-09T05:44:44Z",
+      "job": {
+        "id": "c17783d5-717a-4003-af28-f3a7b14859c8",
+        "student_id": "ddb6509a-4c30-4288-8fc6-6e3fbf8ffcdd",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "attempt_id": "7027a631-8be4-4103-ad91-c596f8e6a70e",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "RUNNING",
+        "retry_count": 0,
+        "fingerprint": null,
+        "error_message": null,
+        "locked_at": "2026-12-09T05:44:40.689104+00:00",
+        "completed_at": null,
+        "created_at": "2026-12-09T05:44:40.673872+00:00",
+        "updated_at": "2026-12-09T05:44:40.689104+00:00",
+        "result_summary": null
+      },
+      "mastery": [],
+      "mastery_count": 0,
+      "learning_paths": [],
+      "learning_paths_count": 0,
+      "learning_path_items": [],
+      "learning_path_items_count": 0
+    }
+  },
+  "after_worker_restart_35s": {
+    "job_status_after_35s": "RUNNING",
+    "redis_db4_llen_after_35s": 0,
+    "celery_redelivered": false
+  },
+  "outbox_recovery": {
+    "pending_recovery_row": {
+      "id": "c17783d5-717a-4003-af28-f3a7b14859c8",
+      "student_id": "ddb6509a-4c30-4288-8fc6-6e3fbf8ffcdd",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "attempt_id": "7027a631-8be4-4103-ad91-c596f8e6a70e",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "PENDING",
+      "retry_count": 0,
+      "fingerprint": null,
+      "error_message": null,
+      "locked_at": null,
+      "completed_at": null,
+      "created_at": "2026-12-09T05:44:40.673872+00:00",
+      "updated_at": "2026-12-09T05:50:14.259977+00:00",
+      "result_summary": null
+    },
+    "final_job": {
+      "id": "c17783d5-717a-4003-af28-f3a7b14859c8",
+      "student_id": "ddb6509a-4c30-4288-8fc6-6e3fbf8ffcdd",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "attempt_id": "7027a631-8be4-4103-ad91-c596f8e6a70e",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "FALLBACK",
+      "retry_count": 0,
+      "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+      "error_message": null,
+      "locked_at": "2026-12-09T05:52:14.504483+00:00",
+      "completed_at": "2026-12-09T05:52:14.511138+00:00",
+      "created_at": "2026-12-09T05:44:40.673872+00:00",
+      "updated_at": "2026-12-09T05:52:14.511138+00:00",
+      "result_summary": {
+        "source": "RULE_BASED",
+        "llm_status": "FALLBACK_RULE_BASED",
+        "items_count": 3,
+        "fallback_used": true,
+        "root_gaps_count": 1,
+        "learning_path_id": "e7ebcd90-a114-4fd3-8b9b-75fe3a0ecd57",
+        "validation_notes": [
+          "FALLBACK_PRE_GUARD"
+        ],
+        "shaky_topics_count": 0,
+        "recommendation_types": [
+          "REMEDIAL_GAP",
+          "MAINTENANCE",
+          "MAINTENANCE"
+        ],
+        "dag_validation_status": "VALID",
+        "downstream_gaps_count": 0,
+        "insufficient_data_count": 0
+      }
+    }
+  },
+  "snapshot_before": {
+    "timestamp_utc": "2026-12-09T05:44:39Z",
+    "job": null,
+    "mastery": [],
+    "mastery_count": 0,
+    "learning_paths": [],
+    "learning_paths_count": 0,
+    "learning_path_items": [],
+    "learning_path_items_count": 0
+  },
+  "snapshot_final": {
+    "timestamp_utc": "2026-12-09T05:52:17Z",
+    "job": {
+      "id": "c17783d5-717a-4003-af28-f3a7b14859c8",
+      "student_id": "ddb6509a-4c30-4288-8fc6-6e3fbf8ffcdd",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "attempt_id": "7027a631-8be4-4103-ad91-c596f8e6a70e",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "FALLBACK",
+      "retry_count": 0,
+      "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+      "error_message": null,
+      "locked_at": "2026-12-09T05:52:14.504483+00:00",
+      "completed_at": "2026-12-09T05:52:14.511138+00:00",
+      "created_at": "2026-12-09T05:44:40.673872+00:00",
+      "updated_at": "2026-12-09T05:52:14.511138+00:00",
+      "result_summary": {
+        "source": "RULE_BASED",
+        "llm_status": "FALLBACK_RULE_BASED",
+        "items_count": 3,
+        "fallback_used": true,
+        "root_gaps_count": 1,
+        "learning_path_id": "e7ebcd90-a114-4fd3-8b9b-75fe3a0ecd57",
+        "validation_notes": [
+          "FALLBACK_PRE_GUARD"
+        ],
+        "shaky_topics_count": 0,
+        "recommendation_types": [
+          "REMEDIAL_GAP",
+          "MAINTENANCE",
+          "MAINTENANCE"
+        ],
+        "dag_validation_status": "VALID",
+        "downstream_gaps_count": 0,
+        "insufficient_data_count": 0
+      }
+    },
+    "mastery": [
+      {
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T05:52:14.511138+00:00"
+      },
+      {
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T05:52:14.511138+00:00"
+      },
+      {
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.173,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T05:52:14.511138+00:00"
+      }
+    ],
+    "mastery_count": 3,
+    "learning_paths": [
+      {
+        "id": "e7ebcd90-a114-4fd3-8b9b-75fe3a0ecd57",
+        "student_id": "ddb6509a-4c30-4288-8fc6-6e3fbf8ffcdd",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "generated_by_job_id": "c17783d5-717a-4003-af28-f3a7b14859c8",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "created_at": "2026-12-09T05:52:14.511138+00:00"
+      }
+    ],
+    "learning_paths_count": 1,
+    "learning_path_items": [
+      {
+        "learning_path_id": "e7ebcd90-a114-4fd3-8b9b-75fe3a0ecd57",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "REVIEW_MATERIAL",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "e7ebcd90-a114-4fd3-8b9b-75fe3a0ecd57",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "e7ebcd90-a114-4fd3-8b9b-75fe3a0ecd57",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      }
+    ],
+    "learning_path_items_count": 3
+  },
+  "logs_tail": {
+    "api": [
+      "[05:45:46 INF] HTTP GET /health responded 200 in 1.1900 ms",
+      "[05:46:01 INF] HTTP GET /health responded 200 in 1.5698 ms",
+      "[05:46:16 INF] HTTP GET /health responded 200 in 1.1347 ms",
+      "[05:46:31 INF] HTTP GET /health responded 200 in 1.4767 ms",
+      "[05:46:46 INF] HTTP GET /health responded 200 in 1.0697 ms",
+      "[05:47:01 INF] HTTP GET /health responded 200 in 1.3303 ms",
+      "[05:47:16 INF] HTTP GET /health responded 200 in 1.2274 ms",
+      "[05:47:31 INF] HTTP GET /health responded 200 in 1.6905 ms",
+      "[05:47:46 INF] HTTP GET /health responded 200 in 1.2262 ms",
+      "[05:48:01 INF] HTTP GET /health responded 200 in 1.5818 ms",
+      "[05:48:17 INF] HTTP GET /health responded 200 in 0.8835 ms",
+      "[05:48:32 INF] HTTP GET /health responded 200 in 1.6848 ms",
+      "[05:48:47 INF] HTTP GET /health responded 200 in 1.6975 ms",
+      "[05:49:02 INF] HTTP GET /health responded 200 in 1.2486 ms",
+      "[05:49:17 INF] HTTP GET /health responded 200 in 1.3904 ms",
+      "[05:49:32 INF] HTTP GET /health responded 200 in 2.5043 ms",
+      "[05:49:47 INF] HTTP GET /health responded 200 in 1.5711 ms",
+      "[05:50:02 INF] HTTP GET /health responded 200 in 1.1238 ms",
+      "[05:50:17 INF] HTTP GET /health responded 200 in 4.8816 ms",
+      "[05:50:32 INF] HTTP GET /health responded 200 in 1.4709 ms",
+      "[05:50:47 INF] HTTP GET /health responded 200 in 1.4248 ms",
+      "[05:51:02 INF] HTTP GET /health responded 200 in 1.5370 ms",
+      "[05:51:17 INF] HTTP GET /health responded 200 in 1.1035 ms",
+      "[05:51:32 INF] HTTP GET /health responded 200 in 1.3416 ms",
+      "[05:51:47 INF] HTTP GET /health responded 200 in 1.5422 ms",
+      "[05:52:02 INF] HTTP GET /health responded 200 in 1.3781 ms",
+      "[05:52:14 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze",
+      "[05:52:14 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze",
+      "[05:52:14 INF] Received HTTP response headers after 13.0947ms - 202",
+      "[05:52:14 INF] End processing HTTP request after 13.8263ms - 202"
+    ],
+    "ai_worker_recovery": [
+      "[2026-12-09 05:52:14,435: INFO/MainProcess] Task ai.analyze_attempt[8dbf8438-974f-42a3-801f-32be0ef44cf2] received",
+      "[2026-12-09 05:52:14,572: INFO/ForkPoolWorker-2] AI job completed: job_id=c17783d5-717a-4003-af28-f3a7b14859c8 student_ref=stu_fe18b99d6071 subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']",
+      "[2026-12-09 05:52:14,578: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[8dbf8438-974f-42a3-801f-32be0ef44cf2] succeeded in 0.13635203299963905s: {'status': 'FALLBACK', 'learning_path_id': 'e7ebcd90-a114-4fd3-8b9b-75fe3a0ecd57', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}"
+    ]
+  },
+  "pre_totals": {
+    "users": 29,
+    "classes": 4,
+    "quizzes": 10,
+    "quiz_attempts": 40,
+    "ai_analysis_jobs": 43,
+    "student_topic_mastery": 69,
+    "learning_paths": 39,
+    "learning_path_items": 117
+  },
+  "post_totals": {
+    "users": 30,
+    "classes": 4,
+    "quizzes": 10,
+    "quiz_attempts": 41,
+    "ai_analysis_jobs": 44,
+    "student_topic_mastery": 72,
+    "learning_paths": 40,
+    "learning_path_items": 120
+  },
+  "verdict": "PASS WITH LIMITATIONS – Celery message not redelivered; DB outbox recovery succeeded"
+}

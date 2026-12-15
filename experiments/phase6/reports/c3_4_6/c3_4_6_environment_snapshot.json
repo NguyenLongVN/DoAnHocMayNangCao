@@ -1,0 +1,226 @@
+{
+  "preflight_utc": "2026-12-09T15:58:21Z",
+  "preflight_env": {
+    "containers": [
+      {
+        "name": "aiclassroom-ai-service",
+        "service": "ai-service",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-ai-worker",
+        "service": "ai-worker",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-api",
+        "service": "api",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-postgres",
+        "service": "postgres",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-redis",
+        "service": "redis",
+        "state": "running",
+        "health": "healthy"
+      }
+    ],
+    "all_healthy": true,
+    "api_health": {
+      "status_code": 200,
+      "body": {
+        "status": "Healthy",
+        "totalDurationMs": 1.5782,
+        "checks": [
+          {
+            "name": "postgresql",
+            "status": "Healthy",
+            "durationMs": 0.5448,
+            "error": null
+          },
+          {
+            "name": "redis",
+            "status": "Healthy",
+            "durationMs": 1.488,
+            "error": null
+          }
+        ]
+      }
+    },
+    "ai_health": {
+      "status_code": 200,
+      "body": {
+        "status": "ok",
+        "service": "ai-service"
+      }
+    },
+    "celery_ping_ok": true,
+    "celery_has_analyze_task": true,
+    "ai_service_current_db": "aiclassroom_phase6_test",
+    "ai_worker_current_db": "aiclassroom_phase6_test",
+    "pg_stat_activity_summary": [
+      {
+        "datname": "aiclassroom_phase6_test",
+        "state": "idle",
+        "cnt": 5
+      }
+    ],
+    "redis_db_keys": {
+      "db_0": 92,
+      "db_1": 3,
+      "db_2": 13,
+      "db_3": 11,
+      "db_4": 4,
+      "db_5": 100
+    },
+    "old_db": {
+      "ai_jobs_by_status": [
+        {
+          "status": "CANCELLED",
+          "cnt": 6
+        },
+        {
+          "status": "PENDING",
+          "cnt": 22
+        }
+      ],
+      "learning_paths_count": 9,
+      "phase6_leak_count": 0
+    },
+    "bkt_runtime": {
+      "p_l0": 0.25,
+      "p_t": 0.15,
+      "p_g": 0.25,
+      "p_s": 0.1,
+      "p_f": 0.03,
+      "correct_threshold": 0.7
+    },
+    "bkt_matches_baseline": true,
+    "gemini": {
+      "live_status": "BLOCKED / NOT RUN",
+      "key_set": false,
+      "model": "gemini-2.5-flash"
+    }
+  },
+  "postflight_utc": "2026-12-09T15:59:22Z",
+  "postflight_env": {
+    "containers": [
+      {
+        "name": "aiclassroom-ai-service",
+        "service": "ai-service",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-ai-worker",
+        "service": "ai-worker",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-api",
+        "service": "api",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-postgres",
+        "service": "postgres",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-redis",
+        "service": "redis",
+        "state": "running",
+        "health": "healthy"
+      }
+    ],
+    "all_healthy": true,
+    "api_health": {
+      "status_code": 200,
+      "body": {
+        "status": "Healthy",
+        "totalDurationMs": 1.0333,
+        "checks": [
+          {
+            "name": "postgresql",
+            "status": "Healthy",
+            "durationMs": 0.4388,
+            "error": null
+          },
+          {
+            "name": "redis",
+            "status": "Healthy",
+            "durationMs": 0.9585,
+            "error": null
+          }
+        ]
+      }
+    },
+    "ai_health": {
+      "status_code": 200,
+      "body": {
+        "status": "ok",
+        "service": "ai-service"
+      }
+    },
+    "celery_ping_ok": true,
+    "celery_has_analyze_task": true,
+    "ai_service_current_db": "aiclassroom_phase6_test",
+    "ai_worker_current_db": "aiclassroom_phase6_test",
+    "pg_stat_activity_summary": [
+      {
+        "datname": "aiclassroom_phase6_test",
+        "state": "idle",
+        "cnt": 4
+      }
+    ],
+    "redis_db_keys": {
+      "db_0": 92,
+      "db_1": 3,
+      "db_2": 13,
+      "db_3": 15,
+      "db_4": 4,
+      "db_5": 104
+    },
+    "old_db": {
+      "ai_jobs_by_status": [
+        {
+          "status": "CANCELLED",
+          "cnt": 6
+        },
+        {
+          "status": "PENDING",
+          "cnt": 22
+        }
+      ],
+      "learning_paths_count": 9,
+      "phase6_leak_count": 0
+    },
+    "bkt_runtime": {
+      "p_l0": 0.25,
+      "p_t": 0.15,
+      "p_g": 0.25,
+      "p_s": 0.1,
+      "p_f": 0.03,
+      "correct_threshold": 0.7
+    },
+    "bkt_matches_baseline": true,
+    "gemini": {
+      "live_status": "BLOCKED / NOT RUN",
+      "key_set": false,
+      "model": "gemini-2.5-flash"
+    }
+  },
+  "pending_or_running_remaining": [],
+  "git_diff_stat": ""
+}

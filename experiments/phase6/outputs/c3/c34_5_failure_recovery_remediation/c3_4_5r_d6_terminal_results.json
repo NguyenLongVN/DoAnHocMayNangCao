@@ -1,0 +1,104 @@
+{
+  "test": "D6_terminal_state_protection",
+  "started_utc": "2026-12-09T15:20:46Z",
+  "ended_utc": "2026-12-09T15:21:07Z",
+  "http_statuses": {
+    "DONE": 202,
+    "FALLBACK": 202,
+    "CANCELLED": 202,
+    "FAILED": 202
+  },
+  "sample_jobs_before": {
+    "DONE": {
+      "id": "0acd6c63-80ee-4f44-ad17-1bad568a0cd1",
+      "student_id": "531c0e8f-ebe9-460c-9cee-6e8683bc2aca",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "status": "DONE",
+      "retry_count": 0,
+      "error_message": null,
+      "completed_at": "2026-12-09T05:02:03.847116+00:00"
+    },
+    "FALLBACK": {
+      "id": "2cf69326-a3d3-4635-a597-4755e7ae4a83",
+      "student_id": "776e372c-d96f-4430-977b-79baeaedf963",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "status": "FALLBACK",
+      "retry_count": 0,
+      "error_message": null,
+      "completed_at": "2026-12-09T15:20:14.514544+00:00"
+    },
+    "CANCELLED": {
+      "id": "5033e483-9844-4e43-98d1-2f74028749e2",
+      "student_id": "531c0e8f-ebe9-460c-9cee-6e8683bc2aca",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "status": "CANCELLED",
+      "retry_count": 0,
+      "error_message": null,
+      "completed_at": null
+    },
+    "FAILED": {
+      "id": "628a7fb4-4551-4770-9ac1-0c7a6b60daad",
+      "student_id": "67929579-d99c-45a6-a9e1-214df30a824f",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "status": "FAILED",
+      "retry_count": 3,
+      "error_message": "[RETRY_EXHAUSTED 3/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request\n[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]\n[parameters: {'student_id': '[PHONE_REDACTED]-d99c-45a6-a9e1-214df30a824f', 'class_id': '94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e'}]\n(Background on this error at: [URL_REDACTED]",
+      "completed_at": "2026-12-09T15:10:14.220899+00:00"
+    }
+  },
+  "sample_jobs_after": {
+    "DONE": {
+      "id": "0acd6c63-80ee-4f44-ad17-1bad568a0cd1",
+      "status": "DONE",
+      "retry_count": 0,
+      "completed_at": "2026-12-09T05:02:03.847116+00:00",
+      "error_message": null
+    },
+    "FALLBACK": {
+      "id": "2cf69326-a3d3-4635-a597-4755e7ae4a83",
+      "status": "FALLBACK",
+      "retry_count": 0,
+      "completed_at": "2026-12-09T15:20:14.514544+00:00",
+      "error_message": null
+    },
+    "CANCELLED": {
+      "id": "5033e483-9844-4e43-98d1-2f74028749e2",
+      "status": "CANCELLED",
+      "retry_count": 0,
+      "completed_at": null,
+      "error_message": null
+    },
+    "FAILED": {
+      "id": "628a7fb4-4551-4770-9ac1-0c7a6b60daad",
+      "status": "FAILED",
+      "retry_count": 3,
+      "completed_at": "2026-12-09T15:10:14.220899+00:00",
+      "error_message": "[RETRY_EXHAUSTED 3/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request\n[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]\n[parameters: {'student_id': '[PHONE_REDACTED]-d99c-45a6-a9e1-214df30a824f', 'class_id': '94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e'}]\n(Background on this error at: [URL_REDACTED]"
+    }
+  },
+  "mastery_counts_before": {
+    "DONE": 3,
+    "FALLBACK": 3,
+    "CANCELLED": 3,
+    "FAILED": 0
+  },
+  "mastery_counts_after": {
+    "DONE": 3,
+    "FALLBACK": 3,
+    "CANCELLED": 3,
+    "FAILED": 0
+  },
+  "lp_counts_before": {
+    "DONE": 1,
+    "FALLBACK": 1,
+    "CANCELLED": 1,
+    "FAILED": 0
+  },
+  "lp_counts_after": {
+    "DONE": 1,
+    "FALLBACK": 1,
+    "CANCELLED": 1,
+    "FAILED": 0
+  },
+  "verdict": "PASS"
+}

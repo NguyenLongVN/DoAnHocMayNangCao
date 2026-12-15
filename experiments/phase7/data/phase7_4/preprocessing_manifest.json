@@ -1,0 +1,29 @@
+{
+  "created_utc": "2026-12-10T03:41:27Z",
+  "source_csv": "datasets/phase7/assistments_2012_2013/2012-2013-data-with-predictions-4-final.csv",
+  "source_sha256_verified": "1d06aee9e649c5ba9db49052fe9a86e68d0c3ccb4709a7487289d7721f5464db",
+  "processed_parquet": "experiments/phase7/data/phase7_4/processed_observations.parquet",
+  "filtering_counts": {
+    "raw_rows": 6123270,
+    "dropped_missing_user_id": 0,
+    "dropped_missing_skill_id": 3411457,
+    "dropped_invalid_correct": 0,
+    "dropped_fractional_correct": 211,
+    "dropped_invalid_start_time": 0,
+    "dropped_duplicates": 0,
+    "final_valid_rows": 2711602
+  },
+  "end_before_start_policy": {
+    "count_in_kept_rows": 376,
+    "policy": "Kept using valid start_time; end_time is not used in delta_days calculation."
+  },
+  "tie_breaker_policy": "Sorted deterministically by (student_id, skill_id, start_ts_ns, problem_log_id).",
+  "summary": {
+    "unique_students": 29018,
+    "unique_skills": 265,
+    "total_sequences": 378628,
+    "correct_1": 1885667,
+    "correct_0": 825935,
+    "positive_rate": 0.695407
+  }
+}

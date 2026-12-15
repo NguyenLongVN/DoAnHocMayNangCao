@@ -1,0 +1,75 @@
+{
+  "total_sequences": 378661,
+  "sequence_length_counts": {
+    "len_1": 85340,
+    "len_2": 45459,
+    "len_ge_3": 247862,
+    "len_ge_5": 166609,
+    "len_ge_10": 79175
+  },
+  "sequence_length_stats": {
+    "min": 1.0,
+    "p25": 2.0,
+    "median": 4.0,
+    "mean": 7.161585,
+    "p75": 8.0,
+    "p90": 16.0,
+    "p95": 24.0,
+    "max": 335.0
+  },
+  "students_with_ge_2_seqs_len_ge_3": 21490,
+  "students_with_ge_2_seqs_len_ge_5": 17793,
+  "total_transitions": 2333152,
+  "all_transitions_gap_stats_days": {
+    "min": 0.0,
+    "p25": 0.000266,
+    "median": 0.000729,
+    "mean": 4.620738,
+    "p75": 0.003461,
+    "p90": 11.097936,
+    "p95": 27.200091,
+    "max": 361.509155
+  },
+  "positive_transitions_count": 2333086,
+  "positive_transitions_gap_stats_days": {
+    "min": 3e-06,
+    "p25": 0.000266,
+    "median": 0.000729,
+    "mean": 4.620869,
+    "p75": 0.003461,
+    "p90": 11.098611,
+    "p95": 27.201768,
+    "max": 361.509155
+  },
+  "gap_duration_buckets": {
+    "eq_0": 66,
+    "gt_0_lt_1h": 1903525,
+    "1h_to_6h": 15100,
+    "6h_to_24h": 28597,
+    "1d_to_3d": 39685,
+    "3d_to_7d": 65531,
+    "7d_to_14d": 81566,
+    "14d_to_30d": 98289,
+    "ge_30d": 100793
+  },
+  "per_sequence_max_gap_stats_days": {
+    "min": 0.0,
+    "p25": 0.000185,
+    "median": 0.002743,
+    "mean": 18.70381,
+    "p75": 19.812407,
+    "p90": 62.861632,
+    "p95": 98.012986,
+    "max": 361.509155
+  },
+  "per_student_max_gap_stats_days": {
+    "min": 0.0,
+    "p25": 0.003116,
+    "median": 5.356858,
+    "mean": 42.877416,
+    "p75": 61.324766,
+    "p90": 147.151527,
+    "p95": 209.979255,
+    "max": 361.509155
+  }
+}

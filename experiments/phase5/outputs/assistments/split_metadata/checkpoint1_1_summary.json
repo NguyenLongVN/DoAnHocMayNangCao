@@ -1,0 +1,292 @@
+{
+  "config": {
+    "experiment_name": "phase5_checkpoint1_1_assistments_preprocessing",
+    "random_seed": 42,
+    "dataset": {
+      "name": "assistments_2015_skill_builders",
+      "csv_path": "datasets/phase5/assistments/2015_100_skill_builders_main_problems.csv",
+      "expected_columns": [
+        "user_id",
+        "log_id",
+        "sequence_id",
+        "correct"
+      ],
+      "license_status": "DEFERRED / NOT VERIFIED"
+    },
+    "experiment_a": {
+      "name": "A_threshold_0_70",
+      "threshold": 0.7,
+      "keep_fractional": true
+    },
+    "experiment_b": {
+      "name": "B_strict_binary",
+      "allowed_values": [
+        0.0,
+        1.0
+      ],
+      "drop_fractional": true
+    },
+    "common_cohort": {
+      "min_interactions_per_student": 2,
+      "min_distinct_skills_per_student": 1,
+      "rationale": "BKT next-step evaluation requires sequential transitions within a student; requiring >= 2 valid observations per student in both A and B prevents single-attempt students created by strict fractional filtering from distorting A/B comparisons, while keeping min_distinct_skills_per_student=1 preserves single-skill learners.\n"
+    },
+    "split": {
+      "strategy": "group_by_student",
+      "train_ratio": 0.7,
+      "val_ratio": 0.15,
+      "test_ratio": 0.15,
+      "seed": 42
+    },
+    "outputs": {
+      "base_dir": "experiments/phase5/outputs/assistments"
+    }
+  },
+  "validation": {
+    "rows": 708631,
+    "columns": [
+      "user_id",
+      "log_id",
+      "sequence_id",
+      "correct"
+    ],
+    "dtypes": {
+      "user_id": "int64",
+      "log_id": "int64",
+      "sequence_id": "int64",
+      "correct": "float64"
+    },
+    "unique_students": 19917,
+    "unique_sequences": 100,
+    "unique_log_ids": 708631,
+    "unique_user_sequence_pairs": 124936,
+    "null_counts": {
+      "user_id": 0,
+      "log_id": 0,
+      "sequence_id": 0,
+      "correct": 0
+    },
+    "exact_duplicates": 0,
+    "duplicate_log_id": 0,
+    "log_id_non_positive": 0,
+    "log_id_non_monotonic_within_user_file_order": 0,
+    "correct_summary": {
+      "exact_zero_count": 183422,
+      "exact_one_count": 500379,
+      "fractional_count": 24830,
+      "fractional_pct": 3.5039392857495653,
+      "out_of_range_count": 0,
+      "invalid_parse_count": 0,
+      "min": 0.0,
+      "max": 1.0,
+      "mean": 0.7255015421790271,
+      "value_counts": {
+        "1.0": 500379,
+        "0.0": 183422,
+        "0.666666667": 15981,
+        "0.333333333": 8383,
+        "0.75": 282,
+        "0.5": 101,
+        "0.25": 75,
+        "0.9": 3,
+        "0.8": 2,
+        "0.2": 2,
+        "0.1": 1
+      }
+    },
+    "interactions_per_student": {
+      "count": 19917,
+      "min": 1.0,
+      "p25": 9.0,
+      "median": 21.0,
+      "mean": 35.57920369533564,
+      "p75": 46.0,
+      "p95": 116.0,
+      "max": 632.0
+    },
+    "interactions_per_sequence": {
+      "count": 100,
+      "min": 268.0,
+      "p25": 3194.0,
+      "median": 6522.5,
+      "mean": 7086.31,
+      "p75": 9858.0,
+      "p95": 16004.55,
+      "max": 22115.0
+    },
+    "interactions_per_student_sequence": {
+      "count": 124936,
+      "min": 1.0,
+      "p25": 3.0,
+      "median": 4.0,
+      "mean": 5.671952039444196,
+      "p75": 7.0,
+      "p95": 14.0,
+      "max": 130.0
+    }
+  },
+  "experiment_a_full": {
+    "rows_initial": 708631,
+    "dropped_nulls": 0,
+    "dropped_out_of_range_scores": 0,
+    "dropped_exact_duplicates": 0,
+    "dropped_duplicate_interaction_order": 0,
+    "rows_after_sanitize": 708631,
+    "threshold": 0.7,
+    "rows": 708631,
+    "unique_students": 19917,
+    "unique_skills": 100,
+    "fractional_kept_count": 24830,
+    "fractional_mapped_to_1": 287,
+    "fractional_mapped_to_0": 24543,
+    "positive_count": 500666,
+    "negative_count": 207965,
+    "positive_rate": 0.7065256812078501,
+    "raw_score_mean": 0.7255015421790271
+  },
+  "experiment_b_full": {
+    "rows_initial": 708631,
+    "dropped_nulls": 0,
+    "dropped_out_of_range_scores": 0,
+    "dropped_exact_duplicates": 0,
+    "dropped_duplicate_interaction_order": 0,
+    "rows_after_sanitize": 708631,
+    "rows_before_strict_filter": 708631,
+    "rows_after_strict_filter": 683801,
+    "fractional_dropped_count": 24830,
+    "fractional_dropped_pct": 3.5039392857495653,
+    "students_before_strict_filter": 19917,
+    "students_after_strict_filter": 19840,
+    "students_dropped_zero_remaining_count": 77,
+    "skills_before_strict_filter": 100,
+    "skills_after_strict_filter": 100,
+    "positive_count": 500379,
+    "negative_count": 183422,
+    "positive_rate": 0.7317611410337218
+  },
+  "a_full_summary": {
+    "rows": 708631,
+    "unique_students": 19917,
+    "unique_skills": 100,
+    "positive_count": 500666,
+    "negative_count": 207965,
+    "positive_rate": 0.7065256812078501,
+    "raw_score_mean": 0.7255015421790271,
+    "fractional_count": 24830,
+    "interactions_per_student_min": 1,
+    "interactions_per_student_median": 21.0,
+    "interactions_per_student_mean": 35.57920369533564,
+    "interactions_per_student_max": 632
+  },
+  "b_full_summary": {
+    "rows": 683801,
+    "unique_students": 19840,
+    "unique_skills": 100,
+    "positive_count": 500379,
+    "negative_count": 183422,
+    "positive_rate": 0.7317611410337218,
+    "raw_score_mean": 0.7317611410337218,
+    "fractional_count": 0,
+    "interactions_per_student_min": 1,
+    "interactions_per_student_median": 20.0,
+    "interactions_per_student_mean": 34.46577620967742,
+    "interactions_per_student_max": 618
+  },
+  "common_cohort": {
+    "min_interactions_per_student": 2,
+    "min_distinct_skills_per_student": 1,
+    "students_any_a": 19917,
+    "students_any_b": 19840,
+    "students_any_common": 19840,
+    "students_eligible_a": 19424,
+    "students_eligible_b": 19350,
+    "students_common_eligible": 19350,
+    "students_excluded_from_a_full": 567,
+    "students_excluded_from_b_full": 490,
+    "a_common_summary": {
+      "rows": 707954,
+      "unique_students": 19350,
+      "unique_skills": 100,
+      "positive_count": 500593,
+      "negative_count": 207361,
+      "positive_rate": 0.7070982012955644,
+      "raw_score_mean": 0.7259512388316924,
+      "fractional_count": 24643,
+      "interactions_per_student_min": 2,
+      "interactions_per_student_median": 22.0,
+      "interactions_per_student_mean": 36.58677002583979,
+      "interactions_per_student_max": 632
+    },
+    "b_common_summary": {
+      "rows": 683311,
+      "unique_students": 19350,
+      "unique_skills": 100,
+      "positive_count": 500307,
+      "negative_count": 183004,
+      "positive_rate": 0.7321805151680567,
+      "raw_score_mean": 0.7321805151680567,
+      "fractional_count": 0,
+      "interactions_per_student_min": 2,
+      "interactions_per_student_median": 21.0,
+      "interactions_per_student_mean": 35.31322997416021,
+      "interactions_per_student_max": 618
+    }
+  },
+  "split_verification": {
+    "total_common_students": 19350,
+    "a_b_exact_student_parity_across_all_splits": true,
+    "zero_student_leakage": true,
+    "leakage_overlap_counts": {
+      "train_val_a": 0,
+      "train_test_a": 0,
+      "val_test_a": 0,
+      "train_val_b": 0,
+      "train_test_b": 0,
+      "val_test_b": 0
+    },
+    "splits": {
+      "train": {
+        "students": 13545,
+        "student_pct": 70.0,
+        "target_pct": 70.0,
+        "student_pct_diff_pp": 0.0,
+        "a_common_rows": 501392,
+        "a_common_rows_pct": 70.82268056964153,
+        "a_common_positive_rate": 0.7084955483932731,
+        "a_common_skills": 100,
+        "b_common_rows": 484083,
+        "b_common_rows_pct": 70.84373001459072,
+        "b_common_positive_rate": 0.7333225913737933,
+        "b_common_skills": 100
+      },
+      "val": {
+        "students": 2902,
+        "student_pct": 14.997416020671835,
+        "target_pct": 15.0,
+        "student_pct_diff_pp": -0.002583979328164787,
+        "a_common_rows": 103724,
+        "a_common_rows_pct": 14.651234402235175,
+        "a_common_positive_rate": 0.7022097103852531,
+        "a_common_skills": 100,
+        "b_common_rows": 100134,
+        "b_common_rows_pct": 14.654235040852553,
+        "b_common_positive_rate": 0.727145624862684,
+        "b_common_skills": 100
+      },
+      "test": {
+        "students": 2903,
+        "student_pct": 15.002583979328165,
+        "target_pct": 15.0,
+        "student_pct_diff_pp": 0.002583979328164787,
+        "a_common_rows": 102838,
+        "a_common_rows_pct": 14.526085028123296,
+        "a_common_positive_rate": 0.7052159707501118,
+        "a_common_skills": 100,
+        "b_common_rows": 99094,
+        "b_common_rows_pct": 14.502034944556724,
+        "b_common_positive_rate": 0.7316891032756776,
+        "b_common_skills": 100
+      }
+    }
+  }
+}

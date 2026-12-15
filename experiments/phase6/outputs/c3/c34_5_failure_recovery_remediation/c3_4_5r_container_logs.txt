@@ -1,0 +1,548 @@
+===== aiclassroom-api (last 180 lines) =====
+[15:13:00 INF] HTTP POST /api/v1/attempts/38e4522e-f332-4d98-9058-bfddadfdde3f/submit responded 200 in 13.7625 ms
+[15:13:00 INF] Received HTTP response headers after 4.775ms - 202
+[15:13:00 INF] End processing HTTP request after 5.1183ms - 202
+[15:13:04 INF] HTTP GET /health responded 200 in 1.4630 ms
+[15:13:19 INF] HTTP GET /health responded 200 in 1.7395 ms
+[15:13:34 INF] HTTP GET /health responded 200 in 1.0471 ms
+[15:13:50 INF] HTTP GET /health responded 200 in 1.3429 ms
+[15:14:05 INF] HTTP GET /health responded 200 in 1.6736 ms
+[15:14:20 INF] HTTP GET /health responded 200 in 1.4905 ms
+[15:14:35 INF] HTTP GET /health responded 200 in 1.4909 ms
+[15:14:50 INF] HTTP GET /health responded 200 in 1.1440 ms
+[15:15:05 INF] HTTP GET /health responded 200 in 1.3704 ms
+[15:15:20 INF] HTTP GET /health responded 200 in 1.0943 ms
+[15:15:35 INF] HTTP GET /health responded 200 in 1.2933 ms
+[15:15:50 INF] HTTP GET /health responded 200 in 1.4089 ms
+[15:16:05 INF] HTTP GET /health responded 200 in 1.3735 ms
+[15:16:14 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:16:14 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:16:14 INF] Received HTTP response headers after 6.767ms - 202
+[15:16:14 INF] End processing HTTP request after 7.1435ms - 202
+[15:16:15 INF] HTTP GET /health responded 200 in 0.9657 ms
+[15:16:20 INF] HTTP GET /health responded 200 in 1.1204 ms
+[15:16:30 INF] HTTP GET /health responded 200 in 1.0984 ms
+[15:16:35 INF] HTTP GET /health responded 200 in 1.6092 ms
+[15:16:45 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 8.5250 ms
+[15:16:45 INF] HTTP GET /api/v1/classes responded 200 in 6.4192 ms
+[15:16:45 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e responded 200 in 5.0030 ms
+[15:16:45 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/quizzes responded 200 in 4.7191 ms
+[15:16:45 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 58.9380 ms
+[15:16:45 INF] HTTP GET /api/v1/classes responded 200 in 6.0415 ms
+[15:16:45 INF] HTTP POST /api/v1/classes/join responded 200 in 50.5116 ms
+[15:16:46 INF] HTTP POST /api/v1/quizzes/43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0/attempts responded 200 in 38.4306 ms
+[15:16:46 INF] HTTP PATCH /api/v1/attempts/93be51aa-9f48-445d-b1ac-11aafb3fa19c/answers responded 200 in 66.5652 ms
+[15:16:46 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:16:46 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:16:46 INF] HTTP POST /api/v1/attempts/93be51aa-9f48-445d-b1ac-11aafb3fa19c/submit responded 200 in 14.5265 ms
+[15:16:50 WRN] Deferred AI job dispatch for JobId=2cf69326-a3d3-4635-a597-4755e7ae4a83; sweeper will retry.
+System.Net.Http.HttpRequestException: Name or service not known (ai-service:8000)
+ ---> System.Net.Sockets.SocketException (0xFFFDFFFF): Name or service not known
+   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.ThrowException(SocketError error, CancellationToken cancellationToken)
+   at System.Net.Sockets.Socket.AwaitableSocketAsyncEventArgs.System.Threading.Tasks.Sources.IValueTaskSource.GetResult(Int16 token)
+   at System.Net.Sockets.Socket.<ConnectAsync>g__WaitForConnectWithCancellation|285_0(AwaitableSocketAsyncEventArgs saea, ValueTask connectTask, CancellationToken cancellationToken)
+   at System.Net.Http.HttpConnectionPool.ConnectToTcpHostAsync(String host, Int32 port, HttpRequestMessage initialRequest, Boolean async, CancellationToken cancellationToken)
+   --- End of inner exception stack trace ---
+   at System.Net.Http.HttpConnectionPool.ConnectToTcpHostAsync(String host, Int32 port, HttpRequestMessage initialRequest, Boolean async, CancellationToken cancellationToken)
+   at System.Net.Http.HttpConnectionPool.ConnectAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+   at System.Net.Http.HttpConnectionPool.CreateHttp11ConnectionAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+   at System.Net.Http.HttpConnectionPool.AddHttp11ConnectionAsync(QueueItem queueItem)
+   at System.Threading.Tasks.TaskCompletionSourceWithCancellation`1.WaitWithCancellationAsync(CancellationToken cancellationToken)
+   at System.Net.Http.HttpConnectionPool.SendWithVersionDetectionAndRetryAsync(HttpRequestMessage request, Boolean async, Boolean doRequestAuth, CancellationToken cancellationToken)
+   at System.Net.Http.DiagnosticsHandler.SendAsyncCore(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+   at System.Net.Http.RedirectHandler.SendAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)
+   at Microsoft.Extensions.Http.Logging.LoggingHttpMessageHandler.<SendCoreAsync>g__Core|5_0(HttpRequestMessage request, Boolean useAsync, CancellationToken cancellationToken)
+   at Microsoft.Extensions.Http.Logging.LoggingScopeHttpMessageHandler.<SendCoreAsync>g__Core|5_0(HttpRequestMessage request, Boolean useAsync, CancellationToken cancellationToken)
+   at System.Net.Http.HttpClient.<SendAsync>g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)
+   at Modules.LearningPath.Application.AiAnalysisDispatcher.DispatchJobToAiServiceAsync(Guid jobId, CancellationToken ct) in /src/Modules/LearningPath/Application/AiAnalysisDispatcher.cs:line 56
+[15:16:50 INF] HTTP GET /health responded 200 in 1.8179 ms
+[15:17:05 INF] HTTP GET /health responded 200 in 1.2552 ms
+[15:17:20 INF] HTTP GET /health responded 200 in 1.2882 ms
+[15:17:35 INF] HTTP GET /health responded 200 in 1.5201 ms
+[15:17:50 INF] HTTP GET /health responded 200 in 1.0407 ms
+[15:18:05 INF] HTTP GET /health responded 200 in 1.2526 ms
+[15:18:20 INF] HTTP GET /health responded 200 in 1.4208 ms
+[15:18:35 INF] HTTP GET /health responded 200 in 1.1524 ms
+[15:18:50 INF] HTTP GET /health responded 200 in 1.5277 ms
+[15:19:06 INF] HTTP GET /health responded 200 in 1.1434 ms
+[15:19:21 INF] HTTP GET /health responded 200 in 0.9533 ms
+[15:19:36 INF] HTTP GET /health responded 200 in 0.9119 ms
+[15:19:51 INF] HTTP GET /health responded 200 in 1.4408 ms
+[15:20:06 INF] HTTP GET /health responded 200 in 1.5612 ms
+[15:20:14 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:20:14 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:20:14 INF] Received HTTP response headers after 44.9928ms - 202
+[15:20:14 INF] End processing HTTP request after 45.3145ms - 202
+[15:20:17 INF] HTTP GET /health responded 200 in 1.0966 ms
+[15:20:21 INF] HTTP GET /health responded 200 in 1.2041 ms
+[15:20:32 INF] HTTP GET /health responded 200 in 0.9731 ms
+[15:20:36 INF] HTTP GET /health responded 200 in 1.2434 ms
+[15:20:51 INF] HTTP GET /health responded 200 in 1.0666 ms
+[15:20:53 INF] HTTP GET /health responded 200 in 1.2000 ms
+[15:21:06 INF] HTTP GET /health responded 200 in 1.1289 ms
+[15:21:07 INF] HTTP GET /health responded 200 in 1.4184 ms
+[15:21:21 INF] HTTP GET /health responded 200 in 1.7644 ms
+[15:21:22 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 8.7044 ms
+[15:21:22 INF] HTTP GET /api/v1/classes responded 200 in 6.0668 ms
+[15:21:22 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e responded 200 in 3.8195 ms
+[15:21:22 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/quizzes responded 200 in 3.1316 ms
+[15:21:22 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 46.1678 ms
+[15:21:22 INF] HTTP GET /api/v1/classes responded 200 in 3.4011 ms
+[15:21:22 INF] HTTP POST /api/v1/classes/join responded 200 in 47.7701 ms
+[15:21:25 INF] HTTP POST /api/v1/quizzes/43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0/attempts responded 200 in 34.9873 ms
+[15:21:25 INF] HTTP PATCH /api/v1/attempts/c6947435-e8a1-4e2f-a648-a2d1e2dbfc21/answers responded 200 in 97.6958 ms
+[15:21:25 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:21:25 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:21:25 INF] HTTP POST /api/v1/attempts/c6947435-e8a1-4e2f-a648-a2d1e2dbfc21/submit responded 200 in 13.9574 ms
+[15:21:25 INF] Received HTTP response headers after 4.5819ms - 202
+[15:21:25 INF] End processing HTTP request after 4.8782ms - 202
+[15:21:26 INF] HTTP POST /api/v1/quizzes/43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0/attempts responded 200 in 32.7565 ms
+[15:21:26 INF] HTTP PATCH /api/v1/attempts/98e29a3f-dcd2-472c-a5a1-d4c502ca412a/answers responded 200 in 61.8336 ms
+[15:21:26 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:21:26 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:21:26 INF] HTTP POST /api/v1/attempts/98e29a3f-dcd2-472c-a5a1-d4c502ca412a/submit responded 200 in 12.7864 ms
+[15:21:26 INF] Received HTTP response headers after 2.7908ms - 202
+[15:21:26 INF] End processing HTTP request after 3.0111ms - 202
+[15:21:36 INF] HTTP GET /health responded 200 in 1.1674 ms
+[15:21:40 INF] HTTP GET /health responded 200 in 1.1797 ms
+[15:21:51 INF] HTTP GET /health responded 200 in 1.3326 ms
+[15:21:55 INF] HTTP GET /health responded 200 in 0.9960 ms
+[15:22:06 INF] HTTP GET /health responded 200 in 1.2896 ms
+[15:22:21 INF] HTTP GET /health responded 200 in 1.0165 ms
+[15:22:36 INF] HTTP GET /health responded 200 in 1.6682 ms
+[15:22:51 INF] HTTP GET /health responded 200 in 1.0016 ms
+[15:23:06 INF] HTTP GET /health responded 200 in 1.4733 ms
+[15:23:21 INF] HTTP GET /health responded 200 in 1.2671 ms
+[15:23:36 INF] HTTP GET /health responded 200 in 1.0292 ms
+[15:23:51 INF] HTTP GET /health responded 200 in 1.0436 ms
+[15:24:06 INF] HTTP GET /health responded 200 in 1.3466 ms
+[15:24:22 INF] HTTP GET /health responded 200 in 1.4377 ms
+[15:24:37 INF] HTTP GET /health responded 200 in 1.7588 ms
+[15:24:52 INF] HTTP GET /health responded 200 in 2.2855 ms
+[15:25:07 INF] HTTP GET /health responded 200 in 1.5451 ms
+[15:25:18 INF] HTTP GET /health responded 200 in 1.3071 ms
+[15:25:22 INF] HTTP GET /health responded 200 in 0.9593 ms
+[15:25:33 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 17.9346 ms
+[15:25:33 INF] HTTP GET /api/v1/classes responded 200 in 2.9571 ms
+[15:25:33 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e responded 200 in 4.0205 ms
+[15:25:33 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/quizzes responded 200 in 3.4645 ms
+[15:25:33 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 55.8782 ms
+[15:25:33 INF] HTTP GET /api/v1/classes responded 200 in 4.3799 ms
+[15:25:33 INF] HTTP POST /api/v1/classes/join responded 200 in 58.7147 ms
+[15:25:34 INF] HTTP POST /api/v1/quizzes/43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0/attempts responded 200 in 51.6277 ms
+[15:25:34 INF] HTTP PATCH /api/v1/attempts/35598100-a0b6-4adb-b9a6-83ee1514930e/answers responded 200 in 27.8801 ms
+[15:25:34 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:25:34 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:25:34 INF] HTTP POST /api/v1/attempts/35598100-a0b6-4adb-b9a6-83ee1514930e/submit responded 200 in 19.0820 ms
+[15:25:34 INF] Received HTTP response headers after 5.746ms - 202
+[15:25:34 INF] End processing HTTP request after 6.0876ms - 202
+[15:25:37 INF] HTTP GET /health responded 200 in 1.1908 ms
+[15:25:52 INF] HTTP GET /health responded 200 in 1.1524 ms
+[15:26:07 INF] HTTP GET /health responded 200 in 1.0995 ms
+[15:26:14 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:26:14 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:26:14 INF] Received HTTP response headers after 5.0866ms - 202
+[15:26:14 INF] End processing HTTP request after 5.4717ms - 202
+[15:26:22 INF] HTTP GET /health responded 200 in 1.3619 ms
+[15:26:37 INF] HTTP GET /health responded 200 in 0.9516 ms
+[15:26:52 INF] HTTP GET /health responded 200 in 1.5730 ms
+[15:27:07 INF] HTTP GET /health responded 200 in 1.1187 ms
+[15:27:22 INF] HTTP GET /health responded 200 in 1.5672 ms
+[15:27:37 INF] HTTP GET /health responded 200 in 1.3209 ms
+[15:27:52 INF] HTTP GET /health responded 200 in 1.4021 ms
+[15:28:07 INF] HTTP GET /health responded 200 in 1.3757 ms
+[15:28:14 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:28:14 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:28:14 INF] Received HTTP response headers after 6.2608ms - 202
+[15:28:14 INF] End processing HTTP request after 6.6947ms - 202
+[15:28:22 INF] HTTP GET /health responded 200 in 0.9015 ms
+[15:28:37 INF] HTTP GET /health responded 200 in 1.3441 ms
+[15:28:52 INF] HTTP GET /health responded 200 in 1.0763 ms
+[15:29:07 INF] HTTP GET /health responded 200 in 0.8824 ms
+[15:29:23 INF] HTTP GET /health responded 200 in 1.3533 ms
+[15:29:38 INF] HTTP GET /health responded 200 in 1.0189 ms
+[15:29:53 INF] HTTP GET /health responded 200 in 0.9827 ms
+[15:30:00 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:30:00 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:30:00 INF] Received HTTP response headers after 4.6419ms - 202
+[15:30:00 INF] End processing HTTP request after 4.9696ms - 202
+[15:30:08 INF] HTTP GET /health responded 200 in 1.2023 ms
+[15:30:23 INF] HTTP GET /health responded 200 in 1.7265 ms
+[15:30:38 INF] HTTP GET /health responded 200 in 1.4072 ms
+[15:30:53 INF] HTTP GET /health responded 200 in 1.4556 ms
+[15:31:08 INF] HTTP GET /health responded 200 in 1.1635 ms
+[15:31:23 INF] HTTP GET /health responded 200 in 1.2157 ms
+[15:31:38 INF] HTTP GET /health responded 200 in 1.1959 ms
+[15:31:53 INF] HTTP GET /health responded 200 in 1.2660 ms
+[15:32:08 INF] HTTP GET /health responded 200 in 1.4207 ms
+[15:32:18 INF] HTTP GET /health responded 200 in 1.3487 ms
+[15:32:23 INF] HTTP GET /health responded 200 in 1.1706 ms
+[15:32:34 INF] HTTP GET /health responded 200 in 4.1238 ms
+[15:32:38 INF] HTTP GET /health responded 200 in 1.5091 ms
+
+
+===== aiclassroom-ai-service (last 180 lines) =====
+INFO:     127.0.0.1:44474 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:50884 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48612 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:60780 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41232 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:46650 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:38370 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43166 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39018 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38630 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40782 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41256 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33186 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49300 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45012 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36534 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58114 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37400 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54648 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54578 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:48732 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:48070 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50066 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:58036 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47806 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:49152 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:40288 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51386 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46100 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57038 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39810 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37104 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:48322 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:35908 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34164 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34190 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39528 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47896 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45426 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55466 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46242 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:36684 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:51018 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58296 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59844 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60176 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48418 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39406 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37522 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46012 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:38288 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:44278 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58980 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35056 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56198 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50580 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56762 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36082 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59008 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40320 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:59940 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55904 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:45892 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44358 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:42738 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:40220 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44302 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40010 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43246 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52904 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43534 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37780 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56270 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45868 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52572 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53712 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33536 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53340 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:35844 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:35898 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56642 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:43986 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49958 - "GET /health HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [1]
+INFO:     Started server process [1]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:55170 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:41742 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34498 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46368 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56884 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59720 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48620 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45492 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34200 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37218 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52342 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53508 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49428 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43586 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56706 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:53824 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:50326 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50954 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:37246 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54560 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:50484 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:50484 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:50484 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:50484 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:50488 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49748 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:49610 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37106 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:45032 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.6:45032 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:34958 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:34966 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:34980 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:34970 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:35158 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:46944 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39216 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:59744 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43816 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59452 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48422 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48086 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59492 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51656 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36806 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38832 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49172 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46482 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35280 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:32824 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46920 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34748 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:46816 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38866 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:45402 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:45394 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40466 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:34096 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:42934 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49508 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56708 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59088 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48662 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37228 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39570 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37074 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:46666 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:59904 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51602 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50052 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39264 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40986 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54032 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53082 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:39418 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:45428 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51512 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45150 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51916 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50902 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37266 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35284 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41668 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38714 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51644 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:58006 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47260 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:57646 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48584 - "GET /health HTTP/1.1" 200 OK
+
+
+===== aiclassroom-ai-worker (last 180 lines) =====
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2000, in _exec_single_context
+    self.dialect.do_execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/default.py", line 964, in do_execute
+    cursor.execute(statement, parameters)
+  File "/usr/local/lib/python3.11/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request
+[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]
+[parameters: {'student_id': 'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0', 'class_id': '94e561b0-7741-418d-9d56-baaa8ad4400e'}]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+[2026-12-09 15:25:34,838: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[69e1639a-e0eb-4d65-a66c-0cd2ebd921da] succeeded in 0.6192161250000936s: {'status': 'PENDING', 'retry_count': 1, 'error_category': 'RETRYABLE', 'error_message': '[RETRYABLE 1/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request
+[SQL: SELECT pg_advisory_xact_lock(hashtext(\'bkt:\' || %(student_id)s || \':\' || %(class_id)s))]
+[parameters: {\'student_id\': \'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0\', \'class_id\': \'94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e\'}]
+(Background on this error at: [URL_REDACTED]'}
+[2026-12-09 15:26:14,852: INFO/MainProcess] Task ai.analyze_attempt[f69ffa1b-7116-4702-8edc-cc4885be5f91] received
+[2026-12-09 15:26:15,293: ERROR/ForkPoolWorker-2] AI job failed with retryable error; returned to PENDING: job_id=fc8b17d8-22f7-4cc8-a957-45f52583339c retry_count=2/3
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2000, in _exec_single_context
+    self.dialect.do_execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/default.py", line 964, in do_execute
+    cursor.execute(statement, parameters)
+  File "/usr/local/lib/python3.11/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.QueryCanceled: canceling statement due to user request
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/app/pipeline.py", line 271, in process_ai_job
+    return _execute_running_ai_job(job_id, job, db, redis_client, llm_provider, cb, known_names)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/pipeline.py", line 330, in _execute_running_ai_job
+    db.execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py", line 2373, in execute
+    return self._execute_internal(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py", line 2280, in _execute_internal
+    result = conn.execute(
+             ^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1464, in execute
+    return meth(
+           ^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/sql/elements.py", line 526, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1686, in _execute_clauseelement
+    ret = self._execute_context(
+          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1891, in _execute_context
+    return self._exec_single_context(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2019, in _exec_single_context
+    self._handle_dbapi_exception(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2381, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2000, in _exec_single_context
+    self.dialect.do_execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/default.py", line 964, in do_execute
+    cursor.execute(statement, parameters)
+  File "/usr/local/lib/python3.11/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request
+[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]
+[parameters: {'student_id': 'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0', 'class_id': '94e561b0-7741-418d-9d56-baaa8ad4400e'}]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+[2026-12-09 15:26:15,296: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[f69ffa1b-7116-4702-8edc-cc4885be5f91] succeeded in 0.44292189500083623s: {'status': 'PENDING', 'retry_count': 2, 'error_category': 'RETRYABLE', 'error_message': '[RETRYABLE 2/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request
+[SQL: SELECT pg_advisory_xact_lock(hashtext(\'bkt:\' || %(student_id)s || \':\' || %(class_id)s))]
+[parameters: {\'student_id\': \'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0\', \'class_id\': \'94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e\'}]
+(Background on this error at: [URL_REDACTED]'}
+[2026-12-09 15:28:14,966: INFO/MainProcess] Task ai.analyze_attempt[abfcef8d-3dcb-4317-91f5-2e4c2609c53e] received
+[2026-12-09 15:28:15,530: ERROR/ForkPoolWorker-2] AI job failed with retryable error; returned to PENDING: job_id=fc8b17d8-22f7-4cc8-a957-45f52583339c retry_count=3/3
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2000, in _exec_single_context
+    self.dialect.do_execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/default.py", line 964, in do_execute
+    cursor.execute(statement, parameters)
+  File "/usr/local/lib/python3.11/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.QueryCanceled: canceling statement due to user request
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/app/pipeline.py", line 271, in process_ai_job
+    return _execute_running_ai_job(job_id, job, db, redis_client, llm_provider, cb, known_names)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/pipeline.py", line 330, in _execute_running_ai_job
+    db.execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py", line 2373, in execute
+    return self._execute_internal(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py", line 2280, in _execute_internal
+    result = conn.execute(
+             ^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1464, in execute
+    return meth(
+           ^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/sql/elements.py", line 526, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1686, in _execute_clauseelement
+    ret = self._execute_context(
+          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1891, in _execute_context
+    return self._exec_single_context(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2019, in _exec_single_context
+    self._handle_dbapi_exception(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2381, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2000, in _exec_single_context
+    self.dialect.do_execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/default.py", line 964, in do_execute
+    cursor.execute(statement, parameters)
+  File "/usr/local/lib/python3.11/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request
+[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]
+[parameters: {'student_id': 'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0', 'class_id': '94e561b0-7741-418d-9d56-baaa8ad4400e'}]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+[2026-12-09 15:28:15,533: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[abfcef8d-3dcb-4317-91f5-2e4c2609c53e] succeeded in 0.5655669549996674s: {'status': 'PENDING', 'retry_count': 3, 'error_category': 'RETRYABLE', 'error_message': '[RETRYABLE 3/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request
+[SQL: SELECT pg_advisory_xact_lock(hashtext(\'bkt:\' || %(student_id)s || \':\' || %(class_id)s))]
+[parameters: {\'student_id\': \'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0\', \'class_id\': \'94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e\'}]
+(Background on this error at: [URL_REDACTED]'}
+[2026-12-09 15:30:00,071: INFO/MainProcess] Task ai.analyze_attempt[792fcc05-5ad9-4acc-8e3a-e88ffc61d650] received
+[2026-12-09 15:30:00,405: ERROR/ForkPoolWorker-2] AI job failed permanently (retry exhausted): job_id=fc8b17d8-22f7-4cc8-a957-45f52583339c retry_count=3
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2000, in _exec_single_context
+    self.dialect.do_execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/default.py", line 964, in do_execute
+    cursor.execute(statement, parameters)
+  File "/usr/local/lib/python3.11/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.QueryCanceled: canceling statement due to user request
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/app/pipeline.py", line 271, in process_ai_job
+    return _execute_running_ai_job(job_id, job, db, redis_client, llm_provider, cb, known_names)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/pipeline.py", line 330, in _execute_running_ai_job
+    db.execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py", line 2373, in execute
+    return self._execute_internal(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py", line 2280, in _execute_internal
+    result = conn.execute(
+             ^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1464, in execute
+    return meth(
+           ^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/sql/elements.py", line 526, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1686, in _execute_clauseelement
+    ret = self._execute_context(
+          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1891, in _execute_context
+    return self._exec_single_context(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2019, in _exec_single_context
+    self._handle_dbapi_exception(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2381, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2000, in _exec_single_context
+    self.dialect.do_execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/default.py", line 964, in do_execute
+    cursor.execute(statement, parameters)
+  File "/usr/local/lib/python3.11/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request
+[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]
+[parameters: {'student_id': 'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0', 'class_id': '94e561b0-7741-418d-9d56-baaa8ad4400e'}]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+[2026-12-09 15:30:00,408: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[792fcc05-5ad9-4acc-8e3a-e88ffc61d650] succeeded in 0.3366632139986905s: {'status': 'FAILED', 'retry_count': 3, 'error_category': 'RETRY_EXHAUSTED', 'error_message': '[RETRY_EXHAUSTED 3/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request
+[SQL: SELECT pg_advisory_xact_lock(hashtext(\'bkt:\' || %(student_id)s || \':\' || %(class_id)s))]
+[parameters: {\'student_id\': \'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0\', \'class_id\': \'94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e\'}]
+(Background on this error at: [URL_REDACTED]'}
+

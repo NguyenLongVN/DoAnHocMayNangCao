@@ -1,0 +1,714 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Flag,
+  Lock,
+  Maximize2,
+  Send,
+  ShieldCheck,
+  WifiOff,
+} from 'lucide-react';
+import { apiFetch, isApiError } from '../lib/api-client';
+import { formatQuestionTypeLabel } from '../lib/displayLabels';
+import {
+  ClientSeqManager,
+  clearAttemptOfflineQueue,
+  computeBackoffDelayMs,
+  enqueuePendingAnswer,
+  flushPendingAnswers,
+  getPendingAnswers,
+} from '../lib/examOfflineQueue';
+import { useExamLockdown } from '../hooks/useExamLockdown';
+import { useExamTimer } from '../hooks/useExamTimer';
+import { useToastStore } from '../stores/toastStore';
+import { Badge, Button, Skeleton, Textarea } from '../components/ui/Primitives';
+import { Modal } from '../components/ui/Modal';
+import { ExamTopBar } from '../components/exam/ExamTopBar';
+import { ExamQuestionNavigator } from '../components/exam/ExamQuestionNavigator';
+
+export interface PublicOptionDto {
+  id: string;
+  label: string;
+  content: string;
+}
+
+export interface AttemptQuestionDto {
+  id: string;
+  attemptId: string;
+  position: number;
+  type: 'SINGLE' | 'MULTI' | 'SHORT';
+  contentSnapshot: string;
+  optionsSnapshot: PublicOptionDto[];
+  maxPoints: number;
+}
+
+export interface SavedAnswerDto {
+  snapshotId: string;
+  selectedOptionIds: string[];
+  textAnswer?: string | null;
+  clientSeq: number;
+  updatedAt: string;
+}
+
+export interface AttemptPayload {
+  attemptId: string;
+  quizId: string;
+  status: string;
+  attemptMode: 'GRADED' | 'PRACTICE';
+  startedAt: string;
+  deadlineAt: string;
+  serverTime: string;
+  remainingSeconds: number;
+  sessionToken?: string | null;
+  questions: AttemptQuestionDto[];
+  savedAnswers: SavedAnswerDto[];
+}
+
+interface AnswerDraft {
+  selectedOptionIds: string[];
+  textAnswer: string;
+}
+
+function formatCountdown(seconds: number): string {
+  const safe = Math.max(0, seconds);
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+export function ExamAttemptPage() {
+  const { attemptId = '' } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const pushToast = useToastStore((s) => s.push);
+
+  const initialFromNav = (location.state as { initialAttempt?: AttemptPayload } | null)?.initialAttempt;
+
+  const [attempt, setAttempt] = useState<AttemptPayload | null>(initialFromNav ?? null);
+  const [sessionToken, setSessionToken] = useState<string | null>(initialFromNav?.sessionToken ?? null);
+  const [loading, setLoading] = useState(!initialFromNav);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [preExamGateOpen, setPreExamGateOpen] = useState<boolean>(
+    (initialFromNav?.attemptMode ?? 'GRADED') === 'GRADED',
+  );
+  const [enteredExam, setEnteredExam] = useState<boolean>(
+    initialFromNav?.attemptMode === 'PRACTICE',
+  );
+
+  const [drafts, setDrafts] = useState<Record<string, AnswerDraft>>({});
+  const [flaggedIds, setFlaggedIds] = useState<Set<string>>(() => new Set());
+  const [currentIdx, setCurrentIdx] = useState(0);
+
+  const [isOffline, setIsOffline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
+  const [pendingAnswerCount, setPendingAnswerCount] = useState(0);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [isSessionConflict, setIsSessionConflict] = useState(false);
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const seqManagerRef = useRef<ClientSeqManager>(new ClientSeqManager(attemptId));
+  const retryCountRef = useRef(0);
+  const debounceFlushRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoSubmitTriggeredRef = useRef(false);
+
+  const isGraded = attempt?.attemptMode === 'GRADED';
+  const lockdownEnabled = enteredExam && isGraded && attempt?.status === 'IN_PROGRESS' && !isSessionConflict;
+
+  const handleAutoSubmitted = useCallback(() => {
+    pushToast({
+      tone: 'warning',
+      title: 'Bài thi đã được nộp tự động',
+      description: 'Đạt ngưỡng vi phạm hoặc hết thời gian làm bài.',
+    });
+    void clearAttemptOfflineQueue(attemptId);
+    navigate(`/attempts/${attemptId}/result`, { replace: true });
+  }, [attemptId, navigate, pushToast]);
+
+  const handleSessionConflict = useCallback(() => {
+    setIsSessionConflict(true);
+  }, []);
+
+  const lockdown = useExamLockdown({
+    attemptId,
+    sessionToken,
+    enabled: lockdownEnabled,
+    requireFullscreen: isGraded,
+    blockClipboard: isGraded,
+    blurGraceSeconds: 3,
+    onAutoSubmitted: handleAutoSubmitted,
+    onSessionConflict: handleSessionConflict,
+    onBlockedShortcut: (msg) =>
+      pushToast({ tone: 'warning', title: 'Thao tác bị khóa', description: msg }),
+  });
+
+  // Load state & hydrate savedAnswers + IndexedDB offline drafts on mount
+  useEffect(() => {
+    let active = true;
+    async function hydrate() {
+      try {
+        let data = initialFromNav ?? null;
+        if (!data) {
+          data = await apiFetch<AttemptPayload>(`/api/v1/attempts/${attemptId}/state`);
+        }
+        if (!active) return;
+
+        if (data.status !== 'IN_PROGRESS') {
+          navigate(`/attempts/${attemptId}/result`, { replace: true });
+          return;
+        }
+
+        // Reacquire sessionToken if page was refreshed during an active attempt
+        if (!data.sessionToken && data.attemptMode === 'GRADED') {
+          const resumed = await apiFetch<AttemptPayload>(`/api/v1/quizzes/${data.quizId}/attempts`, {
+            method: 'POST',
+          });
+          if (!active) return;
+          data = resumed;
+        }
+
+        setAttempt(data);
+        setSessionToken(data.sessionToken ?? null);
+
+        const initialMode = data.attemptMode === 'PRACTICE';
+        setPreExamGateOpen(!initialMode);
+        setEnteredExam(initialMode);
+
+        // Build draft map from server + IndexedDB offline queue
+        const map: Record<string, AnswerDraft> = {};
+        let maxSeq = 0;
+        for (const sa of data.savedAnswers ?? []) {
+          maxSeq = Math.max(maxSeq, sa.clientSeq || 0);
+          map[sa.snapshotId] = {
+            selectedOptionIds: sa.selectedOptionIds ?? [],
+            textAnswer: sa.textAnswer ?? '',
+          };
+        }
+
+        const localPending = await getPendingAnswers(attemptId);
+        for (const lp of localPending) {
+          maxSeq = Math.max(maxSeq, lp.clientSeq);
+          map[lp.snapshotId] = {
+            selectedOptionIds: lp.selectedOptionIds ?? [],
+            textAnswer: lp.textAnswer ?? '',
+          };
+        }
+
+        seqManagerRef.current = new ClientSeqManager(attemptId, maxSeq);
+        setDrafts(map);
+        setPendingAnswerCount(localPending.length);
+      } catch (e) {
+        if (active) {
+          setLoadError(isApiError(e) ? e.message : 'Không thể tải phiên thi.');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void hydrate();
+    return () => {
+      active = false;
+    };
+  }, [attemptId, initialFromNav, navigate]);
+
+  const flushAnswersNow = useCallback(async () => {
+    if (!attemptId || isSessionConflict) return;
+    const tok = sessionToken;
+    if (isGraded && !tok) return;
+
+    try {
+      await flushPendingAnswers(attemptId, async (batch) => {
+        await apiFetch(`/api/v1/attempts/${attemptId}/answers`, {
+          method: 'PATCH',
+          headers: tok ? { 'X-Exam-Session': tok } : {},
+          body: JSON.stringify({
+            sessionToken: tok,
+            answers: batch.map((b) => ({
+              snapshotId: b.snapshotId,
+              selectedOptionIds: b.selectedOptionIds,
+              textAnswer: b.textAnswer,
+              clientSeq: b.clientSeq,
+            })),
+          }),
+        });
+      });
+
+      retryCountRef.current = 0;
+      setIsOffline(false);
+      const rem = await getPendingAnswers(attemptId);
+      setPendingAnswerCount(rem.length);
+      setLastSavedAt(new Date().toLocaleTimeString('vi-VN'));
+    } catch (err) {
+      if (isApiError(err)) {
+        if (err.errorCode === 'EXAM_SESSION_CONFLICT') {
+          setIsSessionConflict(true);
+          return;
+        }
+        if (err.statusCode === 409 || err.statusCode === 400) {
+          // Attempt already closed/submitted
+          return;
+        }
+      }
+      // Network or transient error -> exponential backoff retry (1s, 2s, 4s... max 30s)
+      retryCountRef.current += 1;
+      setIsOffline(true);
+      const delay = computeBackoffDelayMs(retryCountRef.current);
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = setTimeout(() => void flushAnswersNow(), delay);
+    }
+  }, [attemptId, isGraded, isSessionConflict, sessionToken]);
+
+  const handleSubmitExam = useCallback(
+    async (reason: 'USER_CLICK' | 'TIME_EXPIRED') => {
+      if (submitting) return;
+      setSubmitting(true);
+      try {
+        await flushAnswersNow();
+        await lockdown.flushEvents();
+        await apiFetch(`/api/v1/attempts/${attemptId}/submit`, { method: 'POST' });
+        await clearAttemptOfflineQueue(attemptId);
+        if (document.fullscreenElement && document.exitFullscreen) {
+          void document.exitFullscreen().catch(() => {});
+        }
+        pushToast({
+          tone: 'success',
+          title: reason === 'TIME_EXPIRED' ? 'Hết giờ — Đã tự động nộp bài' : 'Đã nộp bài thành công',
+        });
+        navigate(`/attempts/${attemptId}/result`, { replace: true });
+      } catch (e) {
+        if (isApiError(e) && e.statusCode === 409) {
+          await clearAttemptOfflineQueue(attemptId);
+          navigate(`/attempts/${attemptId}/result`, { replace: true });
+          return;
+        }
+        pushToast({
+          tone: 'error',
+          title: 'Lỗi khi nộp bài',
+          description: isApiError(e) ? e.message : 'Vui lòng thử lại.',
+        });
+      } finally {
+        setSubmitting(false);
+        setConfirmSubmitOpen(false);
+      }
+    },
+    [attemptId, flushAnswersNow, lockdown, navigate, pushToast, submitting],
+  );
+
+  const remainingSec = useExamTimer({
+    enabled: Boolean(attempt && attempt.status === 'IN_PROGRESS' && !isSessionConflict),
+    enteredExam,
+    deadlineAt: attempt?.deadlineAt,
+    serverTime: attempt?.serverTime,
+    onTimeExpired: () => {
+      void handleSubmitExam('TIME_EXPIRED');
+    },
+  });
+
+  // Periodic auto-save (every 10s + random 0–3s jitter) & Heartbeat (every 10s)
+  useEffect(() => {
+    if (!enteredExam || isSessionConflict || !attempt || attempt.status !== 'IN_PROGRESS') return;
+
+    const jitterMs = Math.floor(Math.random() * 3000);
+    const saveTimer = setInterval(() => {
+      void flushAnswersNow();
+    }, 10_000 + jitterMs);
+
+    const hbTimer = setInterval(() => {
+      if (!isGraded || !sessionToken) return;
+      void apiFetch(`/api/v1/attempts/${attemptId}/heartbeat`, {
+        method: 'POST',
+        headers: { 'X-Exam-Session': sessionToken },
+      }).catch((err) => {
+        if (isApiError(err) && err.errorCode === 'EXAM_SESSION_CONFLICT') {
+          setIsSessionConflict(true);
+        }
+      });
+    }, 10_000);
+
+    const onOnline = () => {
+      setIsOffline(false);
+      retryCountRef.current = 0;
+      void flushAnswersNow();
+      void lockdown.flushEvents();
+    };
+    const onOffline = () => setIsOffline(true);
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+
+    return () => {
+      clearInterval(saveTimer);
+      clearInterval(hbTimer);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      if (debounceFlushRef.current) clearTimeout(debounceFlushRef.current);
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    };
+  }, [
+    attempt,
+    attemptId,
+    enteredExam,
+    flushAnswersNow,
+    isGraded,
+    isSessionConflict,
+    lockdown,
+    sessionToken,
+  ]);
+
+  const updateAnswer = async (snapshotId: string, updater: (prev: AnswerDraft) => AnswerDraft) => {
+    const prev = drafts[snapshotId] ?? { selectedOptionIds: [], textAnswer: '' };
+    const next = updater(prev);
+    setDrafts((cur) => ({ ...cur, [snapshotId]: next }));
+
+    const seq = await seqManagerRef.current.next();
+    await enqueuePendingAnswer({
+      attemptId,
+      snapshotId,
+      selectedOptionIds: next.selectedOptionIds,
+      textAnswer: next.textAnswer.trim() ? next.textAnswer : null,
+      clientSeq: seq,
+      updatedAt: new Date().toISOString(),
+    });
+    const pending = await getPendingAnswers(attemptId);
+    setPendingAnswerCount(pending.length);
+
+    if (debounceFlushRef.current) clearTimeout(debounceFlushRef.current);
+    debounceFlushRef.current = setTimeout(() => void flushAnswersNow(), 1500);
+  };
+
+  const toggleOption = (q: AttemptQuestionDto, optionId: string) => {
+    void updateAnswer(q.id, (prev) => {
+      if (q.type === 'SINGLE') {
+        return { ...prev, selectedOptionIds: [optionId] };
+      }
+      const exists = prev.selectedOptionIds.includes(optionId);
+      return {
+        ...prev,
+        selectedOptionIds: exists
+          ? prev.selectedOptionIds.filter((id) => id !== optionId)
+          : [...prev.selectedOptionIds, optionId],
+      };
+    });
+  };
+
+  const enterFullscreenExam = async () => {
+    if (document.fullscreenEnabled) {
+      const ok = await lockdown.requestFullscreen();
+      if (!ok) {
+        pushToast({
+          tone: 'warning',
+          title: 'Trình duyệt chặn toàn màn hình',
+          description: 'Vui lòng cho phép toàn màn hình để tiếp tục làm bài.',
+        });
+      }
+    }
+    setPreExamGateOpen(false);
+    setEnteredExam(true);
+  };
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-4 p-6">
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-72 w-full" />
+      </div>
+    );
+  }
+
+  if (loadError || !attempt) {
+    return (
+      <div className="mx-auto max-w-lg rounded-2xl border border-[#FECACA] bg-white p-8 text-center shadow-sm">
+        <AlertOctagon className="mx-auto h-10 w-10 text-[#B91C1C]" aria-hidden="true" />
+        <h1 className="mt-3 text-lg font-bold text-[#0F172A]">Không thể mở phòng thi</h1>
+        <p className="mt-1 text-sm text-[#475569]">{loadError || 'Phiên thi không tồn tại.'}</p>
+        <Button className="mt-5" onClick={() => navigate('/classes')}>
+          Về danh sách lớp
+        </Button>
+      </div>
+    );
+  }
+
+  const questions = attempt.questions ?? [];
+  const activeQ = questions[currentIdx];
+
+  const isAnswered = (q: AttemptQuestionDto) => {
+    const d = drafts[q.id];
+    if (!d) return false;
+    return q.type === 'SHORT'
+      ? d.textAnswer.trim().length > 0
+      : d.selectedOptionIds.length > 0;
+  };
+
+  const answeredCount = questions.filter(isAnswered).length;
+  const fsSupported = typeof document !== 'undefined' ? document.fullscreenEnabled : true;
+  const needsFullscreenRestore =
+    enteredExam && isGraded && fsSupported && !lockdown.isFullscreen && !isSessionConflict;
+
+  return (
+    <div className="min-h-screen bg-[#F7F9FC] text-[#0F172A] select-none">
+      <ExamTopBar
+        isGraded={isGraded}
+        answeredCount={answeredCount}
+        totalQuestions={questions.length}
+        isOffline={isOffline}
+        pendingAnswerCount={pendingAnswerCount}
+        lastSavedAt={lastSavedAt}
+        remainingViolations={lockdown.remainingViolations}
+        remainingSec={remainingSec}
+        formatCountdown={formatCountdown}
+        submitting={submitting}
+        onOpenConfirmSubmit={() => setConfirmSubmitOpen(true)}
+      />
+
+      {/* Main Split View: Navigator + Active Question */}
+      <main className="mx-auto grid max-w-6xl gap-6 p-4 sm:p-6 lg:grid-cols-4">
+        {isGraded && lockdown.remainingViolations === 0 && (
+          <div
+            role="alert"
+            className="lg:col-span-4 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm font-medium text-[#B91C1C]"
+          >
+            Bạn đã vượt quá ngưỡng vi phạm quy chế phòng thi. Bài làm đã được đánh dấu để giáo viên xem xét.
+          </div>
+        )}
+        <ExamQuestionNavigator
+          questions={questions}
+          currentIdx={currentIdx}
+          flaggedIds={flaggedIds}
+          isAnswered={isAnswered}
+          onSelectIndex={setCurrentIdx}
+        />
+
+        <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6 lg:col-span-3">
+          {activeQ ? (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-4">
+                <div className="flex items-center gap-2">
+                  <span className="text-lg font-bold text-[#0F172A]">
+                    Câu {activeQ.position}
+                  </span>
+                  <Badge tone="neutral">{formatQuestionTypeLabel(activeQ.type)}</Badge>
+                  <span className="text-xs text-[#64748B]">
+                    (<span className="font-mono-num">{activeQ.maxPoints}</span> điểm)
+                  </span>
+                </div>
+
+                <Button
+                  variant={flaggedIds.has(activeQ.id) ? 'secondary' : 'ghost'}
+                  size="sm"
+                  onClick={() =>
+                    setFlaggedIds((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(activeQ.id)) next.delete(activeQ.id);
+                      else next.add(activeQ.id);
+                      return next;
+                    })
+                  }
+                >
+                  <Flag className="h-4 w-4 text-[#B45309]" aria-hidden="true" />
+                  {flaggedIds.has(activeQ.id) ? 'Bỏ đánh dấu' : 'Đánh dấu xem lại'}
+                </Button>
+              </div>
+
+              <div className="text-base leading-relaxed text-[#0F172A] whitespace-pre-wrap">
+                {activeQ.contentSnapshot}
+              </div>
+
+              {activeQ.type === 'SHORT' ? (
+                <Textarea
+                  label="Câu trả lời tự luận của bạn"
+                  rows={5}
+                  value={drafts[activeQ.id]?.textAnswer ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    void updateAnswer(activeQ.id, (prev) => ({
+                      ...prev,
+                      textAnswer: val,
+                    }));
+                  }}
+                  placeholder="Nhập câu trả lời ngắn gọn, rõ ràng…"
+                />
+              ) : (
+                <div className="space-y-2.5" role={activeQ.type === 'SINGLE' ? 'radiogroup' : 'group'}>
+                  {(activeQ.optionsSnapshot ?? []).map((opt) => {
+                    const selected = (drafts[activeQ.id]?.selectedOptionIds ?? []).includes(opt.id);
+                    return (
+                      <label
+                        key={opt.id}
+                        className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${
+                          selected
+                            ? 'border-[#1D4ED8] bg-[#EFF6FF]'
+                            : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]'
+                        }`}
+                      >
+                        <input
+                          type={activeQ.type === 'SINGLE' ? 'radio' : 'checkbox'}
+                          name={`q-${activeQ.id}`}
+                          checked={selected}
+                          onChange={() => toggleOption(activeQ, opt.id)}
+                          className="mt-1 h-4 w-4 accent-[#1D4ED8]"
+                        />
+                        <div className="text-sm text-[#0F172A]">
+                          <span className="font-bold">{opt.label}.</span> {opt.content}
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-4">
+                <Button
+                  variant="secondary"
+                  disabled={currentIdx === 0}
+                  onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+                >
+                  Câu trước
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={currentIdx >= questions.length - 1}
+                  onClick={() => setCurrentIdx((i) => Math.min(questions.length - 1, i + 1))}
+                >
+                  Câu tiếp theo
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-[#475569]">Không có câu hỏi nào trong đề.</p>
+          )}
+        </section>
+      </main>
+
+      {/* Pre-exam Fullscreen Gate Modal */}
+      {preExamGateOpen && isGraded && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 p-4 overscroll-contain"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pre-exam-title"
+        >
+          <div className="max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xl space-y-4">
+            <div className="flex items-center gap-3">
+              <ShieldCheck className="h-8 w-8 text-[#1D4ED8]" aria-hidden="true" />
+              <div>
+                <h2 id="pre-exam-title" className="text-lg font-bold text-[#0F172A]">
+                  Quy định phòng thi trực tuyến
+                </h2>
+                <p className="text-xs text-[#64748B]">Vui lòng đọc kỹ trước khi vào toàn màn hình</p>
+              </div>
+            </div>
+            <ul className="space-y-2 text-sm text-[#475569]">
+              <li>• Hệ thống bật chế độ <strong>Toàn màn hình (Fullscreen)</strong> trong suốt giờ làm bài.</li>
+              <li>• Không chuyển tab, mở công cụ nhà phát triển hoặc sao chép/dán nội dung.</li>
+              <li>• Câu trả lời được tự động lưu liên tục vào bộ nhớ cục bộ và đồng bộ về máy chủ.</li>
+              {!fsSupported && (
+                <li className="text-[#B45309]">
+                  • Trình duyệt hiện tại không hỗ trợ Fullscreen API; các quy tắc giám sát khác vẫn hoạt động.
+                </li>
+              )}
+            </ul>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="secondary" onClick={() => navigate('/classes')}>
+                Thoát
+              </Button>
+              <Button onClick={() => void enterFullscreenExam()}>
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                Vào toàn màn hình & Làm bài
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fullscreen Exit Lockdown Overlay */}
+      {needsFullscreenRestore && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/90 p-4 overscroll-contain"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="fs-restore-title"
+        >
+          <div className="max-w-md rounded-2xl bg-white p-6 text-center shadow-xl space-y-4">
+            <AlertTriangle className="mx-auto h-10 w-10 text-[#B45309]" aria-hidden="true" />
+            <h2 id="fs-restore-title" className="text-lg font-bold text-[#0F172A]">
+              Bạn đã thoát chế độ toàn màn hình
+            </h2>
+            <p className="text-sm text-[#475569]">
+              Sự kiện này đã được ghi nhận. Vui lòng quay lại chế độ toàn màn hình để tiếp tục làm bài.
+            </p>
+            <Button onClick={() => void lockdown.requestFullscreen()} className="w-full">
+              <Maximize2 className="h-4 w-4" aria-hidden="true" />
+              Quay lại toàn màn hình
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Session Conflict (409 EXAM_SESSION_CONFLICT) Lock Screen */}
+      {isSessionConflict && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/90 p-4 overscroll-contain"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="session-conflict-title"
+        >
+          <div className="max-w-md rounded-2xl bg-white p-6 text-center shadow-xl space-y-4">
+            <Lock className="mx-auto h-10 w-10 text-[#B91C1C]" aria-hidden="true" />
+            <h2 id="session-conflict-title" className="text-lg font-bold text-[#0F172A]">
+              Phiên thi đã được mở ở thiết bị khác
+            </h2>
+            <p className="text-sm text-[#475569]">
+              Mã lỗi <code className="font-mono-num">EXAM_SESSION_CONFLICT</code>: Phiên hiện tại đã bị thay thế và bị khóa để chống thi hộ.
+            </p>
+            <Button variant="secondary" onClick={() => navigate('/classes')} className="w-full">
+              Quay lại danh sách lớp
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Submit Modal */}
+      <Modal
+        open={confirmSubmitOpen}
+        onClose={() => setConfirmSubmitOpen(false)}
+        title="Xác nhận nộp bài"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmSubmitOpen(false)}>
+              Làm tiếp
+            </Button>
+            <Button loading={submitting} onClick={() => void handleSubmitExam('USER_CLICK')}>
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              Chắc chắn nộp bài
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2 text-sm text-[#475569]">
+          <p>
+            Bạn đã trả lời{' '}
+            <strong className="font-mono-num text-[#0F172A]">
+              {answeredCount}/{questions.length}
+            </strong>{' '}
+            câu hỏi.
+          </p>
+          {answeredCount < questions.length && (
+            <p className="text-[#B45309]">
+              Vẫn còn{' '}
+              <strong className="font-mono-num">{questions.length - answeredCount}</strong> câu chưa trả lời. Sau khi nộp sẽ không thể chỉnh sửa.
+            </p>
+          )}
+        </div>
+      </Modal>
+    </div>
+  );
+}

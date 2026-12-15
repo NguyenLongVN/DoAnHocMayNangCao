@@ -1,0 +1,328 @@
+{
+  "case": "Case F",
+  "title": "Circuit Breaker and Redis Failure Isolation",
+  "started_utc": "2026-12-09T05:57:48Z",
+  "ended_utc": "2026-12-09T05:58:05Z",
+  "redis_db3_keys_before": {
+    "exam:session:02ba58f9-493c-44e4-928c-cc0c25b5eeef": 17493,
+    "exam:session:04398174-566d-4ec9-8dac-911373365c79": 16283,
+    "exam:session:179eb59a-a322-4671-b1d1-1da054f92226": 20704,
+    "exam:session:1a7ac786-9540-4c22-be19-2a0783dc6cfa": 17494,
+    "exam:session:32d7bb6f-f511-418e-8109-4609628c3592": 20483,
+    "exam:session:33cff262-97b4-4a3e-8a75-93a7ccd46181": 17817,
+    "exam:session:413d04b6-95f5-4655-bbfd-c0f1c5d04844": 21549,
+    "exam:session:516c26b9-e27e-4a46-bc9d-09b4a062f8e2": 16280,
+    "exam:session:531c0e8f-ebe9-460c-9cee-6e8683bc2aca": 18259,
+    "exam:session:5a85681a-2833-408f-9bec-525266417a91": 21307,
+    "exam:session:700eccd2-feeb-45d6-98ed-a5e7a8a4732c": 17498,
+    "exam:session:70b2bd05-669e-4c9e-a347-190f3bde04bc": 17495,
+    "exam:session:7656dc49-3e09-4bf7-bba8-de33427b125a": 17494,
+    "exam:session:821f578b-9be6-4ae0-b777-38dfd0cc50ef": 17818,
+    "exam:session:8672df4a-8d54-4c01-88fc-5b4c615a969f": 18254,
+    "exam:session:8cf6eda4-d065-45e9-8c60-11cb6136e305": 15282,
+    "exam:session:9ef8988c-9956-4dfb-9444-a3d3387f46b5": 14510,
+    "exam:session:a6897fc2-abf0-462a-91fc-e8d7eec09d71": 16279,
+    "exam:session:a71c7609-1dda-4728-8b56-478dad1e6b04": 17496,
+    "exam:session:ab798220-ed72-4580-8a5c-1fc61725f2b1": 15259,
+    "exam:session:bb5375c4-68bc-4e16-85a2-0740332775b1": 14510,
+    "exam:session:c28f8a8e-3f55-444e-b4c1-5b04d6affe8a": 18244,
+    "exam:session:d0152fb6-b237-487d-8f6d-8d24b0ce857a": 18260,
+    "exam:session:ddb6509a-4c30-4288-8fc6-6e3fbf8ffcdd": 20812,
+    "exam:session:e0b5f14e-7245-4049-a1f7-536f5c2239a9": 18253,
+    "exam:session:e2e1351c-fecd-4393-bded-821b50ee5847": 18703,
+    "exam:session:f7518a37-b3a0-40fd-8a86-7dd78630e08e": 17497
+  },
+  "redis_db3_keys_after": {
+    "exam:session:02ba58f9-493c-44e4-928c-cc0c25b5eeef": 17491,
+    "exam:session:04398174-566d-4ec9-8dac-911373365c79": 16281,
+    "exam:session:179eb59a-a322-4671-b1d1-1da054f92226": 20702,
+    "exam:session:1a7ac786-9540-4c22-be19-2a0783dc6cfa": 17492,
+    "exam:session:32d7bb6f-f511-418e-8109-4609628c3592": 20481,
+    "exam:session:33cff262-97b4-4a3e-8a75-93a7ccd46181": 17815,
+    "exam:session:413d04b6-95f5-4655-bbfd-c0f1c5d04844": 21547,
+    "exam:session:516c26b9-e27e-4a46-bc9d-09b4a062f8e2": 16278,
+    "exam:session:531c0e8f-ebe9-460c-9cee-6e8683bc2aca": 18257,
+    "exam:session:5a85681a-2833-408f-9bec-525266417a91": 21305,
+    "exam:session:700eccd2-feeb-45d6-98ed-a5e7a8a4732c": 17496,
+    "exam:session:70b2bd05-669e-4c9e-a347-190f3bde04bc": 17494,
+    "exam:session:7656dc49-3e09-4bf7-bba8-de33427b125a": 17492,
+    "exam:session:821f578b-9be6-4ae0-b777-38dfd0cc50ef": 17816,
+    "exam:session:8672df4a-8d54-4c01-88fc-5b4c615a969f": 18253,
+    "exam:session:8cf6eda4-d065-45e9-8c60-11cb6136e305": 15280,
+    "exam:session:9ef8988c-9956-4dfb-9444-a3d3387f46b5": 14508,
+    "exam:session:a6897fc2-abf0-462a-91fc-e8d7eec09d71": 16277,
+    "exam:session:a71c7609-1dda-4728-8b56-478dad1e6b04": 17494,
+    "exam:session:ab798220-ed72-4580-8a5c-1fc61725f2b1": 15258,
+    "exam:session:bb5375c4-68bc-4e16-85a2-0740332775b1": 14508,
+    "exam:session:bc96fabe-dfe3-403e-ac83-fc09b38afdcc": 21599,
+    "exam:session:c28f8a8e-3f55-444e-b4c1-5b04d6affe8a": 18242,
+    "exam:session:d0152fb6-b237-487d-8f6d-8d24b0ce857a": 18259,
+    "exam:session:ddb6509a-4c30-4288-8fc6-6e3fbf8ffcdd": 20810,
+    "exam:session:e0b5f14e-7245-4049-a1f7-536f5c2239a9": 18251,
+    "exam:session:e2e1351c-fecd-4393-bded-821b50ee5847": 18701,
+    "exam:session:f7518a37-b3a0-40fd-8a86-7dd78630e08e": 17495
+  },
+  "F1_circuit_breaker_live_redis_db3": {
+    "live_cb_open": null,
+    "live_cb_failures": null,
+    "f1_sequence": [
+      {
+        "call": 1,
+        "source": "RULE_BASED",
+        "notes": [
+          "ATTEMPT_1_ERR:RuntimeError",
+          "ATTEMPT_2_ERR:RuntimeError",
+          "ATTEMPT_3_ERR:RuntimeError",
+          "FALLBACK_AFTER_RETRIES"
+        ],
+        "is_open_after": false,
+        "redis_failures": "1",
+        "open_ttl": -2,
+        "provider_calls": 3
+      },
+      {
+        "call": 2,
+        "source": "RULE_BASED",
+        "notes": [
+          "ATTEMPT_1_ERR:RuntimeError",
+          "ATTEMPT_2_ERR:RuntimeError",
+          "ATTEMPT_3_ERR:RuntimeError",
+          "FALLBACK_AFTER_RETRIES"
+        ],
+        "is_open_after": false,
+        "redis_failures": "2",
+        "open_ttl": -2,
+        "provider_calls": 6
+      },
+      {
+        "call": 3,
+        "source": "RULE_BASED",
+        "notes": [
+          "ATTEMPT_1_ERR:RuntimeError",
+          "ATTEMPT_2_ERR:RuntimeError",
+          "ATTEMPT_3_ERR:RuntimeError",
+          "FALLBACK_AFTER_RETRIES"
+        ],
+        "is_open_after": false,
+        "redis_failures": "3",
+        "open_ttl": -2,
+        "provider_calls": 9
+      },
+      {
+        "call": 4,
+        "source": "RULE_BASED",
+        "notes": [
+          "ATTEMPT_1_ERR:RuntimeError",
+          "ATTEMPT_2_ERR:RuntimeError",
+          "ATTEMPT_3_ERR:RuntimeError",
+          "FALLBACK_AFTER_RETRIES"
+        ],
+        "is_open_after": false,
+        "redis_failures": "4",
+        "open_ttl": -2,
+        "provider_calls": 12
+      },
+      {
+        "call": 5,
+        "source": "RULE_BASED",
+        "notes": [
+          "ATTEMPT_1_ERR:RuntimeError",
+          "ATTEMPT_2_ERR:RuntimeError",
+          "ATTEMPT_3_ERR:RuntimeError",
+          "FALLBACK_AFTER_RETRIES"
+        ],
+        "is_open_after": true,
+        "redis_failures": "5",
+        "open_ttl": 300,
+        "provider_calls": 15
+      },
+      {
+        "call": 6,
+        "source": "RULE_BASED",
+        "notes": [
+          "FALLBACK_PRE_GUARD"
+        ],
+        "is_open_after": true,
+        "redis_failures": "5",
+        "open_ttl": 300,
+        "provider_calls": 15
+      }
+    ],
+    "after_reset_open": null,
+    "after_reset_failures": null,
+    "f2_inprocess_memory_fallback": {
+      "use_memory_mode": true,
+      "open_before": false,
+      "failures": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "open_after_5": true
+    }
+  },
+  "F1_real_attempt_stu_id": "bc96fabe-dfe3-403e-ac83-fc09b38afdcc",
+  "F1_real_attempt_job": {
+    "id": "972473e4-0ba2-4062-beb8-60d9430bc5f1",
+    "student_id": "bc96fabe-dfe3-403e-ac83-fc09b38afdcc",
+    "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "attempt_id": "89d91ad9-1b30-45fc-9cf6-efe01ef812a5",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "FALLBACK",
+    "retry_count": 0,
+    "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+    "error_message": null,
+    "locked_at": "2026-12-09T05:57:49.267619+00:00",
+    "completed_at": "2026-12-09T05:57:49.271524+00:00",
+    "created_at": "2026-12-09T05:57:49.250002+00:00",
+    "updated_at": "2026-12-09T05:57:49.271524+00:00",
+    "result_summary": {
+      "source": "RULE_BASED",
+      "llm_status": "FALLBACK_RULE_BASED",
+      "items_count": 3,
+      "fallback_used": true,
+      "root_gaps_count": 1,
+      "learning_path_id": "a00b704a-7e4f-4243-b9bf-dfcd471f9e08",
+      "validation_notes": [
+        "FALLBACK_PRE_GUARD"
+      ],
+      "shaky_topics_count": 0,
+      "recommendation_types": [
+        "REMEDIAL_GAP",
+        "MAINTENANCE",
+        "MAINTENANCE"
+      ],
+      "dag_validation_status": "VALID",
+      "downstream_gaps_count": 0,
+      "insufficient_data_count": 0
+    }
+  },
+  "F1_real_attempt_snapshot": {
+    "timestamp_utc": "2026-12-09T05:57:49Z",
+    "job": {
+      "id": "972473e4-0ba2-4062-beb8-60d9430bc5f1",
+      "student_id": "bc96fabe-dfe3-403e-ac83-fc09b38afdcc",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "attempt_id": "89d91ad9-1b30-45fc-9cf6-efe01ef812a5",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "FALLBACK",
+      "retry_count": 0,
+      "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+      "error_message": null,
+      "locked_at": "2026-12-09T05:57:49.267619+00:00",
+      "completed_at": "2026-12-09T05:57:49.271524+00:00",
+      "created_at": "2026-12-09T05:57:49.250002+00:00",
+      "updated_at": "2026-12-09T05:57:49.271524+00:00",
+      "result_summary": {
+        "source": "RULE_BASED",
+        "llm_status": "FALLBACK_RULE_BASED",
+        "items_count": 3,
+        "fallback_used": true,
+        "root_gaps_count": 1,
+        "learning_path_id": "a00b704a-7e4f-4243-b9bf-dfcd471f9e08",
+        "validation_notes": [
+          "FALLBACK_PRE_GUARD"
+        ],
+        "shaky_topics_count": 0,
+        "recommendation_types": [
+          "REMEDIAL_GAP",
+          "MAINTENANCE",
+          "MAINTENANCE"
+        ],
+        "dag_validation_status": "VALID",
+        "downstream_gaps_count": 0,
+        "insufficient_data_count": 0
+      }
+    },
+    "mastery": [
+      {
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T05:57:49.271524+00:00"
+      },
+      {
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T05:57:49.271524+00:00"
+      },
+      {
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.173,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T05:57:49.271524+00:00"
+      }
+    ],
+    "mastery_count": 3,
+    "learning_paths": [
+      {
+        "id": "a00b704a-7e4f-4243-b9bf-dfcd471f9e08",
+        "student_id": "bc96fabe-dfe3-403e-ac83-fc09b38afdcc",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "generated_by_job_id": "972473e4-0ba2-4062-beb8-60d9430bc5f1",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "created_at": "2026-12-09T05:57:49.271524+00:00"
+      }
+    ],
+    "learning_paths_count": 1,
+    "learning_path_items": [
+      {
+        "learning_path_id": "a00b704a-7e4f-4243-b9bf-dfcd471f9e08",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "REVIEW_MATERIAL",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "a00b704a-7e4f-4243-b9bf-dfcd471f9e08",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "a00b704a-7e4f-4243-b9bf-dfcd471f9e08",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      }
+    ],
+    "learning_path_items_count": 3
+  },
+  "F2_live_docker_redis_db3_cut": "BLOCKED_SHARED_REDIS",
+  "F2_blocked_reason": "Shared container aiclassroom-redis serves DB0/DB1/DB2 (aiclassroom) and DB4/DB5 (Celery); stopping or firewalling Redis container globally is prohibited by safety rules.",
+  "audit_observation": "CircuitBreaker catches Redis errors cleanly and latches into in-memory mode; however pipeline.py lines 308 & 318 call redis_client.get(...) directly for cache/quota without try/except.",
+  "pre_totals": {
+    "users": 32,
+    "classes": 4,
+    "quizzes": 10,
+    "quiz_attempts": 44,
+    "ai_analysis_jobs": 47,
+    "student_topic_mastery": 78,
+    "learning_paths": 43,
+    "learning_path_items": 129
+  },
+  "post_totals": {
+    "users": 33,
+    "classes": 4,
+    "quizzes": 10,
+    "quiz_attempts": 45,
+    "ai_analysis_jobs": 48,
+    "student_topic_mastery": 81,
+    "learning_paths": 44,
+    "learning_path_items": 132
+  },
+  "verdict": "PASS WITH LIMITATIONS"
+}

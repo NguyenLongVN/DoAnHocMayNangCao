@@ -1,0 +1,124 @@
+{
+  "audit_utc": "2026-12-09T18:31:28Z",
+  "target_schema": [
+    "student_id",
+    "topic_id",
+    "correct",
+    "timestamp"
+  ],
+  "recommended_sequence_metadata": [
+    "attempt_number",
+    "source_id",
+    "raw_score",
+    "delta_days"
+  ],
+  "primary_internal_db": {
+    "database": "aiclassroom",
+    "inventory": {
+      "total_users": 140,
+      "students_with_attempts": 21,
+      "total_classes": 80,
+      "total_subjects": 2,
+      "total_topics": 54,
+      "active_topics": 54,
+      "total_questions": 27,
+      "total_quizzes": 22,
+      "total_quiz_attempts": 25,
+      "total_attempt_answers": 25,
+      "total_submissions": 0,
+      "total_mastery_rows": 6
+    },
+    "attempt_status_breakdown": [
+      {
+        "status": "SUBMITTED",
+        "decision": "VALID",
+        "cnt": 22,
+        "missing_submitted_at": 0
+      },
+      {
+        "status": "SUBMITTED",
+        "decision": "VOID",
+        "cnt": 3,
+        "missing_submitted_at": 0
+      }
+    ],
+    "eligibility": {
+      "total_attempt_answers": 25,
+      "eligible_valid_observations": 18,
+      "skipped_by_status": {
+        "SKIPPED_VOID": 3
+      },
+      "data_quality_issues": {
+        "INVALID_OR_MISSING_SUBMITTED_AT": 4
+      }
+    },
+    "label_distribution": {
+      "correct_1": 3,
+      "correct_0": 15,
+      "correct_rate": 0.1667,
+      "fractional_raw_scores": 0
+    },
+    "integrity_checks": {
+      "duplicate_answer_ids": 0,
+      "duplicate_logical_observations": 0,
+      "submitted_before_started": 0,
+      "future_timestamps": 0,
+      "attempt_number_order_inversions": 0
+    }
+  },
+  "phase6_synthetic_test_db": {
+    "database": "aiclassroom_phase6_test",
+    "inventory": {
+      "total_users": 54,
+      "students_with_attempts": 47,
+      "total_classes": 5,
+      "total_subjects": 2,
+      "total_topics": 6,
+      "active_topics": 6,
+      "total_questions": 36,
+      "total_quizzes": 11,
+      "total_quiz_attempts": 65,
+      "total_attempt_answers": 439,
+      "total_submissions": 0,
+      "total_mastery_rows": 126
+    },
+    "attempt_status_breakdown": [
+      {
+        "status": "SUBMITTED",
+        "decision": "VALID",
+        "cnt": 64,
+        "missing_submitted_at": 0
+      },
+      {
+        "status": "SUBMITTED",
+        "decision": "VOID",
+        "cnt": 1,
+        "missing_submitted_at": 0
+      }
+    ],
+    "eligibility": {
+      "total_attempt_answers": 439,
+      "eligible_valid_observations": 389,
+      "skipped_by_status": {
+        "SKIPPED_VOID": 1,
+        "SKIPPED_NEEDS_MANUAL": 4
+      },
+      "data_quality_issues": {
+        "INVALID_OR_MISSING_SUBMITTED_AT": 45
+      }
+    },
+    "label_distribution": {
+      "correct_1": 257,
+      "correct_0": 132,
+      "correct_rate": 0.6607,
+      "fractional_raw_scores": 3
+    },
+    "integrity_checks": {
+      "duplicate_answer_ids": 0,
+      "duplicate_logical_observations": 0,
+      "submitted_before_started": 0,
+      "future_timestamps": 0,
+      "attempt_number_order_inversions": 0
+    }
+  }
+}

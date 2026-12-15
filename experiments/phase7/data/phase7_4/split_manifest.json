@@ -1,0 +1,39 @@
+{
+  "created_utc": "2026-12-10T03:41:29Z",
+  "seed": 42,
+  "ratios": {
+    "train": 0.7,
+    "validation": 0.15,
+    "test": 0.15
+  },
+  "total_students": 29018,
+  "splits": {
+    "train": {
+      "parquet": "experiments/phase7/data/phase7_4/train/train.parquet",
+      "students": 20313,
+      "sequences": 264754,
+      "observations": 1898545,
+      "unique_skills": 264,
+      "positive_rate": 0.695229,
+      "gaps_ge_1d": 269693
+    },
+    "validation": {
+      "parquet": "experiments/phase7/data/phase7_4/validation/validation.parquet",
+      "students": 4353,
+      "sequences": 56812,
+      "observations": 408465,
+      "unique_skills": 258,
+      "positive_rate": 0.694189,
+      "gaps_ge_1d": 59223
+    },
+    "test": {
+      "parquet": "experiments/phase7/data/phase7_4/test/test.parquet",
+      "students": 4352,
+      "sequences": 57062,
+      "observations": 404592,
+      "unique_skills": 260,
+      "positive_rate": 0.697473,
+      "gaps_ge_1d": 56927
+    }
+  }
+}

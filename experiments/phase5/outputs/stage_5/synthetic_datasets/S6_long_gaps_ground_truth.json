@@ -1,0 +1,30 @@
+{
+  "spec": {
+    "name": "S6_long_gaps",
+    "label": "S6 — Long Gaps (7 to 30 days)",
+    "p_l0": 0.25,
+    "p_t": 0.15,
+    "p_g": 0.25,
+    "p_s": 0.1,
+    "p_f": 0.05,
+    "n_students": 600,
+    "seq_len": 16,
+    "n_skills": 1,
+    "gap_profile": "long_gaps",
+    "missing_rate": 0.0,
+    "missing_transition": "learn",
+    "heterogeneous_pt_range": null
+  },
+  "data_seed": 1085,
+  "total_rows": 9600,
+  "observed_rows": 9600,
+  "unlabeled_rows": 0,
+  "positive_gap_steps": 9000,
+  "observed_after_positive_gap": 9000,
+  "delta_days_stats": {
+    "mean": 16.11277777777778,
+    "median": 14.0,
+    "max": 30.0,
+    "pct_zero": 0.0
+  }
+}

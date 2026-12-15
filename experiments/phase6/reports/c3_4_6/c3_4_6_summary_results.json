@@ -1,0 +1,23 @@
+{
+  "checkpoint": "C3.4.6",
+  "timestamp_utc": "2026-12-09T15:59:23Z",
+  "items": {
+    "C3.4.6.1_pg_integrity": "PASS",
+    "C3.4.6.2_backend_pg_consistency": "PASS",
+    "C3.4.6.3_backend_ai_consistency": "PASS WITH LIMITATIONS",
+    "C3.4.6.4_ai_celery_pg_consistency": "PASS",
+    "C3.4.6.5_bkt_independent_consistency": "PASS WITH LIMITATIONS",
+    "C3.4.6.6_dag_lp_consistency": "PASS",
+    "C3.4.6.7_lp_teacher_student": "PASS WITH LIMITATIONS",
+    "C3.4.6.8_cross_student_class_isolation": "PASS",
+    "C3.4.6.9_e2e_traceability": "PASS",
+    "C3.4.6.10_final_regression_env": "PASS"
+  },
+  "overall_verdict": "PASS WITH LIMITATIONS",
+  "limitations": [
+    "F-02: GEMINI LIVE = BLOCKED / NOT RUN (no GEMINI_API_KEY).",
+    "F-09 (OPEN): student_topic_mastery.last_assessed_at still reflects job execution now() instead of latest observation submitted_at.",
+    "F-10 (OPEN): Teacher PublishLearningPathAsync still allows transitioning REJECTED -> PUBLISHED.",
+    "Frontend React on host localhost:5173 was NOT_RUNNING during C3.4.6."
+  ]
+}

@@ -1,0 +1,199 @@
+stage: stage_5_forget_benchmark_and_final_evaluation
+description: >
+  Stage 5 Controlled Synthetic Forget Benchmark & Final BKT Evaluation.
+  Strictly offline research inside experiments/phase5/. Zero production modifications.
+
+random_seed: 42
+data_seed_base: 1000
+em:
+  n_initializations: 5
+  max_iterations: 150
+  tolerance: 1.0e-7
+  eps: 1.0e-6
+  eps_f: 1.0e-6
+  max_p_f: 0.95
+  ll_drop_tolerance: 1.0e-7
+  boundary_warning_threshold: 1.0e-4
+
+split_ratios:
+  train: 0.70
+  val: 0.15
+  test: 0.15
+
+production_baseline:
+  p_l0: 0.25
+  p_t: 0.15
+  p_g: 0.25
+  p_s: 0.10
+  p_f: 0.03
+
+scenarios:
+  - name: S1_pf_0.01
+    label: "S1 — Low Forget (P(F)=0.01)"
+    p_l0: 0.25
+    p_t: 0.15
+    p_g: 0.25
+    p_s: 0.10
+    p_f: 0.01
+    n_students: 600
+    seq_len: 16
+    n_skills: 1
+    gap_profile: mixed_realistic
+    missing_rate: 0.0
+    missing_transition: learn
+    heterogeneous_pt_range: null
+
+  - name: S2_pf_0.03
+    label: "S2 — Production-like Forget (P(F)=0.03)"
+    p_l0: 0.25
+    p_t: 0.15
+    p_g: 0.25
+    p_s: 0.10
+    p_f: 0.03
+    n_students: 600
+    seq_len: 16
+    n_skills: 1
+    gap_profile: mixed_realistic
+    missing_rate: 0.0
+    missing_transition: learn
+    heterogeneous_pt_range: null
+
+  - name: S3_pf_0.05
+    label: "S3 — Moderate Forget (P(F)=0.05)"
+    p_l0: 0.25
+    p_t: 0.15
+    p_g: 0.25
+    p_s: 0.10
+    p_f: 0.05
+    n_students: 600
+    seq_len: 16
+    n_skills: 1
+    gap_profile: mixed_realistic
+    missing_rate: 0.0
+    missing_transition: learn
+    heterogeneous_pt_range: null
+
+  - name: S4_pf_0.10
+    label: "S4 — High Forget (P(F)=0.10)"
+    p_l0: 0.25
+    p_t: 0.15
+    p_g: 0.25
+    p_s: 0.10
+    p_f: 0.10
+    n_students: 600
+    seq_len: 16
+    n_skills: 1
+    gap_profile: mixed_realistic
+    missing_rate: 0.0
+    missing_transition: learn
+    heterogeneous_pt_range: null
+
+  - name: S5_short_gaps
+    label: "S5 — Short/Cramped Gaps (~85% delta=0, rest <=1d)"
+    p_l0: 0.25
+    p_t: 0.15
+    p_g: 0.25
+    p_s: 0.10
+    p_f: 0.03
+    n_students: 600
+    seq_len: 16
+    n_skills: 1
+    gap_profile: short_junyi_like
+    missing_rate: 0.0
+    missing_transition: learn
+    heterogeneous_pt_range: null
+
+  - name: S6_long_gaps
+    label: "S6 — Long Gaps (7 to 30 days)"
+    p_l0: 0.25
+    p_t: 0.15
+    p_g: 0.25
+    p_s: 0.10
+    p_f: 0.05
+    n_students: 600
+    seq_len: 16
+    n_skills: 1
+    gap_profile: long_gaps
+    missing_rate: 0.0
+    missing_transition: learn
+    heterogeneous_pt_range: null
+
+  - name: S7_irregular_missing_multiskill
+    label: "S7 — Irregular Gaps + 25% Unlabeled + 3 Skills"
+    p_l0: 0.25
+    p_t: 0.15
+    p_g: 0.25
+    p_s: 0.10
+    p_f: 0.03
+    n_students: 500
+    seq_len: 16
+    n_skills: 3
+    gap_profile: irregular_wide
+    missing_rate: 0.25
+    missing_transition: learn
+    heterogeneous_pt_range: null
+
+  - name: S8_low_density
+    label: "S8 — Low Density (100 students x 6 obs)"
+    p_l0: 0.25
+    p_t: 0.15
+    p_g: 0.25
+    p_s: 0.10
+    p_f: 0.03
+    n_students: 100
+    seq_len: 6
+    n_skills: 1
+    gap_profile: mixed_realistic
+    missing_rate: 0.0
+    missing_transition: learn
+    heterogeneous_pt_range: null
+
+  - name: S9_high_density
+    label: "S9 — High Density (1500 students x 20 obs)"
+    p_l0: 0.25
+    p_t: 0.15
+    p_g: 0.25
+    p_s: 0.10
+    p_f: 0.03
+    n_students: 1500
+    seq_len: 20
+    n_skills: 1
+    gap_profile: mixed_realistic
+    missing_rate: 0.0
+    missing_transition: learn
+    heterogeneous_pt_range: null
+
+  - name: S10_no_post_gap_obs
+    label: "S10 — Positive Gaps Only Before Unlabeled Tail (Unidentifiable)"
+    p_l0: 0.25
+    p_t: 0.15
+    p_g: 0.25
+    p_s: 0.10
+    p_f: 0.05
+    n_students: 500
+    seq_len: 14
+    n_skills: 1
+    gap_profile: unidentifiable_unlabeled_tail
+    missing_rate: 0.0
+    missing_transition: learn
+    heterogeneous_pt_range: null
+
+  - name: S11_student_heterogeneity
+    label: "S11 — Heterogeneous Student Learning P(T_i) in [0.06, 0.30]"
+    p_l0: 0.25
+    p_t: 0.18
+    p_g: 0.25
+    p_s: 0.10
+    p_f: 0.03
+    n_students: 600
+    seq_len: 16
+    n_skills: 1
+    gap_profile: mixed_realistic
+    missing_rate: 0.0
+    missing_transition: learn
+    heterogeneous_pt_range: [0.06, 0.30]
+
+ablation_scenarios:
+  - S2_pf_0.03
+  - S4_pf_0.10
+  - S7_irregular_missing_multiskill

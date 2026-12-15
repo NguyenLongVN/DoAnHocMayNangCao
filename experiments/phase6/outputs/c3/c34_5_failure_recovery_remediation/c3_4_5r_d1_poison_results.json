@@ -1,0 +1,98 @@
+{
+  "test": "D1_poison_job_non_retryable",
+  "started_utc": "2026-12-09T14:57:29Z",
+  "ended_utc": "2026-12-09T15:00:20Z",
+  "student_id": "eae7e7e7-83cc-42a3-8e88-87b8171dec1d",
+  "job_id": "5020b455-691f-4895-be4e-40c07360e4bc",
+  "job_failed": {
+    "id": "5020b455-691f-4895-be4e-40c07360e4bc",
+    "student_id": "eae7e7e7-83cc-42a3-8e88-87b8171dec1d",
+    "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+    "attempt_id": "a67eada5-e3ed-496f-b473-062c66e2f895",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "FAILED",
+    "retry_count": 1,
+    "fingerprint": null,
+    "error_message": "[NON_RETRYABLE retry=1] ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'",
+    "locked_at": null,
+    "completed_at": "2026-12-09T14:57:36.445576+00:00",
+    "created_at": "2026-12-09T14:57:33.5569+00:00",
+    "updated_at": "2026-12-09T14:57:36.445576+00:00",
+    "result_summary": null
+  },
+  "snapshot_after_failure": {
+    "timestamp_utc": "2026-12-09T14:57:47Z",
+    "job": {
+      "id": "5020b455-691f-4895-be4e-40c07360e4bc",
+      "student_id": "eae7e7e7-83cc-42a3-8e88-87b8171dec1d",
+      "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+      "attempt_id": "a67eada5-e3ed-496f-b473-062c66e2f895",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "FAILED",
+      "retry_count": 1,
+      "fingerprint": null,
+      "error_message": "[NON_RETRYABLE retry=1] ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'",
+      "locked_at": null,
+      "completed_at": "2026-12-09T14:57:36.445576+00:00",
+      "created_at": "2026-12-09T14:57:33.5569+00:00",
+      "updated_at": "2026-12-09T14:57:36.445576+00:00",
+      "result_summary": null
+    },
+    "mastery": [],
+    "mastery_count": 0,
+    "learning_paths": [],
+    "learning_paths_count": 0,
+    "learning_path_items": [],
+    "learning_path_items_count": 0
+  },
+  "job_after_hangfire_sweep_wait": {
+    "id": "5020b455-691f-4895-be4e-40c07360e4bc",
+    "student_id": "eae7e7e7-83cc-42a3-8e88-87b8171dec1d",
+    "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+    "attempt_id": "a67eada5-e3ed-496f-b473-062c66e2f895",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "FAILED",
+    "retry_count": 1,
+    "fingerprint": null,
+    "error_message": "[NON_RETRYABLE retry=1] ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'",
+    "locked_at": null,
+    "completed_at": "2026-12-09T14:57:36.445576+00:00",
+    "created_at": "2026-12-09T14:57:33.5569+00:00",
+    "updated_at": "2026-12-09T14:51:47.810249+00:00",
+    "result_summary": null
+  },
+  "worker_logs_after_sweep_for_job": [],
+  "hangfire_recent": [
+    {
+      "id": 794,
+      "statename": "Succeeded",
+      "createdat": "2026-12-09T14:59:12.949187+00:00"
+    },
+    {
+      "id": 793,
+      "statename": "Succeeded",
+      "createdat": "2026-12-09T14:58:12.909887+00:00"
+    },
+    {
+      "id": 792,
+      "statename": "Succeeded",
+      "createdat": "2026-12-09T14:58:12.894734+00:00"
+    },
+    {
+      "id": 791,
+      "statename": "Scheduled",
+      "createdat": "2026-12-09T14:57:33.441387+00:00"
+    },
+    {
+      "id": 790,
+      "statename": "Succeeded",
+      "createdat": "2026-12-09T14:57:12.825803+00:00"
+    }
+  ],
+  "worker_logs": [
+    "[2026-12-09 14:57:36,453: ERROR/ForkPoolWorker-2] AI job failed permanently (non-retryable): job_id=5020b455-691f-4895-be4e-40c07360e4bc retry_count=1",
+    "ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'",
+    "[2026-12-09 14:57:36,459: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[f9630b4a-71a8-41d5-963b-98d5b4f5a3d5] succeeded in 0.07173470299858309s: {'status': 'FAILED', 'retry_count': 1, 'error_category': 'NON_RETRYABLE', 'error_message': '[NON_RETRYABLE retry=1] ValueError: invalid literal for int() with base 10: \\'POISON_NOT_INT\\''}"
+  ],
+  "verdict": "PASS"
+}

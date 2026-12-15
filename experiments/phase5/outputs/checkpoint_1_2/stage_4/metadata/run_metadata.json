@@ -1,0 +1,7 @@
+{
+  "python_version": "3.10.11 (tags/v3.10.11:7d4cc5a, Apr  5 2023, 00:38:17) [MSC v.1929 64 bit (AMD64)]",
+  "random_seed": 42,
+  "algorithm_version": "batched_rabiner_em_v1_exact_stage3",
+  "offline_only": true,
+  "production_parameters_unchanged": true
+}

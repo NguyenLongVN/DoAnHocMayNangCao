@@ -1,0 +1,136 @@
+{
+  "checkpoint": "C3.2-final-integrity-audit",
+  "timestamp_utc": "2026-12-09T04:12:59.085763+00:00",
+  "test_cases": {
+    "TC-3.2-17": {
+      "description": "Docker network connectivity (API -> AI Service, AI/Worker -> Redis DB 3/4/5, Worker -> Postgres)",
+      "api_to_ai_health": {
+        "status": "ok",
+        "service": "ai-service"
+      },
+      "ai_redis_pings": {
+        "cache_db3": true,
+        "broker_db4": true,
+        "result_db5": true
+      },
+      "ai_service_db": "aiclassroom_phase6_test",
+      "ai_worker_db": "aiclassroom_phase6_test",
+      "verdict": "PASS"
+    },
+    "TC-3.2-18": {
+      "description": "Database isolation via pg_stat_activity (0 sessions on old aiclassroom DB)",
+      "pg_stat_activity_summary": [
+        {
+          "datname": "aiclassroom_phase6_test",
+          "state": "idle",
+          "cnt": 5
+        }
+      ],
+      "old_db_sessions_count": 0,
+      "verdict": "PASS"
+    }
+  },
+  "test_db_counts": {
+    "users": 6,
+    "classes": 1,
+    "quizzes": 3,
+    "quiz_attempts": 4,
+    "ai_analysis_jobs": 4,
+    "student_topic_mastery": 9,
+    "learning_paths": 3,
+    "learning_path_items": 9
+  },
+  "tracked_c32_ids": {
+    "c32_student_id": "ab798220-ed72-4580-8a5c-1fc61725f2b1",
+    "c32_job_id": "df0039ee-1984-41b0-8a2b-52c7ef04c488",
+    "c32_cancel_job_id": "a6700c41-80d6-48fd-9643-a850bcf7ad8e"
+  },
+  "job_consistency": {
+    "orphan_jobs_count": 0,
+    "stuck_running_jobs_count": 0,
+    "duplicate_lps_by_job": []
+  },
+  "c2_seed_preservation": {
+    "preserved": true,
+    "c2_jobs": [
+      {
+        "id": "20c14636-55d5-4951-906b-2b91285dde6b",
+        "status": "FALLBACK",
+        "completed_at": "2026-12-09T03:59:38.480206+00:00",
+        "retry_count": 0
+      },
+      {
+        "id": "3979727b-9ff4-4ed5-8070-21e1b769ac34",
+        "status": "FALLBACK",
+        "completed_at": "2026-12-09T03:59:38.453364+00:00",
+        "retry_count": 0
+      }
+    ],
+    "c2_lps": [
+      {
+        "id": "8f203873-906a-425f-b98e-d89bfff72591",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1
+      },
+      {
+        "id": "c9c00e72-21e8-4cd9-b5c0-a7c3f76dd23a",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1
+      }
+    ],
+    "c2_mastery_count": 6,
+    "c2_attempts_count": 2
+  },
+  "old_db_verification": {
+    "ok": true,
+    "details": {
+      "ai_jobs_by_status": [
+        {
+          "status": "CANCELLED",
+          "cnt": 6
+        },
+        {
+          "status": "PENDING",
+          "cnt": 22
+        }
+      ],
+      "learning_paths_count": 9,
+      "phase6_leak_count": 0
+    }
+  },
+  "redis_db_keys": {
+    "ok_012": true,
+    "counts": {
+      "db_0": 90,
+      "db_1": 3,
+      "db_2": 28,
+      "db_3": 4,
+      "db_4": 3,
+      "db_5": 9
+    }
+  },
+  "bkt_baseline": {
+    "matches": true,
+    "runtime": {
+      "p_l0": 0.25,
+      "p_t": 0.15,
+      "p_g": 0.25,
+      "p_s": 0.1,
+      "p_f": 0.03,
+      "correct_threshold": 0.7
+    }
+  },
+  "gemini": {
+    "live_status": "BLOCKED / NOT RUN",
+    "key_set": false,
+    "model": "gemini-2.5-flash"
+  },
+  "phase5_isolation_test": {
+    "returncode": 0,
+    "output": "..                                                                       [100%]\n2 passed in 1.58s"
+  },
+  "git_diff_stat": "",
+  "overall_integrity_pass": true
+}

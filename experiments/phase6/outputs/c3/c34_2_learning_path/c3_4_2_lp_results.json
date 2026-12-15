@@ -1,0 +1,662 @@
+{
+  "checkpoint": "C3.4.2-learning-path-generation",
+  "timestamp_utc": "2026-12-09T04:49:41.533381+00:00",
+  "fixtures_meta": {
+    "teacher_id": "8f889087-89d9-4e57-b255-6a7d2c84fbc1",
+    "class_lp_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "class_cs_id": "706cea61-03cf-42dd-b4cd-d6f83f9390ca",
+    "class_auto_id": "8bf28124-a389-4b29-abe7-51af9e70a557",
+    "t1_material_id": "6e9864d1-4b73-4bf9-a524-9c9edbfb081c",
+    "math_topics": {
+      "T1": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+      "T2": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+      "T3": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa"
+    },
+    "cs_topics": {
+      "CS_R1": "aa6bcd67-3aec-4636-88a5-85292595b062",
+      "CS_R2": "ae744c11-62af-42d5-8756-f34ab985cc20",
+      "CS_Leaf": "6cd1cf4b-403a-4bf2-9ede-751b2285eb02"
+    }
+  },
+  "test_cases": {
+    "LP-01_single_root_gap": {
+      "student_id": "02ba58f9-493c-44e4-928c-cc0c25b5eeef",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "data": {
+        "attempt_id": "fe6f7836-78de-48f0-8b05-5b3230fc9836",
+        "job": {
+          "id": "9aa62c85-c757-4676-8fda-a83dde05381e",
+          "status": "FALLBACK",
+          "result_summary": {
+            "source": "RULE_BASED",
+            "llm_status": "FALLBACK_RULE_BASED",
+            "items_count": 3,
+            "fallback_used": true,
+            "root_gaps_count": 1,
+            "learning_path_id": "e6fe1c51-03cd-4af5-a18f-a7078ee20e38",
+            "validation_notes": [
+              "FALLBACK_PRE_GUARD"
+            ],
+            "shaky_topics_count": 0,
+            "recommendation_types": [
+              "REMEDIAL_GAP",
+              "MAINTENANCE",
+              "MAINTENANCE"
+            ],
+            "dag_validation_status": "VALID",
+            "downstream_gaps_count": 0,
+            "insufficient_data_count": 0
+          },
+          "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+          "completed_at": "2026-12-09T04:49:21.576003+00:00"
+        },
+        "learning_path": {
+          "id": "e6fe1c51-03cd-4af5-a18f-a7078ee20e38",
+          "student_id": "02ba58f9-493c-44e4-928c-cc0c25b5eeef",
+          "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+          "generated_by_job_id": "9aa62c85-c757-4676-8fda-a83dde05381e",
+          "title": "Lộ trình học tập cá nhân hóa",
+          "goal_summary": "Lộ trình học tập cá nhân hóa ưu tiên khắc phục 1 lỗ hổng gốc rễ và củng cố 0 chủ đề kế tiếp theo thứ tự tiên quyết.",
+          "status": "DRAFT",
+          "source": "RULE_BASED",
+          "mastery_snapshot": {
+            "1c6e954e-ea63-40c9-a78f-1459bb34d0cd": 0.967,
+            "2f2e77b3-ee3c-470b-b43e-cd11498e92aa": 0.967,
+            "d39a4816-0f32-40f1-bd07-bd803b5381d0": 0.173
+          },
+          "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+          "published_at": null,
+          "row_version": 1
+        },
+        "items": [
+          {
+            "id": "0f4bdee8-93bc-4215-9d1d-bfd3f827c391",
+            "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+            "target_material_id": "6e9864d1-4b73-4bf9-a524-9c9edbfb081c",
+            "target_quiz_id": "43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0",
+            "item_type": "REVIEW_MATERIAL",
+            "priority_order": 1,
+            "reason": "Củng cố và nắm vững kiến thức trọng tâm của chủ đề P6 Topic 1 Co ban. — Chủ đề P6 Topic 1 Co ban đạt GAP với bằng chứng đủ tin cậy (mastery=0.17, confidence=0.50, chưa có chủ đề tiên quyết được cấu hình trong DAG).",
+            "status": "TODO"
+          },
+          {
+            "id": "edc2daa0-c4e4-40d5-ad94-4d16c85734b0",
+            "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+            "target_material_id": null,
+            "target_quiz_id": null,
+            "item_type": "PRACTICE_QUIZ",
+            "priority_order": 2,
+            "reason": "Duy trì mức thành thạo và mở rộng vận dụng cho chủ đề P6 Topic 2 Trung cap. — Chủ đề P6 Topic 2 Trung cap đã đạt mức nắm vững tốt (mastery=0.967, confidence=0.5); chỉ cần ôn tập duy trì định kỳ để tránh suy giảm ghi nhớ.",
+            "status": "TODO"
+          },
+          {
+            "id": "6c1205e9-126d-4c6b-82db-0d246935b567",
+            "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+            "target_material_id": null,
+            "target_quiz_id": null,
+            "item_type": "PRACTICE_QUIZ",
+            "priority_order": 3,
+            "reason": "Duy trì mức thành thạo và mở rộng vận dụng cho chủ đề P6 Topic 3 Nang cao. — Chủ đề P6 Topic 3 Nang cao đã đạt mức nắm vững tốt (mastery=0.967, confidence=0.5); chỉ cần ôn tập duy trì định kỳ để tránh suy giảm ghi nhớ.",
+            "status": "TODO"
+          }
+        ]
+      },
+      "pass": true
+    },
+    "LP-02_multiple_root_gaps_and_cross_class": {
+      "student_id": "7656dc49-3e09-4bf7-bba8-de33427b125a",
+      "class_id": "706cea61-03cf-42dd-b4cd-d6f83f9390ca",
+      "data": {
+        "attempt_id": "24c07eb5-f616-4fee-ad65-85ba64da3d7f",
+        "job": {
+          "id": "61389172-5c9f-4508-bb04-717c66ee7325",
+          "status": "FALLBACK",
+          "result_summary": {
+            "source": "RULE_BASED",
+            "llm_status": "FALLBACK_RULE_BASED",
+            "items_count": 3,
+            "fallback_used": true,
+            "root_gaps_count": 2,
+            "learning_path_id": "6d7d835d-44e1-4239-abe2-d6c2ae9c8cef",
+            "validation_notes": [
+              "FALLBACK_PRE_GUARD"
+            ],
+            "shaky_topics_count": 0,
+            "recommendation_types": [
+              "REMEDIAL_GAP",
+              "REMEDIAL_GAP",
+              "MAINTENANCE"
+            ],
+            "dag_validation_status": "VALID",
+            "downstream_gaps_count": 0,
+            "insufficient_data_count": 0
+          },
+          "fingerprint": "0e0f66be59b8b6cf191500c4d19e4928a080ed382d1662a55ea710525842b031",
+          "completed_at": "2026-12-09T04:49:22.143044+00:00"
+        },
+        "learning_path": {
+          "id": "6d7d835d-44e1-4239-abe2-d6c2ae9c8cef",
+          "student_id": "7656dc49-3e09-4bf7-bba8-de33427b125a",
+          "class_id": "706cea61-03cf-42dd-b4cd-d6f83f9390ca",
+          "generated_by_job_id": "61389172-5c9f-4508-bb04-717c66ee7325",
+          "title": "Lộ trình học tập cá nhân hóa",
+          "goal_summary": "Lộ trình học tập cá nhân hóa ưu tiên khắc phục 2 lỗ hổng gốc rễ và củng cố 0 chủ đề kế tiếp theo thứ tự tiên quyết.",
+          "status": "DRAFT",
+          "source": "RULE_BASED",
+          "mastery_snapshot": {
+            "6cd1cf4b-403a-4bf2-9ede-751b2285eb02": 0.967,
+            "aa6bcd67-3aec-4636-88a5-85292595b062": 0.173,
+            "ae744c11-62af-42d5-8756-f34ab985cc20": 0.173
+          },
+          "fingerprint": "0e0f66be59b8b6cf191500c4d19e4928a080ed382d1662a55ea710525842b031",
+          "published_at": null,
+          "row_version": 1
+        },
+        "items": [
+          {
+            "id": "95db4431-770f-4a16-abdf-e1820308e5fe",
+            "topic_id": "aa6bcd67-3aec-4636-88a5-85292595b062",
+            "target_material_id": null,
+            "target_quiz_id": "f5c841fd-865f-4d5e-8c3b-202d86aede77",
+            "item_type": "PRACTICE_QUIZ",
+            "priority_order": 1,
+            "reason": "Củng cố và nắm vững kiến thức trọng tâm của chủ đề P6_C34 CS Root 1. — Chủ đề P6_C34 CS Root 1 đạt GAP với bằng chứng đủ tin cậy (mastery=0.17, confidence=0.50, chưa có chủ đề tiên quyết được cấu hình trong DAG).",
+            "status": "TODO"
+          },
+          {
+            "id": "5d873750-fda0-44dc-bc2c-3e14e369b7a3",
+            "topic_id": "ae744c11-62af-42d5-8756-f34ab985cc20",
+            "target_material_id": null,
+            "target_quiz_id": "f5c841fd-865f-4d5e-8c3b-202d86aede77",
+            "item_type": "PRACTICE_QUIZ",
+            "priority_order": 2,
+            "reason": "Củng cố và nắm vững kiến thức trọng tâm của chủ đề P6_C34 CS Root 2. — Chủ đề P6_C34 CS Root 2 đạt GAP với bằng chứng đủ tin cậy (mastery=0.17, confidence=0.50, chưa có chủ đề tiên quyết được cấu hình trong DAG).",
+            "status": "TODO"
+          },
+          {
+            "id": "4287708f-7002-4096-a050-0f4bbf27db34",
+            "topic_id": "6cd1cf4b-403a-4bf2-9ede-751b2285eb02",
+            "target_material_id": null,
+            "target_quiz_id": null,
+            "item_type": "PRACTICE_QUIZ",
+            "priority_order": 3,
+            "reason": "Duy trì mức thành thạo và mở rộng vận dụng cho chủ đề P6_C34 CS Leaf. — Chủ đề P6_C34 CS Leaf đã đạt mức nắm vững tốt (mastery=0.967, confidence=0.5); chỉ cần ôn tập duy trì định kỳ để tránh suy giảm ghi nhớ.",
+            "status": "TODO"
+          }
+        ]
+      },
+      "no_math_topic_leak": true,
+      "pass": true
+    },
+    "LP-03_root_and_downstream_gaps": {
+      "student_id": "1a7ac786-9540-4c22-be19-2a0783dc6cfa",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "data": {
+        "attempt_id": "2a8ca646-67ea-4192-b086-28344b5f4cac",
+        "job": {
+          "id": "7b978f31-79ed-45b7-a9ff-9c0ad6ca37ac",
+          "status": "FALLBACK",
+          "result_summary": {
+            "source": "RULE_BASED",
+            "llm_status": "FALLBACK_RULE_BASED",
+            "items_count": 3,
+            "fallback_used": true,
+            "root_gaps_count": 1,
+            "learning_path_id": "968224d8-972a-4760-88f5-b9cdcdc79f96",
+            "validation_notes": [
+              "FALLBACK_PRE_GUARD"
+            ],
+            "shaky_topics_count": 0,
+            "recommendation_types": [
+              "REMEDIAL_GAP",
+              "REMEDIAL_GAP",
+              "REMEDIAL_GAP"
+            ],
+            "dag_validation_status": "VALID",
+            "downstream_gaps_count": 2,
+            "insufficient_data_count": 0
+          },
+          "fingerprint": "85ecb8632cf3a65176485d33b8a6f600a3398a0371685ed9d10b510f19e07e3c",
+          "completed_at": "2026-12-09T04:49:22.667427+00:00"
+        },
+        "learning_path": {
+          "id": "968224d8-972a-4760-88f5-b9cdcdc79f96",
+          "student_id": "1a7ac786-9540-4c22-be19-2a0783dc6cfa",
+          "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+          "generated_by_job_id": "7b978f31-79ed-45b7-a9ff-9c0ad6ca37ac",
+          "title": "Lộ trình học tập cá nhân hóa",
+          "goal_summary": "Lộ trình học tập cá nhân hóa ưu tiên khắc phục 1 lỗ hổng gốc rễ và củng cố 2 chủ đề kế tiếp theo thứ tự tiên quyết.",
+          "status": "DRAFT",
+          "source": "RULE_BASED",
+          "mastery_snapshot": {
+            "1c6e954e-ea63-40c9-a78f-1459bb34d0cd": 0.173,
+            "2f2e77b3-ee3c-470b-b43e-cd11498e92aa": 0.173,
+            "d39a4816-0f32-40f1-bd07-bd803b5381d0": 0.173
+          },
+          "fingerprint": "85ecb8632cf3a65176485d33b8a6f600a3398a0371685ed9d10b510f19e07e3c",
+          "published_at": null,
+          "row_version": 1
+        },
+        "items": [
+          {
+            "id": "a853d5df-9095-4d75-9c52-c7ebea9acfc8",
+            "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+            "target_material_id": "6e9864d1-4b73-4bf9-a524-9c9edbfb081c",
+            "target_quiz_id": "43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0",
+            "item_type": "REVIEW_MATERIAL",
+            "priority_order": 1,
+            "reason": "Củng cố và nắm vững kiến thức trọng tâm của chủ đề P6 Topic 1 Co ban. — Chủ đề P6 Topic 1 Co ban đạt GAP với bằng chứng đủ tin cậy (mastery=0.17, confidence=0.50, chưa có chủ đề tiên quyết được cấu hình trong DAG); có thể ảnh hưởng tới các chủ đề kế tiếp: P6 Topic 2 Trung cap, P6 Topic 3 Nang cao.",
+            "status": "TODO"
+          },
+          {
+            "id": "258397da-5d7d-4cca-8395-a0daf30f5cab",
+            "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+            "target_material_id": null,
+            "target_quiz_id": "43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0",
+            "item_type": "PRACTICE_QUIZ",
+            "priority_order": 2,
+            "reason": "Củng cố và nắm vững kiến thức trọng tâm của chủ đề P6 Topic 2 Trung cap. — Chủ đề P6 Topic 2 Trung cap có bằng chứng GAP độc lập (mastery=0.17, confidence=0.50) và phụ thuộc vào chủ đề tiên quyết đang ở mức GAP: P6 Topic 1 Co ban.",
+            "status": "TODO"
+          },
+          {
+            "id": "15770009-ab69-4d1c-9265-501db1e120eb",
+            "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+            "target_material_id": null,
+            "target_quiz_id": "43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0",
+            "item_type": "PRACTICE_QUIZ",
+            "priority_order": 3,
+            "reason": "Củng cố và nắm vững kiến thức trọng tâm của chủ đề P6 Topic 3 Nang cao. — Chủ đề P6 Topic 3 Nang cao có bằng chứng GAP độc lập (mastery=0.17, confidence=0.50) và phụ thuộc vào chủ đề tiên quyết đang ở mức GAP: P6 Topic 1 Co ban, P6 Topic 2 Trung cap.",
+            "status": "TODO"
+          }
+        ]
+      },
+      "pass": true
+    },
+    "LP-04_partial_mastered": {
+      "student_id": "f7518a37-b3a0-40fd-8a86-7dd78630e08e",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "data": {
+        "attempt_id": "b05d28f5-386e-4629-a206-7be028ad8e5a",
+        "job": {
+          "id": "77d9db96-d2df-4afa-ac2f-5a71697c494f",
+          "status": "FALLBACK",
+          "result_summary": {
+            "source": "RULE_BASED",
+            "llm_status": "FALLBACK_RULE_BASED",
+            "items_count": 3,
+            "fallback_used": true,
+            "root_gaps_count": 1,
+            "learning_path_id": "6da97319-aef4-44b3-9f24-79ad4163e511",
+            "validation_notes": [
+              "FALLBACK_PRE_GUARD"
+            ],
+            "shaky_topics_count": 0,
+            "recommendation_types": [
+              "MAINTENANCE",
+              "REMEDIAL_GAP",
+              "MAINTENANCE"
+            ],
+            "dag_validation_status": "VALID",
+            "downstream_gaps_count": 0,
+            "insufficient_data_count": 0
+          },
+          "fingerprint": "225304c989c18f1422197db667599871d75aa547a15717254ff0150af3072b0c",
+          "completed_at": "2026-12-09T04:49:23.296605+00:00"
+        },
+        "learning_path": {
+          "id": "6da97319-aef4-44b3-9f24-79ad4163e511",
+          "student_id": "f7518a37-b3a0-40fd-8a86-7dd78630e08e",
+          "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+          "generated_by_job_id": "77d9db96-d2df-4afa-ac2f-5a71697c494f",
+          "title": "Lộ trình học tập cá nhân hóa",
+          "goal_summary": "Lộ trình học tập cá nhân hóa ưu tiên khắc phục 1 lỗ hổng gốc rễ và củng cố 0 chủ đề kế tiếp theo thứ tự tiên quyết.",
+          "status": "DRAFT",
+          "source": "RULE_BASED",
+          "mastery_snapshot": {
+            "1c6e954e-ea63-40c9-a78f-1459bb34d0cd": 0.173,
+            "2f2e77b3-ee3c-470b-b43e-cd11498e92aa": 0.967,
+            "d39a4816-0f32-40f1-bd07-bd803b5381d0": 0.967
+          },
+          "fingerprint": "225304c989c18f1422197db667599871d75aa547a15717254ff0150af3072b0c",
+          "published_at": null,
+          "row_version": 1
+        },
+        "items": [
+          {
+            "id": "af2198ea-d4cb-4bcf-858a-655f1771dea1",
+            "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+            "target_material_id": "6e9864d1-4b73-4bf9-a524-9c9edbfb081c",
+            "target_quiz_id": null,
+            "item_type": "REVIEW_MATERIAL",
+            "priority_order": 1,
+            "reason": "Duy trì mức thành thạo và mở rộng vận dụng cho chủ đề P6 Topic 1 Co ban. — Chủ đề P6 Topic 1 Co ban đã đạt mức nắm vững tốt (mastery=0.967, confidence=0.5); chỉ cần ôn tập duy trì định kỳ để tránh suy giảm ghi nhớ.",
+            "status": "TODO"
+          },
+          {
+            "id": "0460ee04-b999-4eae-b618-d55c728050a3",
+            "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+            "target_material_id": null,
+            "target_quiz_id": "43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0",
+            "item_type": "PRACTICE_QUIZ",
+            "priority_order": 2,
+            "reason": "Củng cố và nắm vững kiến thức trọng tâm của chủ đề P6 Topic 2 Trung cap. — Chủ đề P6 Topic 2 Trung cap đạt GAP với bằng chứng đủ tin cậy (mastery=0.17, confidence=0.50, các chủ đề tiên quyết đều không ở trạng thái GAP).",
+            "status": "TODO"
+          },
+          {
+            "id": "01c8448b-cf9e-4b76-8ca6-899d09a88f24",
+            "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+            "target_material_id": null,
+            "target_quiz_id": null,
+            "item_type": "PRACTICE_QUIZ",
+            "priority_order": 3,
+            "reason": "Duy trì mức thành thạo và mở rộng vận dụng cho chủ đề P6 Topic 3 Nang cao. — Chủ đề P6 Topic 3 Nang cao đã đạt mức nắm vững tốt (mastery=0.967, confidence=0.5); chỉ cần ôn tập duy trì định kỳ để tránh suy giảm ghi nhớ.",
+            "status": "TODO"
+          }
+        ]
+      },
+      "pass": true
+    },
+    "LP-05_06_insufficient_data_low_confidence": {
+      "student_id": "70b2bd05-669e-4c9e-a347-190f3bde04bc",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "data": {
+        "attempt_id": "846e323b-5905-4e53-80af-c0476cd409be",
+        "job": {
+          "id": "253c6265-9bbc-42df-b5a9-b88b10f44255",
+          "status": "FALLBACK",
+          "result_summary": {
+            "source": "RULE_BASED",
+            "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+            "items_count": 3,
+            "fallback_used": true,
+            "root_gaps_count": 0,
+            "learning_path_id": "ee296e33-2f27-40d2-b2ca-40314f8a1823",
+            "validation_notes": [],
+            "shaky_topics_count": 0,
+            "recommendation_types": [
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT"
+            ],
+            "dag_validation_status": "VALID",
+            "downstream_gaps_count": 0,
+            "insufficient_data_count": 3
+          },
+          "fingerprint": "77ab690c377b9505db720def1574d4f09afe873fcc64f22f2294a4bcbfb73920",
+          "completed_at": "2026-12-09T04:49:23.911407+00:00"
+        },
+        "learning_path": {
+          "id": "ee296e33-2f27-40d2-b2ca-40314f8a1823",
+          "student_id": "70b2bd05-669e-4c9e-a347-190f3bde04bc",
+          "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+          "generated_by_job_id": "253c6265-9bbc-42df-b5a9-b88b10f44255",
+          "title": "Lộ trình học tập cá nhân hóa",
+          "goal_summary": "Đề xuất đánh giá bổ sung do dữ liệu học tập hiện tại chưa đủ độ tin cậy để kết luận lỗ hổng.",
+          "status": "DRAFT",
+          "source": "RULE_BASED",
+          "mastery_snapshot": {
+            "1c6e954e-ea63-40c9-a78f-1459bb34d0cd": 0.186,
+            "2f2e77b3-ee3c-470b-b43e-cd11498e92aa": 0.614,
+            "d39a4816-0f32-40f1-bd07-bd803b5381d0": 0.186
+          },
+          "fingerprint": "77ab690c377b9505db720def1574d4f09afe873fcc64f22f2294a4bcbfb73920",
+          "published_at": null,
+          "row_version": 1
+        },
+        "items": [
+          {
+            "id": "0d49aa14-85b4-4c28-a1ff-3d1699c97ef5",
+            "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+            "target_material_id": "6e9864d1-4b73-4bf9-a524-9c9edbfb081c",
+            "target_quiz_id": "43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0",
+            "item_type": "REVIEW_MATERIAL",
+            "priority_order": 1,
+            "reason": "Thu thập thêm dữ liệu đánh giá năng lực cho chủ đề P6 Topic 1 Co ban. — Chủ đề P6 Topic 1 Co ban hiện chưa đủ dữ liệu đánh giá (confidence=0.104), nên chưa thể kết luận lỗ hổng kiến thức và cần đánh giá bổ sung.",
+            "status": "TODO"
+          },
+          {
+            "id": "379a8151-da70-4173-bc89-c3d758c8743a",
+            "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+            "target_material_id": null,
+            "target_quiz_id": "43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0",
+            "item_type": "PRACTICE_QUIZ",
+            "priority_order": 2,
+            "reason": "Thu thập thêm dữ liệu đánh giá năng lực cho chủ đề P6 Topic 2 Trung cap. — Chủ đề P6 Topic 2 Trung cap hiện chưa đủ dữ liệu đánh giá (confidence=0.104), nên chưa thể kết luận lỗ hổng kiến thức và cần đánh giá bổ sung.",
+            "status": "TODO"
+          },
+          {
+            "id": "56fb5513-e952-4df7-97e9-5e5fbe63a95e",
+            "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+            "target_material_id": null,
+            "target_quiz_id": "43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0",
+            "item_type": "PRACTICE_QUIZ",
+            "priority_order": 3,
+            "reason": "Thu thập thêm dữ liệu đánh giá năng lực cho chủ đề P6 Topic 3 Nang cao. — Chủ đề P6 Topic 3 Nang cao hiện chưa đủ dữ liệu đánh giá (confidence=0.104), nên chưa thể kết luận lỗ hổng kiến thức và cần đánh giá bổ sung.",
+            "status": "TODO"
+          }
+        ]
+      },
+      "pass": true
+    },
+    "LP-07_no_actionable_gaps_all_strong": {
+      "student_id": "a71c7609-1dda-4728-8b56-478dad1e6b04",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "data": {
+        "attempt_id": "a9378af0-e859-48f6-aef1-765284d74491",
+        "job": {
+          "id": "587480f4-beb1-48a3-ba95-e4c4d6037bed",
+          "status": "DONE",
+          "result_summary": {
+            "source": "RULE_BASED",
+            "llm_status": "SKIPPED_ALL_STRONG",
+            "items_count": 3,
+            "fallback_used": false,
+            "root_gaps_count": 0,
+            "learning_path_id": "a6ab878c-2957-4cd5-8f29-15f8bdc50268",
+            "validation_notes": [],
+            "shaky_topics_count": 0,
+            "recommendation_types": [
+              "MAINTENANCE",
+              "MAINTENANCE",
+              "MAINTENANCE"
+            ],
+            "dag_validation_status": "VALID",
+            "downstream_gaps_count": 0,
+            "insufficient_data_count": 0
+          },
+          "fingerprint": "b8f9ad48d0ad1b53d86f2410e365541a53f5b7fa05e6e2caede7c1540e3628c6",
+          "completed_at": "2026-12-09T04:49:24.533718+00:00"
+        },
+        "learning_path": {
+          "id": "a6ab878c-2957-4cd5-8f29-15f8bdc50268",
+          "student_id": "a71c7609-1dda-4728-8b56-478dad1e6b04",
+          "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+          "generated_by_job_id": "587480f4-beb1-48a3-ba95-e4c4d6037bed",
+          "title": "Lộ trình học tập cá nhân hóa",
+          "goal_summary": "Học sinh đã nắm vững toàn bộ các chủ đề hiện tại; đề xuất hoạt động duy trì kiến thức và luyện tập nâng cao định kỳ.",
+          "status": "DRAFT",
+          "source": "RULE_BASED",
+          "mastery_snapshot": {
+            "1c6e954e-ea63-40c9-a78f-1459bb34d0cd": 0.967,
+            "2f2e77b3-ee3c-470b-b43e-cd11498e92aa": 0.967,
+            "d39a4816-0f32-40f1-bd07-bd803b5381d0": 0.967
+          },
+          "fingerprint": "b8f9ad48d0ad1b53d86f2410e365541a53f5b7fa05e6e2caede7c1540e3628c6",
+          "published_at": null,
+          "row_version": 1
+        },
+        "items": [
+          {
+            "id": "d66d4156-d1b7-4ac3-9f1b-196f0f82e79b",
+            "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+            "target_material_id": "6e9864d1-4b73-4bf9-a524-9c9edbfb081c",
+            "target_quiz_id": "43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0",
+            "item_type": "REVIEW_MATERIAL",
+            "priority_order": 1,
+            "reason": "Duy trì mức thành thạo và mở rộng vận dụng cho chủ đề P6 Topic 1 Co ban. — Chủ đề P6 Topic 1 Co ban đã đạt mức nắm vững tốt (mastery=0.967, confidence=0.5); chỉ cần ôn tập duy trì định kỳ để tránh suy giảm ghi nhớ.",
+            "status": "TODO"
+          },
+          {
+            "id": "74cee786-f704-4769-834a-e553530edd25",
+            "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+            "target_material_id": null,
+            "target_quiz_id": "43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0",
+            "item_type": "PRACTICE_QUIZ",
+            "priority_order": 2,
+            "reason": "Duy trì mức thành thạo và mở rộng vận dụng cho chủ đề P6 Topic 2 Trung cap. — Chủ đề P6 Topic 2 Trung cap đã đạt mức nắm vững tốt (mastery=0.967, confidence=0.5); chỉ cần ôn tập duy trì định kỳ để tránh suy giảm ghi nhớ.",
+            "status": "TODO"
+          },
+          {
+            "id": "5e6f30c6-32f8-400e-a236-9b0ccb5537ae",
+            "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+            "target_material_id": null,
+            "target_quiz_id": "43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0",
+            "item_type": "PRACTICE_QUIZ",
+            "priority_order": 3,
+            "reason": "Duy trì mức thành thạo và mở rộng vận dụng cho chủ đề P6 Topic 3 Nang cao. — Chủ đề P6 Topic 3 Nang cao đã đạt mức nắm vững tốt (mastery=0.967, confidence=0.5); chỉ cần ôn tập duy trì định kỳ để tránh suy giảm ghi nhớ.",
+            "status": "TODO"
+          }
+        ]
+      },
+      "pass": true
+    },
+    "LP-08_auto_approve_and_published_protection": {
+      "auto_approve_false_existing_published_status": "PUBLISHED",
+      "auto_approve_false_new_lp_status": "DRAFT",
+      "auto_approve_true_first_lp_status": "PUBLISHED",
+      "auto_approve_true_first_lp_published_at": "2026-12-09T04:49:25.723268+00:00",
+      "auto_approve_true_teacher_edited_after_att2": {
+        "id": "adad28a1-b66c-48e9-beb4-7dfc2a380afa",
+        "status": "PUBLISHED",
+        "source": "TEACHER_EDITED",
+        "row_version": 2
+      },
+      "auto_approve_true_second_lp_status_when_teacher_edited_exists": "DRAFT",
+      "pass": true
+    }
+  },
+  "duplicate_lp_items": [],
+  "c2_lps_preserved": [
+    {
+      "id": "8f203873-906a-425f-b98e-d89bfff72591",
+      "status": "DRAFT",
+      "row_version": 1
+    },
+    {
+      "id": "c9c00e72-21e8-4cd9-b5c0-a7c3f76dd23a",
+      "status": "DRAFT",
+      "row_version": 1
+    }
+  ],
+  "isolation_after": {
+    "containers": [
+      {
+        "name": "aiclassroom-ai-service",
+        "service": "ai-service",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-ai-worker",
+        "service": "ai-worker",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-api",
+        "service": "api",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-postgres",
+        "service": "postgres",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-redis",
+        "service": "redis",
+        "state": "running",
+        "health": "healthy"
+      }
+    ],
+    "all_healthy": true,
+    "api_health": {
+      "status_code": 200,
+      "body": {
+        "status": "Healthy",
+        "totalDurationMs": 0.9555,
+        "checks": [
+          {
+            "name": "postgresql",
+            "status": "Healthy",
+            "durationMs": 0.4261,
+            "error": null
+          },
+          {
+            "name": "redis",
+            "status": "Healthy",
+            "durationMs": 0.9041,
+            "error": null
+          }
+        ]
+      }
+    },
+    "ai_health": {
+      "status_code": 200,
+      "body": {
+        "status": "ok",
+        "service": "ai-service"
+      }
+    },
+    "celery_ping_ok": true,
+    "celery_has_analyze_task": true,
+    "ai_service_current_db": "aiclassroom_phase6_test",
+    "ai_worker_current_db": "aiclassroom_phase6_test",
+    "pg_stat_activity_summary": [
+      {
+        "datname": "aiclassroom_phase6_test",
+        "state": "idle",
+        "cnt": 5
+      }
+    ],
+    "redis_db_keys": {
+      "db_0": 90,
+      "db_1": 3,
+      "db_2": 28,
+      "db_3": 14,
+      "db_4": 3,
+      "db_5": 29
+    },
+    "old_db": {
+      "ai_jobs_by_status": [
+        {
+          "status": "CANCELLED",
+          "cnt": 6
+        },
+        {
+          "status": "PENDING",
+          "cnt": 22
+        }
+      ],
+      "learning_paths_count": 9,
+      "phase6_leak_count": 0
+    },
+    "bkt_runtime": {
+      "p_l0": 0.25,
+      "p_t": 0.15,
+      "p_g": 0.25,
+      "p_s": 0.1,
+      "p_f": 0.03,
+      "correct_threshold": 0.7
+    },
+    "bkt_matches_baseline": true,
+    "gemini": {
+      "live_status": "BLOCKED / NOT RUN",
+      "key_set": false,
+      "model": "gemini-2.5-flash"
+    }
+  },
+  "all_pass": true
+}

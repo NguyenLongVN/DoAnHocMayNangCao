@@ -1,0 +1,30 @@
+{
+  "spec": {
+    "name": "S3_pf_0.05",
+    "label": "S3 — Moderate Forget (P(F)=0.05)",
+    "p_l0": 0.25,
+    "p_t": 0.15,
+    "p_g": 0.25,
+    "p_s": 0.1,
+    "p_f": 0.05,
+    "n_students": 600,
+    "seq_len": 16,
+    "n_skills": 1,
+    "gap_profile": "mixed_realistic",
+    "missing_rate": 0.0,
+    "missing_transition": "learn",
+    "heterogeneous_pt_range": null
+  },
+  "data_seed": 1034,
+  "total_rows": 9600,
+  "observed_rows": 9600,
+  "unlabeled_rows": 0,
+  "positive_gap_steps": 6998,
+  "observed_after_positive_gap": 6998,
+  "delta_days_stats": {
+    "mean": 3.5092777777777777,
+    "median": 1.0,
+    "max": 21.0,
+    "pct_zero": 22.244444444444444
+  }
+}

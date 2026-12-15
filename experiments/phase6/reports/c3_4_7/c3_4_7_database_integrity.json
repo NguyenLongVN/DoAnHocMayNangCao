@@ -1,0 +1,30 @@
+{
+  "test_totals": {
+    "users": 54,
+    "classes": 5,
+    "quizzes": 11,
+    "quiz_attempts": 65,
+    "ai_analysis_jobs": 70,
+    "student_topic_mastery": 126,
+    "learning_paths": 60,
+    "learning_path_items": 178
+  },
+  "pending_or_running_remaining": [],
+  "duplicate_learning_paths_by_job": [],
+  "duplicate_student_topic_mastery": [],
+  "old_db_aiclassroom": {
+    "ai_jobs_by_status": [
+      {
+        "status": "CANCELLED",
+        "cnt": 6
+      },
+      {
+        "status": "PENDING",
+        "cnt": 22
+      }
+    ],
+    "learning_paths_count": 9,
+    "phase6_leak_count": 0
+  },
+  "bkt_matches_baseline": true
+}

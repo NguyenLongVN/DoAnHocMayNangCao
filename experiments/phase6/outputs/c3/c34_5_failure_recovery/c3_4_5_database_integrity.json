@@ -1,0 +1,36 @@
+{
+  "timestamp_utc": "2026-12-09T06:24:40Z",
+  "old_db_aiclassroom": {
+    "pending_jobs": 22,
+    "cancelled_jobs": 6,
+    "learning_paths": 9,
+    "phase6_users": 0
+  },
+  "redis_db_keys": {
+    "db_0": 90,
+    "db_1": 3,
+    "db_2": 28,
+    "db_3": 29,
+    "db_4": 4,
+    "db_5": 72
+  },
+  "duplicate_learning_paths_by_job": [],
+  "duplicate_student_topic_mastery": [],
+  "pending_or_running_jobs_remaining": [],
+  "bkt_runtime": {
+    "p_l0": 0.25,
+    "p_t": 0.15,
+    "p_g": 0.25,
+    "p_s": 0.1,
+    "p_f": 0.03,
+    "correct_threshold": 0.7
+  },
+  "bkt_matches_baseline": true,
+  "gemini": {
+    "live_status": "BLOCKED / NOT RUN",
+    "key_set": false,
+    "model": "gemini-2.5-flash"
+  },
+  "git_diff_stat": "",
+  "git_status_short": "?? .agents/\n?? .env.example\n?? .gitignore\n?? Bao_cao_de_xuat_2_da_cap_nhat.docx\n?? PHASE_1_AUDIT.md\n?? PHASE_1_IMPLEMENTATION_REPORT.md\n?? PHASE_2_REPORT.md\n?? PHASE_3_REPORT.md\n?? PHASE_4_CONTRACT_DESIGN.md\n?? PHASE_4_PRE_IMPLEMENTATION_AUDIT.md\n?? PHASE_4_REPORT.md\n?? docker-compose.yml\n?? experiments/\n?? reports/\n?? skills-lock.json\n?? src/\n?? tests/"
+}

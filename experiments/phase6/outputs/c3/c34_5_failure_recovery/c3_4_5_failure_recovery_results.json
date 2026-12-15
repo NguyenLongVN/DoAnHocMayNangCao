@@ -1,0 +1,25 @@
+{
+  "checkpoint": "C3.4.5",
+  "timestamp_utc": "2026-12-09T06:24:40Z",
+  "verdicts": {
+    "Case A": "PASS",
+    "Case B": "PASS WITH LIMITATIONS",
+    "Case C": "PASS WITH LIMITATIONS – Celery message not redelivered; DB outbox recovery succeeded",
+    "Case D": "PASS",
+    "Case E": "PASS",
+    "Case F": "PASS WITH LIMITATIONS",
+    "Case G": "FAIL"
+  },
+  "overall_verdict": "FAIL",
+  "overall_reason": "Case A/D recovery & Case E concurrency verified, Case C Celery early-ACK limitation + DB outbox recovery verified, Case F F2 BLOCKED_SHARED_REDIS, Case G infinite poison-job loop reproduced (Defect F-11).",
+  "defects_new": [
+    {
+      "id": "F-11",
+      "severity": "High",
+      "component": "OutboxSweeperJob + Celery Worker + pipeline.py",
+      "status": "Open",
+      "summary": "Unbounded retry / infinite recovery loop on poison job: retry_count stays 0, error_message stays NULL, no MAX_RETRIES -> FAILED transition."
+    }
+  ],
+  "integrity_ok": true
+}

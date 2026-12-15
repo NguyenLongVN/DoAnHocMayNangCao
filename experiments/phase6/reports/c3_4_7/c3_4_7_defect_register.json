@@ -1,0 +1,27 @@
+{
+  "F-01": "VERIFIED",
+  "F-02": "VERIFIED",
+  "F-03": "OPEN",
+  "F-04": "VERIFIED",
+  "F-05": "OPEN",
+  "F-06": "VERIFIED",
+  "F-07": "OPEN",
+  "F-08": "OPEN",
+  "F-09": "OPEN",
+  "F-10": "OPEN",
+  "F-11": "VERIFIED",
+  "regression_evidence": {
+    "F-07_duplicate_prereq_status": 500,
+    "F-08_nonexistent_uuid_status": 202,
+    "F-09_last_assessed_vs_submitted": {
+      "last_assessed_at": "2026-12-09T15:04:13.297134+00:00",
+      "max_sub": "2026-12-09T15:00:37.545074+00:00"
+    },
+    "F-10_rejected_lp_became_published": {
+      "id": "237e2a84-6dfe-4e58-aba2-3a927e8dd95a",
+      "status": "PUBLISHED"
+    },
+    "F-11_failed_jobs_preserved": 4,
+    "F-11_pending_or_running_remaining": 0
+  }
+}

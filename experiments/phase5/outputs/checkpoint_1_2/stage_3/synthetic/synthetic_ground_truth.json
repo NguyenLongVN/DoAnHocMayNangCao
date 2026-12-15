@@ -1,0 +1,15 @@
+{
+  "primary_ground_truth": {
+    "p_l0": 0.25,
+    "p_t": 0.15,
+    "p_g": 0.2,
+    "p_s": 0.1
+  },
+  "skewed_small_ground_truth": {
+    "p_l0": 0.8,
+    "p_t": 0.1,
+    "p_g": 0.25,
+    "p_s": 0.05
+  },
+  "note": "Synthetic benchmark only verifies BKT+EM recovery under simulated assumptions; not ASSISTments optimization."
+}

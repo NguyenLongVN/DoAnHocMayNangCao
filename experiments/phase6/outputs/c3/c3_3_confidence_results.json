@@ -1,0 +1,138 @@
+{
+  "checkpoint": "C3.3-confidence",
+  "timestamp_utc": "2026-12-09T04:29:12.405069+00:00",
+  "student_a_progression": [
+    {
+      "attempt_seq": 1,
+      "job_status": "FALLBACK",
+      "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+      "root_gaps_count": 0,
+      "mastery": [
+        {
+          "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+          "mastery_score": 0.614,
+          "previous_mastery_score": null,
+          "trend": 0.0,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.104,
+          "total_attempts": 1,
+          "correct_count": 1,
+          "last_assessed_at": "2026-12-09T04:29:03.95528+00:00",
+          "updated_at": "2026-12-09T04:29:03.95528+00:00"
+        },
+        {
+          "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+          "mastery_score": 0.186,
+          "previous_mastery_score": null,
+          "trend": 0.0,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.104,
+          "total_attempts": 1,
+          "correct_count": 0,
+          "last_assessed_at": "2026-12-09T04:29:03.95528+00:00",
+          "updated_at": "2026-12-09T04:29:03.95528+00:00"
+        },
+        {
+          "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+          "mastery_score": 0.186,
+          "previous_mastery_score": null,
+          "trend": 0.0,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.104,
+          "total_attempts": 1,
+          "correct_count": 0,
+          "last_assessed_at": "2026-12-09T04:29:03.95528+00:00",
+          "updated_at": "2026-12-09T04:29:03.95528+00:00"
+        }
+      ]
+    },
+    {
+      "attempt_seq": 2,
+      "job_status": "FALLBACK",
+      "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+      "root_gaps_count": 0,
+      "mastery": [
+        {
+          "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+          "mastery_score": 0.873,
+          "previous_mastery_score": 0.614,
+          "trend": 0.259,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.267,
+          "total_attempts": 2,
+          "correct_count": 2,
+          "last_assessed_at": "2026-12-09T04:29:05.48872+00:00",
+          "updated_at": "2026-12-09T04:29:05.48872+00:00"
+        },
+        {
+          "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+          "mastery_score": 0.175,
+          "previous_mastery_score": 0.186,
+          "trend": -0.011,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.267,
+          "total_attempts": 2,
+          "correct_count": 0,
+          "last_assessed_at": "2026-12-09T04:29:05.48872+00:00",
+          "updated_at": "2026-12-09T04:29:05.48872+00:00"
+        },
+        {
+          "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+          "mastery_score": 0.534,
+          "previous_mastery_score": 0.186,
+          "trend": 0.348,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.067,
+          "total_attempts": 2,
+          "correct_count": 1,
+          "last_assessed_at": "2026-12-09T04:29:05.48872+00:00",
+          "updated_at": "2026-12-09T04:29:05.48872+00:00"
+        }
+      ]
+    },
+    {
+      "attempt_seq": 3,
+      "job_status": "FALLBACK",
+      "llm_status": "FALLBACK_RULE_BASED",
+      "root_gaps_count": 1,
+      "mastery": [
+        {
+          "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+          "mastery_score": 0.967,
+          "previous_mastery_score": 0.873,
+          "trend": 0.094,
+          "consecutive_strong_count": 1,
+          "confidence_level": 0.333,
+          "total_attempts": 3,
+          "correct_count": 3,
+          "last_assessed_at": "2026-12-09T04:29:07.024159+00:00",
+          "updated_at": "2026-12-09T04:29:07.024159+00:00"
+        },
+        {
+          "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+          "mastery_score": 0.173,
+          "previous_mastery_score": 0.175,
+          "trend": -0.002,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.333,
+          "total_attempts": 3,
+          "correct_count": 0,
+          "last_assessed_at": "2026-12-09T04:29:07.024159+00:00",
+          "updated_at": "2026-12-09T04:29:07.024159+00:00"
+        },
+        {
+          "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+          "mastery_score": 0.834,
+          "previous_mastery_score": 0.534,
+          "trend": 0.3,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.098,
+          "total_attempts": 3,
+          "correct_count": 2,
+          "last_assessed_at": "2026-12-09T04:29:07.024159+00:00",
+          "updated_at": "2026-12-09T04:29:07.024159+00:00"
+        }
+      ]
+    }
+  ]
+}

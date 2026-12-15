@@ -1,0 +1,403 @@
+{
+  "checkpoint": "C3.2-duplicate-dispatch",
+  "timestamp_utc": "2026-12-09T04:12:21.493850+00:00",
+  "database": "aiclassroom_phase6_test",
+  "target_job_id": "df0039ee-1984-41b0-8a2b-52c7ef04c488",
+  "test_cases": {
+    "TC-3.2-13": {
+      "description": "Duplicate dispatch of same completed Job ID produces zero duplicate LPs/items/mastery",
+      "before": {
+        "job": {
+          "id": "df0039ee-1984-41b0-8a2b-52c7ef04c488",
+          "student_id": "ab798220-ed72-4580-8a5c-1fc61725f2b1",
+          "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+          "status": "FALLBACK",
+          "retry_count": 0,
+          "locked_at": "2026-12-09T04:12:08.010197+00:00",
+          "completed_at": "2026-12-09T04:12:08.014443+00:00",
+          "fingerprint": "87faf318473aed2a53c7e97198e309c2b704d51c2c2e2fe088e4a3997eeb9660",
+          "result_summary": {
+            "source": "RULE_BASED",
+            "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+            "items_count": 3,
+            "fallback_used": true,
+            "root_gaps_count": 0,
+            "learning_path_id": "168e9ef8-f7ed-4f33-8bdc-d33551a66aed",
+            "validation_notes": [],
+            "shaky_topics_count": 0,
+            "recommendation_types": [
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT"
+            ],
+            "dag_validation_status": "VALID",
+            "downstream_gaps_count": 0,
+            "insufficient_data_count": 3
+          }
+        },
+        "lps_for_job": [
+          {
+            "id": "168e9ef8-f7ed-4f33-8bdc-d33551a66aed",
+            "status": "DRAFT",
+            "source": "RULE_BASED",
+            "row_version": 1,
+            "generated_by_job_id": "df0039ee-1984-41b0-8a2b-52c7ef04c488"
+          }
+        ],
+        "lp_items_for_job_count": 3,
+        "total_student_lps": 1,
+        "mastery": [
+          {
+            "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+            "mastery_score": 0.614,
+            "previous_mastery_score": null,
+            "trend": 0.0,
+            "confidence_level": 0.104,
+            "total_attempts": 1,
+            "correct_count": 1
+          },
+          {
+            "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+            "mastery_score": 0.614,
+            "previous_mastery_score": null,
+            "trend": 0.0,
+            "confidence_level": 0.104,
+            "total_attempts": 1,
+            "correct_count": 1
+          },
+          {
+            "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+            "mastery_score": 0.186,
+            "previous_mastery_score": null,
+            "trend": 0.0,
+            "confidence_level": 0.104,
+            "total_attempts": 1,
+            "correct_count": 0
+          }
+        ]
+      },
+      "ai_service_http_status": 202,
+      "ai_service_body": {
+        "status": "accepted",
+        "job_id": "df0039ee-1984-41b0-8a2b-52c7ef04c488"
+      },
+      "after": {
+        "job": {
+          "id": "df0039ee-1984-41b0-8a2b-52c7ef04c488",
+          "student_id": "ab798220-ed72-4580-8a5c-1fc61725f2b1",
+          "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+          "status": "FALLBACK",
+          "retry_count": 0,
+          "locked_at": "2026-12-09T04:12:08.010197+00:00",
+          "completed_at": "2026-12-09T04:12:08.014443+00:00",
+          "fingerprint": "87faf318473aed2a53c7e97198e309c2b704d51c2c2e2fe088e4a3997eeb9660",
+          "result_summary": {
+            "source": "RULE_BASED",
+            "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+            "items_count": 3,
+            "fallback_used": true,
+            "root_gaps_count": 0,
+            "learning_path_id": "168e9ef8-f7ed-4f33-8bdc-d33551a66aed",
+            "validation_notes": [],
+            "shaky_topics_count": 0,
+            "recommendation_types": [
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT"
+            ],
+            "dag_validation_status": "VALID",
+            "downstream_gaps_count": 0,
+            "insufficient_data_count": 3
+          }
+        },
+        "lps_for_job": [
+          {
+            "id": "168e9ef8-f7ed-4f33-8bdc-d33551a66aed",
+            "status": "DRAFT",
+            "source": "RULE_BASED",
+            "row_version": 1,
+            "generated_by_job_id": "df0039ee-1984-41b0-8a2b-52c7ef04c488"
+          }
+        ],
+        "lp_items_for_job_count": 3,
+        "total_student_lps": 1,
+        "mastery": [
+          {
+            "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+            "mastery_score": 0.614,
+            "previous_mastery_score": null,
+            "trend": 0.0,
+            "confidence_level": 0.104,
+            "total_attempts": 1,
+            "correct_count": 1
+          },
+          {
+            "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+            "mastery_score": 0.614,
+            "previous_mastery_score": null,
+            "trend": 0.0,
+            "confidence_level": 0.104,
+            "total_attempts": 1,
+            "correct_count": 1
+          },
+          {
+            "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+            "mastery_score": 0.186,
+            "previous_mastery_score": null,
+            "trend": 0.0,
+            "confidence_level": 0.104,
+            "total_attempts": 1,
+            "correct_count": 0
+          }
+        ]
+      },
+      "worker_logs": [
+        "[2026-12-09 04:12:22,137: INFO/MainProcess] Task ai.analyze_attempt[6dac858e-5759-4e1b-bb5a-22498d78d32c] received",
+        "[2026-12-09 04:12:22,140: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[6dac858e-5759-4e1b-bb5a-22498d78d32c] succeeded in 0.0022637719998783723s: {'status': 'FALLBACK'}"
+      ],
+      "latest_celery_result": {
+        "status": "SUCCESS",
+        "result": {
+          "status": "FALLBACK"
+        },
+        "traceback": null,
+        "children": [],
+        "date_done": "2026-12-09T04:12:22.139505+00:00",
+        "task_id": "6dac858e-5759-4e1b-bb5a-22498d78d32c"
+      },
+      "no_duplicate_side_effects": true,
+      "verdict": "PASS"
+    },
+    "TC-3.2-14": {
+      "description": "Concurrent duplicate dispatch (2 parallel requests) guarded without deadlock or duplicates",
+      "responses": [
+        {
+          "status_code": 202,
+          "body": {
+            "status": "accepted",
+            "job_id": "df0039ee-1984-41b0-8a2b-52c7ef04c488"
+          }
+        },
+        {
+          "status_code": 202,
+          "body": {
+            "status": "accepted",
+            "job_id": "df0039ee-1984-41b0-8a2b-52c7ef04c488"
+          }
+        }
+      ],
+      "before": {
+        "job": {
+          "id": "df0039ee-1984-41b0-8a2b-52c7ef04c488",
+          "student_id": "ab798220-ed72-4580-8a5c-1fc61725f2b1",
+          "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+          "status": "FALLBACK",
+          "retry_count": 0,
+          "locked_at": "2026-12-09T04:12:08.010197+00:00",
+          "completed_at": "2026-12-09T04:12:08.014443+00:00",
+          "fingerprint": "87faf318473aed2a53c7e97198e309c2b704d51c2c2e2fe088e4a3997eeb9660",
+          "result_summary": {
+            "source": "RULE_BASED",
+            "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+            "items_count": 3,
+            "fallback_used": true,
+            "root_gaps_count": 0,
+            "learning_path_id": "168e9ef8-f7ed-4f33-8bdc-d33551a66aed",
+            "validation_notes": [],
+            "shaky_topics_count": 0,
+            "recommendation_types": [
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT"
+            ],
+            "dag_validation_status": "VALID",
+            "downstream_gaps_count": 0,
+            "insufficient_data_count": 3
+          }
+        },
+        "lps_for_job": [
+          {
+            "id": "168e9ef8-f7ed-4f33-8bdc-d33551a66aed",
+            "status": "DRAFT",
+            "source": "RULE_BASED",
+            "row_version": 1,
+            "generated_by_job_id": "df0039ee-1984-41b0-8a2b-52c7ef04c488"
+          }
+        ],
+        "lp_items_for_job_count": 3,
+        "total_student_lps": 1,
+        "mastery": [
+          {
+            "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+            "mastery_score": 0.614,
+            "previous_mastery_score": null,
+            "trend": 0.0,
+            "confidence_level": 0.104,
+            "total_attempts": 1,
+            "correct_count": 1
+          },
+          {
+            "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+            "mastery_score": 0.614,
+            "previous_mastery_score": null,
+            "trend": 0.0,
+            "confidence_level": 0.104,
+            "total_attempts": 1,
+            "correct_count": 1
+          },
+          {
+            "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+            "mastery_score": 0.186,
+            "previous_mastery_score": null,
+            "trend": 0.0,
+            "confidence_level": 0.104,
+            "total_attempts": 1,
+            "correct_count": 0
+          }
+        ]
+      },
+      "after": {
+        "job": {
+          "id": "df0039ee-1984-41b0-8a2b-52c7ef04c488",
+          "student_id": "ab798220-ed72-4580-8a5c-1fc61725f2b1",
+          "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+          "status": "FALLBACK",
+          "retry_count": 0,
+          "locked_at": "2026-12-09T04:12:08.010197+00:00",
+          "completed_at": "2026-12-09T04:12:08.014443+00:00",
+          "fingerprint": "87faf318473aed2a53c7e97198e309c2b704d51c2c2e2fe088e4a3997eeb9660",
+          "result_summary": {
+            "source": "RULE_BASED",
+            "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+            "items_count": 3,
+            "fallback_used": true,
+            "root_gaps_count": 0,
+            "learning_path_id": "168e9ef8-f7ed-4f33-8bdc-d33551a66aed",
+            "validation_notes": [],
+            "shaky_topics_count": 0,
+            "recommendation_types": [
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT"
+            ],
+            "dag_validation_status": "VALID",
+            "downstream_gaps_count": 0,
+            "insufficient_data_count": 3
+          }
+        },
+        "lps_for_job": [
+          {
+            "id": "168e9ef8-f7ed-4f33-8bdc-d33551a66aed",
+            "status": "DRAFT",
+            "source": "RULE_BASED",
+            "row_version": 1,
+            "generated_by_job_id": "df0039ee-1984-41b0-8a2b-52c7ef04c488"
+          }
+        ],
+        "lp_items_for_job_count": 3,
+        "total_student_lps": 1,
+        "mastery": [
+          {
+            "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+            "mastery_score": 0.614,
+            "previous_mastery_score": null,
+            "trend": 0.0,
+            "confidence_level": 0.104,
+            "total_attempts": 1,
+            "correct_count": 1
+          },
+          {
+            "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+            "mastery_score": 0.614,
+            "previous_mastery_score": null,
+            "trend": 0.0,
+            "confidence_level": 0.104,
+            "total_attempts": 1,
+            "correct_count": 1
+          },
+          {
+            "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+            "mastery_score": 0.186,
+            "previous_mastery_score": null,
+            "trend": 0.0,
+            "confidence_level": 0.104,
+            "total_attempts": 1,
+            "correct_count": 0
+          }
+        ]
+      },
+      "worker_logs": [
+        "[2026-12-09 04:12:26,017: INFO/MainProcess] Task ai.analyze_attempt[44999bba-d42a-46a4-8499-a072ab06b4b8] received",
+        "[2026-12-09 04:12:26,021: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[44999bba-d42a-46a4-8499-a072ab06b4b8] succeeded in 0.0036728790000779554s: {'status': 'FALLBACK'}",
+        "[2026-12-09 04:12:26,031: INFO/MainProcess] Task ai.analyze_attempt[abc360c2-8948-4ff7-a735-de92c4f90cb5] received",
+        "[2026-12-09 04:12:26,035: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[abc360c2-8948-4ff7-a735-de92c4f90cb5] succeeded in 0.0030633319997832587s: {'status': 'FALLBACK'}"
+      ],
+      "latest_celery_results": [
+        {
+          "status": "SUCCESS",
+          "result": {
+            "status": "FALLBACK"
+          },
+          "traceback": null,
+          "children": [],
+          "date_done": "2026-12-09T04:12:26.034762+00:00",
+          "task_id": "abc360c2-8948-4ff7-a735-de92c4f90cb5"
+        },
+        {
+          "status": "SUCCESS",
+          "result": {
+            "status": "FALLBACK"
+          },
+          "traceback": null,
+          "children": [],
+          "date_done": "2026-12-09T04:12:26.020340+00:00",
+          "task_id": "44999bba-d42a-46a4-8499-a072ab06b4b8"
+        }
+      ],
+      "no_duplicate_side_effects": true,
+      "no_deadlock_or_exception": true,
+      "verdict": "PASS"
+    },
+    "TC-3.2-15": {
+      "description": "Worker safely skips legitimately CANCELLED job without creating LP/mastery",
+      "cancel_fixture": {
+        "student_id": "8cf6eda4-d065-45e9-8c60-11cb6136e305",
+        "quiz_id": "8f78713d-244b-4b5e-b162-c605d5de68fd",
+        "attempt_id": "66084950-9bd5-421a-9c85-adaf6a367fc6",
+        "job_id": "a6700c41-80d6-48fd-9643-a850bcf7ad8e",
+        "initial_job_status_on_submit": "WAITING_MANUAL_GRADING",
+        "reopen_http_status": 200
+      },
+      "job_before_dispatch": {
+        "id": "a6700c41-80d6-48fd-9643-a850bcf7ad8e",
+        "status": "CANCELLED",
+        "completed_at": null,
+        "locked_at": null
+      },
+      "ai_service_http_status": 202,
+      "job_after_dispatch": {
+        "id": "a6700c41-80d6-48fd-9643-a850bcf7ad8e",
+        "status": "CANCELLED",
+        "completed_at": null,
+        "locked_at": null
+      },
+      "lps_created": 0,
+      "mastery_rows_created": 0,
+      "worker_logs": [
+        "[2026-12-09 04:12:30,669: INFO/MainProcess] Task ai.analyze_attempt[2e1199a0-7155-4e2c-99d5-7b5622975b78] received",
+        "[2026-12-09 04:12:30,672: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[2e1199a0-7155-4e2c-99d5-7b5622975b78] succeeded in 0.0027505020002536185s: {'status': 'CANCELLED'}"
+      ],
+      "latest_celery_result": {
+        "status": "SUCCESS",
+        "result": {
+          "status": "CANCELLED"
+        },
+        "traceback": null,
+        "children": [],
+        "date_done": "2026-12-09T04:12:30.671687+00:00",
+        "task_id": "2e1199a0-7155-4e2c-99d5-7b5622975b78"
+      },
+      "verdict": "PASS"
+    }
+  }
+}

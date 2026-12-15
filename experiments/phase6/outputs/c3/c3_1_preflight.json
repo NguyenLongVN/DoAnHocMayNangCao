@@ -1,0 +1,505 @@
+{
+  "checkpoint": "C3.1",
+  "timestamp_utc": "2026-12-09T04:03:28.995933+00:00",
+  "git": {
+    "branch": "main",
+    "head_commit": "d6639d3 Initial commit",
+    "diff_stat": "",
+    "status_short": [
+      "?? .agents/",
+      "?? .env.example",
+      "?? .gitignore",
+      "?? Bao_cao_de_xuat_2_da_cap_nhat.docx",
+      "?? PHASE_1_AUDIT.md",
+      "?? PHASE_1_IMPLEMENTATION_REPORT.md",
+      "?? PHASE_2_REPORT.md",
+      "?? PHASE_3_REPORT.md",
+      "?? PHASE_4_CONTRACT_DESIGN.md",
+      "?? PHASE_4_PRE_IMPLEMENTATION_AUDIT.md",
+      "?? PHASE_4_REPORT.md",
+      "?? docker-compose.yml",
+      "?? experiments/",
+      "?? reports/",
+      "?? skills-lock.json",
+      "?? src/",
+      "?? tests/"
+    ]
+  },
+  "docker": {
+    "containers": [
+      {
+        "name": "aiclassroom-ai-service",
+        "service": "ai-service",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-ai-worker",
+        "service": "ai-worker",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-api",
+        "service": "api",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-postgres",
+        "service": "postgres",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-redis",
+        "service": "redis",
+        "state": "running",
+        "health": "healthy"
+      }
+    ],
+    "api_health": {
+      "status_code": 200,
+      "body": {
+        "status": "Healthy",
+        "totalDurationMs": 3.9664,
+        "checks": [
+          {
+            "name": "postgresql",
+            "status": "Healthy",
+            "durationMs": 0.3821,
+            "error": null
+          },
+          {
+            "name": "redis",
+            "status": "Healthy",
+            "durationMs": 3.8609,
+            "error": null
+          }
+        ]
+      }
+    },
+    "ai_health": {
+      "status_code": 200,
+      "body": {
+        "status": "ok",
+        "service": "ai-service"
+      }
+    },
+    "celery_ping_ok": true,
+    "celery_has_analyze_task": true
+  },
+  "isolation": {
+    "pg_stat_activity_summary": [
+      {
+        "datname": "aiclassroom_phase6_test",
+        "state": "idle",
+        "cnt": 17
+      }
+    ],
+    "ai_service_current_db": "aiclassroom_phase6_test",
+    "ai_worker_current_db": "aiclassroom_phase6_test",
+    "hangfire_test_db": {
+      "hf_tables": 12,
+      "hf_servers": 1,
+      "hf_recurring_jobs": 2
+    },
+    "redis_db_keys": {
+      "db_0": 90,
+      "db_1": 3,
+      "db_2": 28,
+      "db_3": 2,
+      "db_4": 3,
+      "db_5": 2
+    }
+  },
+  "test_db_audit": {
+    "counts": {
+      "users": 4,
+      "classes": 1,
+      "class_members": 3,
+      "subjects": 2,
+      "active_topics": 3,
+      "topic_prerequisites": 2,
+      "quizzes": 1,
+      "questions": 3,
+      "quiz_attempts": 2,
+      "submissions": 0,
+      "ai_analysis_jobs": 2,
+      "student_topic_mastery": 6,
+      "learning_paths": 2,
+      "learning_path_items": 6
+    },
+    "users": [
+      {
+        "id": "10f99986-c94c-410a-967b-92a55ed4b4c5",
+        "user_alias": "phase6_admin_test",
+        "sys_role": "ADMIN",
+        "status": "ACTIVE"
+      },
+      {
+        "id": "5a8c4881-4854-4dd4-a8dd-eff567d88dca",
+        "user_alias": "phase6_teacher_test",
+        "sys_role": "USER",
+        "status": "ACTIVE"
+      },
+      {
+        "id": "9ef8988c-9956-4dfb-9444-a3d3387f46b5",
+        "user_alias": "phase6_student1_test",
+        "sys_role": "USER",
+        "status": "ACTIVE"
+      },
+      {
+        "id": "bb5375c4-68bc-4e16-85a2-0740332775b1",
+        "user_alias": "phase6_student2_test",
+        "sys_role": "USER",
+        "status": "ACTIVE"
+      }
+    ],
+    "classes": [
+      {
+        "id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "subject_id": "11111111-1111-1111-1111-111111111101",
+        "name": "Phase6 Test Class",
+        "status": "ACTIVE",
+        "ai_auto_approve": false
+      }
+    ],
+    "class_members": [
+      {
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "user_id": "5a8c4881-4854-4dd4-a8dd-eff567d88dca",
+        "role": "TEACHER",
+        "status": "ACTIVE"
+      },
+      {
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "user_id": "9ef8988c-9956-4dfb-9444-a3d3387f46b5",
+        "role": "STUDENT",
+        "status": "ACTIVE"
+      },
+      {
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "user_id": "bb5375c4-68bc-4e16-85a2-0740332775b1",
+        "role": "STUDENT",
+        "status": "ACTIVE"
+      }
+    ],
+    "topics": [
+      {
+        "id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "subject_id": "11111111-1111-1111-1111-111111111101",
+        "name": "P6 Topic 1 Co ban",
+        "slug": "p6-topic-1-co-ban",
+        "sort_order": 1,
+        "is_active": true
+      },
+      {
+        "id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "subject_id": "11111111-1111-1111-1111-111111111101",
+        "name": "P6 Topic 2 Trung cap",
+        "slug": "p6-topic-2-trung-cap",
+        "sort_order": 2,
+        "is_active": true
+      },
+      {
+        "id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "subject_id": "11111111-1111-1111-1111-111111111101",
+        "name": "P6 Topic 3 Nang cao",
+        "slug": "p6-topic-3-nang-cao",
+        "sort_order": 3,
+        "is_active": true
+      }
+    ],
+    "topic_prerequisites": [
+      {
+        "prerequisite_topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd"
+      },
+      {
+        "prerequisite_topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa"
+      }
+    ],
+    "quizzes_and_questions": [
+      {
+        "quiz_id": "64a0325a-e98d-41e9-a795-9463cfdce711",
+        "title": "Phase6 Seed Quiz",
+        "status": "PUBLISHED",
+        "max_score": 30.0,
+        "q_count": 3
+      }
+    ],
+    "attempts": [
+      {
+        "id": "8fac9ad8-6a05-44e9-9922-0231427f2669",
+        "quiz_id": "64a0325a-e98d-41e9-a795-9463cfdce711",
+        "student_id": "9ef8988c-9956-4dfb-9444-a3d3387f46b5",
+        "attempt_number": 1,
+        "attempt_mode": "GRADED",
+        "status": "SUBMITTED",
+        "decision": "VALID",
+        "final_score": 10.0,
+        "submitted_at": "2026-12-09T03:59:38.282081+00:00"
+      },
+      {
+        "id": "76f4e217-40aa-4e0a-843f-3a6772a24713",
+        "quiz_id": "64a0325a-e98d-41e9-a795-9463cfdce711",
+        "student_id": "bb5375c4-68bc-4e16-85a2-0740332775b1",
+        "attempt_number": 1,
+        "attempt_mode": "GRADED",
+        "status": "SUBMITTED",
+        "decision": "VALID",
+        "final_score": 20.0,
+        "submitted_at": "2026-12-09T03:59:38.416066+00:00"
+      }
+    ],
+    "ai_jobs": [
+      {
+        "id": "3979727b-9ff4-4ed5-8070-21e1b769ac34",
+        "student_id": "9ef8988c-9956-4dfb-9444-a3d3387f46b5",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "attempt_id": "8fac9ad8-6a05-44e9-9922-0231427f2669",
+        "submission_id": null,
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "FALLBACK",
+        "retry_count": 0,
+        "fingerprint": "77ab690c377b9505db720def1574d4f09afe873fcc64f22f2294a4bcbfb73920",
+        "result_summary": {
+          "source": "RULE_BASED",
+          "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+          "items_count": 3,
+          "fallback_used": true,
+          "root_gaps_count": 0,
+          "learning_path_id": "c9c00e72-21e8-4cd9-b5c0-a7c3f76dd23a",
+          "validation_notes": [],
+          "shaky_topics_count": 0,
+          "recommendation_types": [
+            "DIAGNOSTIC_ASSESSMENT",
+            "DIAGNOSTIC_ASSESSMENT",
+            "DIAGNOSTIC_ASSESSMENT"
+          ],
+          "dag_validation_status": "VALID",
+          "downstream_gaps_count": 0,
+          "insufficient_data_count": 3
+        },
+        "created_at": "2026-12-09T03:59:38.248416+00:00",
+        "completed_at": "2026-12-09T03:59:38.453364+00:00"
+      },
+      {
+        "id": "20c14636-55d5-4951-906b-2b91285dde6b",
+        "student_id": "bb5375c4-68bc-4e16-85a2-0740332775b1",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "attempt_id": "76f4e217-40aa-4e0a-843f-3a6772a24713",
+        "submission_id": null,
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "FALLBACK",
+        "retry_count": 0,
+        "fingerprint": "6333ea1ff38626ac0bbbbc2d07d41383f63291aa6bdb505aec1af55a3b3f9a74",
+        "result_summary": {
+          "source": "RULE_BASED",
+          "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+          "items_count": 3,
+          "fallback_used": true,
+          "root_gaps_count": 0,
+          "learning_path_id": "8f203873-906a-425f-b98e-d89bfff72591",
+          "validation_notes": [],
+          "shaky_topics_count": 0,
+          "recommendation_types": [
+            "DIAGNOSTIC_ASSESSMENT",
+            "DIAGNOSTIC_ASSESSMENT",
+            "DIAGNOSTIC_ASSESSMENT"
+          ],
+          "dag_validation_status": "VALID",
+          "downstream_gaps_count": 0,
+          "insufficient_data_count": 3
+        },
+        "created_at": "2026-12-09T03:59:38.410396+00:00",
+        "completed_at": "2026-12-09T03:59:38.480206+00:00"
+      }
+    ],
+    "student_topic_mastery": [
+      {
+        "student_id": "9ef8988c-9956-4dfb-9444-a3d3387f46b5",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.186,
+        "previous_mastery_score": null,
+        "trend": 0.0,
+        "confidence_level": 0.104,
+        "total_attempts": 1,
+        "correct_count": 0,
+        "consecutive_strong_count": 0
+      },
+      {
+        "student_id": "9ef8988c-9956-4dfb-9444-a3d3387f46b5",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 0.614,
+        "previous_mastery_score": null,
+        "trend": 0.0,
+        "confidence_level": 0.104,
+        "total_attempts": 1,
+        "correct_count": 1,
+        "consecutive_strong_count": 0
+      },
+      {
+        "student_id": "9ef8988c-9956-4dfb-9444-a3d3387f46b5",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.186,
+        "previous_mastery_score": null,
+        "trend": 0.0,
+        "confidence_level": 0.104,
+        "total_attempts": 1,
+        "correct_count": 0,
+        "consecutive_strong_count": 0
+      },
+      {
+        "student_id": "bb5375c4-68bc-4e16-85a2-0740332775b1",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.614,
+        "previous_mastery_score": null,
+        "trend": 0.0,
+        "confidence_level": 0.104,
+        "total_attempts": 1,
+        "correct_count": 1,
+        "consecutive_strong_count": 0
+      },
+      {
+        "student_id": "bb5375c4-68bc-4e16-85a2-0740332775b1",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 0.186,
+        "previous_mastery_score": null,
+        "trend": 0.0,
+        "confidence_level": 0.104,
+        "total_attempts": 1,
+        "correct_count": 0,
+        "consecutive_strong_count": 0
+      },
+      {
+        "student_id": "bb5375c4-68bc-4e16-85a2-0740332775b1",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.614,
+        "previous_mastery_score": null,
+        "trend": 0.0,
+        "confidence_level": 0.104,
+        "total_attempts": 1,
+        "correct_count": 1,
+        "consecutive_strong_count": 0
+      }
+    ],
+    "learning_paths": [
+      {
+        "id": "c9c00e72-21e8-4cd9-b5c0-a7c3f76dd23a",
+        "student_id": "9ef8988c-9956-4dfb-9444-a3d3387f46b5",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "generated_by_job_id": "3979727b-9ff4-4ed5-8070-21e1b769ac34",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "mastery_snapshot": {
+          "1c6e954e-ea63-40c9-a78f-1459bb34d0cd": 0.186,
+          "2f2e77b3-ee3c-470b-b43e-cd11498e92aa": 0.614,
+          "d39a4816-0f32-40f1-bd07-bd803b5381d0": 0.186
+        },
+        "items_count": 3
+      },
+      {
+        "id": "8f203873-906a-425f-b98e-d89bfff72591",
+        "student_id": "bb5375c4-68bc-4e16-85a2-0740332775b1",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "generated_by_job_id": "20c14636-55d5-4951-906b-2b91285dde6b",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "mastery_snapshot": {
+          "1c6e954e-ea63-40c9-a78f-1459bb34d0cd": 0.614,
+          "2f2e77b3-ee3c-470b-b43e-cd11498e92aa": 0.186,
+          "d39a4816-0f32-40f1-bd07-bd803b5381d0": 0.614
+        },
+        "items_count": 3
+      }
+    ],
+    "learning_path_items": [
+      {
+        "id": "a9208026-1a4f-455e-9ebf-079ba2715c22",
+        "learning_path_id": "8f203873-906a-425f-b98e-d89bfff72591",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "id": "91faf366-34cb-485e-9e4e-deb554428ccf",
+        "learning_path_id": "8f203873-906a-425f-b98e-d89bfff72591",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "id": "5a80489f-bfb1-4bd2-bf8b-57738406d3f5",
+        "learning_path_id": "8f203873-906a-425f-b98e-d89bfff72591",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      },
+      {
+        "id": "8e36fb95-7c0f-4e46-8aeb-454eb0e4a402",
+        "learning_path_id": "c9c00e72-21e8-4cd9-b5c0-a7c3f76dd23a",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "id": "ebd8798a-4dc2-46f3-ba38-8df817b00d7c",
+        "learning_path_id": "c9c00e72-21e8-4cd9-b5c0-a7c3f76dd23a",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "id": "62fd08a1-d7ab-460d-aac0-ba114b347303",
+        "learning_path_id": "c9c00e72-21e8-4cd9-b5c0-a7c3f76dd23a",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      }
+    ]
+  },
+  "old_db_verification": {
+    "ai_jobs_by_status": [
+      {
+        "status": "CANCELLED",
+        "cnt": 6
+      },
+      {
+        "status": "PENDING",
+        "cnt": 22
+      }
+    ],
+    "learning_paths_count": 9,
+    "phase6_test_users_leak_count": 0
+  },
+  "bkt_baseline": {
+    "p_l0": 0.25,
+    "p_t": 0.15,
+    "p_g": 0.25,
+    "p_s": 0.1,
+    "p_f": 0.03,
+    "correct_threshold": 0.7
+  },
+  "gemini": {
+    "live_status": "BLOCKED / NOT RUN",
+    "key_set": false,
+    "model": "gemini-2.5-flash"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "spec": {
+    "name": "S9_high_density",
+    "label": "S9 — High Density (1500 students x 20 obs)",
+    "p_l0": 0.25,
+    "p_t": 0.15,
+    "p_g": 0.25,
+    "p_s": 0.1,
+    "p_f": 0.03,
+    "n_students": 1500,
+    "seq_len": 20,
+    "n_skills": 1,
+    "gap_profile": "mixed_realistic",
+    "missing_rate": 0.0,
+    "missing_transition": "learn",
+    "heterogeneous_pt_range": null
+  },
+  "data_seed": 1136,
+  "total_rows": 30000,
+  "observed_rows": 30000,
+  "unlabeled_rows": 0,
+  "positive_gap_steps": 22252,
+  "observed_after_positive_gap": 22252,
+  "delta_days_stats": {
+    "mean": 3.5002456140350877,
+    "median": 1.0,
+    "max": 21.0,
+    "pct_zero": 21.92280701754386
+  }
+}

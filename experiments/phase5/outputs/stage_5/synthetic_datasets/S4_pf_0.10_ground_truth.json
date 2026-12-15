@@ -1,0 +1,30 @@
+{
+  "spec": {
+    "name": "S4_pf_0.10",
+    "label": "S4 — High Forget (P(F)=0.10)",
+    "p_l0": 0.25,
+    "p_t": 0.15,
+    "p_g": 0.25,
+    "p_s": 0.1,
+    "p_f": 0.1,
+    "n_students": 600,
+    "seq_len": 16,
+    "n_skills": 1,
+    "gap_profile": "mixed_realistic",
+    "missing_rate": 0.0,
+    "missing_transition": "learn",
+    "heterogeneous_pt_range": null
+  },
+  "data_seed": 1051,
+  "total_rows": 9600,
+  "observed_rows": 9600,
+  "unlabeled_rows": 0,
+  "positive_gap_steps": 7046,
+  "observed_after_positive_gap": 7046,
+  "delta_days_stats": {
+    "mean": 3.5615555555555556,
+    "median": 2.0,
+    "max": 21.0,
+    "pct_zero": 21.711111111111112
+  }
+}

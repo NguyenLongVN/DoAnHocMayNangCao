@@ -1,0 +1,391 @@
+{
+  "checkpoint": "C3.4.4-idempotency",
+  "timestamp_utc": "2026-12-09T05:02:25.432815+00:00",
+  "test_cases": {
+    "Case_A_sequential_duplicate_3x": {
+      "job_id": "35c25290-3232-4d47-9ab3-ec8d9f240d68",
+      "http_statuses": [
+        202,
+        202,
+        202
+      ],
+      "before": {
+        "mastery": [
+          {
+            "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+            "mastery_score": 0.967,
+            "confidence_level": 0.5,
+            "total_attempts": 3,
+            "correct_count": 3
+          },
+          {
+            "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+            "mastery_score": 0.967,
+            "confidence_level": 0.5,
+            "total_attempts": 3,
+            "correct_count": 3
+          },
+          {
+            "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+            "mastery_score": 0.173,
+            "confidence_level": 0.5,
+            "total_attempts": 3,
+            "correct_count": 0
+          }
+        ],
+        "lps": [
+          {
+            "id": "0cb46469-bf2c-4b58-b9b8-c1ba7974fe8d",
+            "status": "DRAFT",
+            "generated_by_job_id": "35c25290-3232-4d47-9ab3-ec8d9f240d68",
+            "row_version": 1
+          }
+        ],
+        "items_count": 3,
+        "job": {
+          "id": "35c25290-3232-4d47-9ab3-ec8d9f240d68",
+          "status": "FALLBACK",
+          "retry_count": 0,
+          "completed_at": "2026-12-09T05:01:52.762683+00:00"
+        }
+      },
+      "after": {
+        "mastery": [
+          {
+            "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+            "mastery_score": 0.967,
+            "confidence_level": 0.5,
+            "total_attempts": 3,
+            "correct_count": 3
+          },
+          {
+            "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+            "mastery_score": 0.967,
+            "confidence_level": 0.5,
+            "total_attempts": 3,
+            "correct_count": 3
+          },
+          {
+            "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+            "mastery_score": 0.173,
+            "confidence_level": 0.5,
+            "total_attempts": 3,
+            "correct_count": 0
+          }
+        ],
+        "lps": [
+          {
+            "id": "0cb46469-bf2c-4b58-b9b8-c1ba7974fe8d",
+            "status": "DRAFT",
+            "generated_by_job_id": "35c25290-3232-4d47-9ab3-ec8d9f240d68",
+            "row_version": 1
+          }
+        ],
+        "items_count": 3,
+        "job": {
+          "id": "35c25290-3232-4d47-9ab3-ec8d9f240d68",
+          "status": "FALLBACK",
+          "retry_count": 0,
+          "completed_at": "2026-12-09T05:01:52.762683+00:00"
+        }
+      },
+      "pass": true
+    },
+    "Case_B_concurrent_duplicate_4x": {
+      "job_id": "35c25290-3232-4d47-9ab3-ec8d9f240d68",
+      "http_statuses": [
+        202,
+        202,
+        202,
+        202
+      ],
+      "before": {
+        "mastery": [
+          {
+            "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+            "mastery_score": 0.967,
+            "confidence_level": 0.5,
+            "total_attempts": 3,
+            "correct_count": 3
+          },
+          {
+            "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+            "mastery_score": 0.967,
+            "confidence_level": 0.5,
+            "total_attempts": 3,
+            "correct_count": 3
+          },
+          {
+            "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+            "mastery_score": 0.173,
+            "confidence_level": 0.5,
+            "total_attempts": 3,
+            "correct_count": 0
+          }
+        ],
+        "lps": [
+          {
+            "id": "0cb46469-bf2c-4b58-b9b8-c1ba7974fe8d",
+            "status": "DRAFT",
+            "generated_by_job_id": "35c25290-3232-4d47-9ab3-ec8d9f240d68",
+            "row_version": 1
+          }
+        ],
+        "items_count": 3,
+        "job": {
+          "id": "35c25290-3232-4d47-9ab3-ec8d9f240d68",
+          "status": "FALLBACK",
+          "retry_count": 0,
+          "completed_at": "2026-12-09T05:01:52.762683+00:00"
+        }
+      },
+      "after": {
+        "mastery": [
+          {
+            "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+            "mastery_score": 0.967,
+            "confidence_level": 0.5,
+            "total_attempts": 3,
+            "correct_count": 3
+          },
+          {
+            "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+            "mastery_score": 0.967,
+            "confidence_level": 0.5,
+            "total_attempts": 3,
+            "correct_count": 3
+          },
+          {
+            "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+            "mastery_score": 0.173,
+            "confidence_level": 0.5,
+            "total_attempts": 3,
+            "correct_count": 0
+          }
+        ],
+        "lps": [
+          {
+            "id": "0cb46469-bf2c-4b58-b9b8-c1ba7974fe8d",
+            "status": "DRAFT",
+            "generated_by_job_id": "35c25290-3232-4d47-9ab3-ec8d9f240d68",
+            "row_version": 1
+          }
+        ],
+        "items_count": 3,
+        "job": {
+          "id": "35c25290-3232-4d47-9ab3-ec8d9f240d68",
+          "status": "FALLBACK",
+          "retry_count": 0,
+          "completed_at": "2026-12-09T05:01:52.762683+00:00"
+        }
+      },
+      "worker_errors": [],
+      "pass": true
+    },
+    "Case_C_different_jobs_same_attempt": {
+      "attempt_id": "35902c04-3e8b-45f2-83dd-f81c77468f6e",
+      "job_c1_id": "8fbb4010-a88b-49b5-b2a6-93c2f58185e0",
+      "job_c2_id": "86caac95-5d7b-495b-9457-049b604bdc8f",
+      "dispatch_c2_http": 202,
+      "job_c2_final": {
+        "id": "86caac95-5d7b-495b-9457-049b604bdc8f",
+        "status": "FALLBACK",
+        "retry_count": 0,
+        "completed_at": "2026-12-09T05:02:01.947329+00:00"
+      },
+      "mastery_unchanged": true,
+      "lps_after": [
+        {
+          "id": "90a46a0f-8cde-4cbc-a74c-bbd221dfaf96",
+          "status": "DRAFT",
+          "generated_by_job_id": "8fbb4010-a88b-49b5-b2a6-93c2f58185e0",
+          "row_version": 1
+        },
+        {
+          "id": "5eab585e-5b4f-4ad7-a4c0-7f7014900927",
+          "status": "DRAFT",
+          "generated_by_job_id": "86caac95-5d7b-495b-9457-049b604bdc8f",
+          "row_version": 1
+        }
+      ],
+      "pass": true
+    },
+    "Case_D_different_jobs_same_student_class": {
+      "lps": [
+        {
+          "id": "ddf1f514-ce7a-49f3-8b06-7a84ffc6ecd0",
+          "status": "SUPERSEDED",
+          "generated_by_job_id": "6b6d28d5-7f83-4f7b-8da9-8f32d6dfce7a",
+          "row_version": 2
+        },
+        {
+          "id": "191308e0-50db-4598-8906-3b4ac3a89a92",
+          "status": "PUBLISHED",
+          "generated_by_job_id": "0502013c-4771-43ab-91ec-16e42ee34ecc",
+          "row_version": 2
+        }
+      ],
+      "published_count": 1,
+      "superseded_count": 1,
+      "pass": true
+    },
+    "Case_E_terminal_statuses_DONE_FALLBACK_CANCELLED": {
+      "DONE_job_id": "0acd6c63-80ee-4f44-ad17-1bad568a0cd1",
+      "DONE_initial_status": "DONE",
+      "DONE_redispatch_http": 202,
+      "DONE_unchanged": true,
+      "FALLBACK_unchanged": true,
+      "CANCELLED_job_id": "5033e483-9844-4e43-98d1-2f74028749e2",
+      "CANCELLED_redispatch_http": 202,
+      "CANCELLED_job_after": {
+        "id": "5033e483-9844-4e43-98d1-2f74028749e2",
+        "status": "CANCELLED",
+        "completed_at": null
+      },
+      "CANCELLED_lps_created": 0,
+      "pass": true
+    },
+    "Case_F_worker_concurrency_same_student": {
+      "job_f2": {
+        "id": "b53d1b8b-4214-4680-831d-8969d5f1115e",
+        "status": "FALLBACK",
+        "retry_count": 0,
+        "completed_at": "2026-12-09T05:02:09.714535+00:00"
+      },
+      "job_f3": {
+        "id": "f6bd8237-c007-4072-84d7-53dc3f3b6977",
+        "status": "FALLBACK",
+        "retry_count": 0,
+        "completed_at": "2026-12-09T05:02:09.796015+00:00"
+      },
+      "http_statuses": [
+        202,
+        202
+      ],
+      "mastery_unchanged": true,
+      "lps_count_after": 3,
+      "duplicate_lps_by_job": [],
+      "worker_logs_sample": [
+        "[2026-12-09 05:02:09,709: INFO/MainProcess] Task ai.analyze_attempt[27783f2e-b77c-4e0c-ad78-5c6f7a012957] received",
+        "[2026-12-09 05:02:09,712: INFO/MainProcess] Task ai.analyze_attempt[d28c2799-caf5-46f2-9d50-5f4c4b6a3ef4] received",
+        "[2026-12-09 05:02:09,736: INFO/ForkPoolWorker-2] AI job completed: job_id=b53d1b8b-4214-4680-831d-8969d5f1115e student_ref=stu_a7563600f71e subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']",
+        "[2026-12-09 05:02:09,737: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[27783f2e-b77c-4e0c-ad78-5c6f7a012957] succeeded in 0.027679301000716805s: {'status': 'FALLBACK', 'learning_path_id': 'b846ae13-40a2-433c-8037-149ed7ba824e', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}",
+        "[2026-12-09 05:02:09,868: INFO/ForkPoolWorker-1] AI job completed: job_id=f6bd8237-c007-4072-84d7-53dc3f3b6977 student_ref=stu_a7563600f71e subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']",
+        "[2026-12-09 05:02:09,879: INFO/ForkPoolWorker-1] Task ai.analyze_attempt[d28c2799-caf5-46f2-9d50-5f4c4b6a3ef4] succeeded in 0.14852536899979896s: {'status': 'FALLBACK', 'learning_path_id': '7f0fed09-e42a-4efc-887c-0a41c26dc03d', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}"
+      ],
+      "pass": true
+    }
+  },
+  "global_duplicate_lps_by_job": [],
+  "isolation_after": {
+    "containers": [
+      {
+        "name": "aiclassroom-ai-service",
+        "service": "ai-service",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-ai-worker",
+        "service": "ai-worker",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-api",
+        "service": "api",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-postgres",
+        "service": "postgres",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-redis",
+        "service": "redis",
+        "state": "running",
+        "health": "healthy"
+      }
+    ],
+    "all_healthy": true,
+    "api_health": {
+      "status_code": 200,
+      "body": {
+        "status": "Healthy",
+        "totalDurationMs": 0.8375,
+        "checks": [
+          {
+            "name": "postgresql",
+            "status": "Healthy",
+            "durationMs": 0.3729,
+            "error": null
+          },
+          {
+            "name": "redis",
+            "status": "Healthy",
+            "durationMs": 0.7545,
+            "error": null
+          }
+        ]
+      }
+    },
+    "ai_health": {
+      "status_code": 200,
+      "body": {
+        "status": "ok",
+        "service": "ai-service"
+      }
+    },
+    "celery_ping_ok": true,
+    "celery_has_analyze_task": true,
+    "ai_service_current_db": "aiclassroom_phase6_test",
+    "ai_worker_current_db": "aiclassroom_phase6_test",
+    "pg_stat_activity_summary": [
+      {
+        "datname": "aiclassroom_phase6_test",
+        "state": "idle",
+        "cnt": 5
+      }
+    ],
+    "redis_db_keys": {
+      "db_0": 90,
+      "db_1": 3,
+      "db_2": 28,
+      "db_3": 21,
+      "db_4": 3,
+      "db_5": 51
+    },
+    "old_db": {
+      "ai_jobs_by_status": [
+        {
+          "status": "CANCELLED",
+          "cnt": 6
+        },
+        {
+          "status": "PENDING",
+          "cnt": 22
+        }
+      ],
+      "learning_paths_count": 9,
+      "phase6_leak_count": 0
+    },
+    "bkt_runtime": {
+      "p_l0": 0.25,
+      "p_t": 0.15,
+      "p_g": 0.25,
+      "p_s": 0.1,
+      "p_f": 0.03,
+      "correct_threshold": 0.7
+    },
+    "bkt_matches_baseline": true,
+    "gemini": {
+      "live_status": "BLOCKED / NOT RUN",
+      "key_set": false,
+      "model": "gemini-2.5-flash"
+    }
+  },
+  "all_pass": true
+}

@@ -1,0 +1,43 @@
+experiment_name: phase5_checkpoint1_1_assistments_preprocessing
+random_seed: 42
+dataset:
+  name: assistments_2015_skill_builders
+  csv_path: datasets/phase5/assistments/2015_100_skill_builders_main_problems.csv
+  expected_columns:
+    - user_id
+    - log_id
+    - sequence_id
+    - correct
+  license_status: "DEFERRED / NOT VERIFIED"
+
+experiment_a:
+  name: A_threshold_0_70
+  threshold: 0.70
+  keep_fractional: true
+
+experiment_b:
+  name: B_strict_binary
+  allowed_values:
+    - 0.0
+    - 1.0
+  drop_fractional: true
+
+common_cohort:
+  min_interactions_per_student: 2
+  min_distinct_skills_per_student: 1
+  rationale: >
+    BKT next-step evaluation requires sequential transitions within a student;
+    requiring >= 2 valid observations per student in both A and B prevents
+    single-attempt students created by strict fractional filtering from distorting
+    A/B comparisons, while keeping min_distinct_skills_per_student=1 preserves
+    single-skill learners.
+
+split:
+  strategy: group_by_student
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  seed: 42
+
+outputs:
+  base_dir: experiments/phase5/outputs/assistments

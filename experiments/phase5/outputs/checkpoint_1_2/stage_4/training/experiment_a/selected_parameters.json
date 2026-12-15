@@ -1,0 +1,49 @@
+{
+  "experiment": "A",
+  "missing_label_transition": "learn",
+  "selected_by": "lowest_validation_nll_on_common_binary_subset",
+  "selected_init_index": 4,
+  "train_ll_best_init_index": 4,
+  "val_and_train_agree_on_best_init": true,
+  "selected_parameters": {
+    "p_l0": 0.6836460334519135,
+    "p_t": 0.15473948618707656,
+    "p_g": 0.3566518984081172,
+    "p_s": 0.1624293054500922
+  },
+  "p_g_plus_p_s": 0.5190812038582093,
+  "converged": true,
+  "iterations_run": 43,
+  "final_train_log_likelihood": -289789.113625333,
+  "ll_monotonic_violations": 0,
+  "valid_run_count": 5,
+  "degenerate_run_count": 0,
+  "converged_run_count": 5,
+  "parameter_spread_across_valid_inits": {
+    "valid_count": 5,
+    "p_l0": {
+      "min": 0.6836309398551668,
+      "max": 0.6836575701478393,
+      "range": 2.6630292672580325e-05,
+      "std": 1.0792937461640889e-05
+    },
+    "p_t": {
+      "min": 0.15473539719021434,
+      "max": 0.15473948618707656,
+      "range": 4.088996862217087e-06,
+      "std": 1.6864881428849093e-06
+    },
+    "p_g": {
+      "min": 0.3566468284631609,
+      "max": 0.3566664063032181,
+      "range": 1.9577840057183327e-05,
+      "std": 8.456582717924395e-06
+    },
+    "p_s": {
+      "min": 0.16242424714710074,
+      "max": 0.1624324596600393,
+      "range": 8.21251293856018e-06,
+      "std": 3.3818129914689557e-06
+    }
+  }
+}

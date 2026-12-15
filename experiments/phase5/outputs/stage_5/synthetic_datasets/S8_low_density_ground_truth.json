@@ -1,0 +1,30 @@
+{
+  "spec": {
+    "name": "S8_low_density",
+    "label": "S8 — Low Density (100 students x 6 obs)",
+    "p_l0": 0.25,
+    "p_t": 0.15,
+    "p_g": 0.25,
+    "p_s": 0.1,
+    "p_f": 0.03,
+    "n_students": 100,
+    "seq_len": 6,
+    "n_skills": 1,
+    "gap_profile": "mixed_realistic",
+    "missing_rate": 0.0,
+    "missing_transition": "learn",
+    "heterogeneous_pt_range": null
+  },
+  "data_seed": 1119,
+  "total_rows": 600,
+  "observed_rows": 600,
+  "unlabeled_rows": 0,
+  "positive_gap_steps": 391,
+  "observed_after_positive_gap": 391,
+  "delta_days_stats": {
+    "mean": 3.808,
+    "median": 2.0,
+    "max": 21.0,
+    "pct_zero": 21.8
+  }
+}

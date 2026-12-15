@@ -1,0 +1,107 @@
+{
+  "direct_and_fallback": {
+    "model": "gemini-3.1-flash-lite",
+    "key_set": true,
+    "direct_call": {
+      "ok": true,
+      "elapsed_s": 5.172,
+      "error": null,
+      "vn_errors": [],
+      "fallback_used": false,
+      "recommendations_count": 2,
+      "topic_ids": [
+        "t1",
+        "t2"
+      ],
+      "summary_preview": "Dựa trên kết quả học tập hiện tại, bạn đang gặp khó khăn với các khái niệm nền tảng về Số học cơ bản, điều này ảnh hưởng trực tiếp đến khả n"
+    },
+    "fallback_on_error": {
+      "source": "RULE_BASED",
+      "fallback_used": true,
+      "notes": [
+        "ATTEMPT_1_ERR:GeminiApiError",
+        "ATTEMPT_2_ERR:GeminiApiError",
+        "ATTEMPT_3_ERR:GeminiApiError",
+        "FALLBACK_AFTER_RETRIES"
+      ],
+      "items_count": 2
+    }
+  },
+  "e2e_live": {
+    "student_id": "cecf6e63-8a4b-473d-81e5-0f53cb00358b",
+    "attempt_id": "48a23784-b0c5-44bd-8537-b8afa3a151e8",
+    "job": {
+      "id": "e0b66f38-36de-4a08-87bb-f948fb0bf6c1",
+      "student_id": "cecf6e63-8a4b-473d-81e5-0f53cb00358b",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "attempt_id": "48a23784-b0c5-44bd-8537-b8afa3a151e8",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "DONE",
+      "retry_count": 0,
+      "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+      "error_message": null,
+      "locked_at": null,
+      "completed_at": "2026-12-09T17:14:57.837244+00:00",
+      "created_at": "2026-12-09T17:14:57.675306+00:00",
+      "updated_at": "2026-12-09T17:14:57.837244+00:00",
+      "result_summary": {
+        "source": "AI",
+        "llm_status": "AI_SUCCESS",
+        "items_count": 1,
+        "fallback_used": false,
+        "root_gaps_count": 1,
+        "learning_path_id": "f423e3b0-32fd-436e-8536-7b8f543a4e37",
+        "validation_notes": [],
+        "shaky_topics_count": 0,
+        "recommendation_types": [
+          "REMEDIAL_GAP"
+        ],
+        "dag_validation_status": "VALID",
+        "downstream_gaps_count": 0,
+        "insufficient_data_count": 0
+      }
+    },
+    "anonymized_student_ref_present": true,
+    "anonymized_no_email": true,
+    "lp_initial": {
+      "id": "f423e3b0-32fd-436e-8536-7b8f543a4e37",
+      "status": "DRAFT",
+      "source": "AI",
+      "row_version": 1,
+      "title": "Lộ trình học tập cá nhân hóa",
+      "goal_summary": "Học sinh đã nắm vững các chủ đề trung cấp và nâng cao (P6 Topic 2 và P6 Topic 3), tuy nhiên cần củng cố lại kiến thức nền tảng ở chủ đề P6 Topic 1 để đảm bảo sự vững chắc trong lộ trình học tập."
+    },
+    "items_count": 1,
+    "mastery": [
+      {
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3
+      },
+      {
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3
+      },
+      {
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.173,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 0
+      }
+    ],
+    "dag_order_ok": true,
+    "student_view_after_publish": "PUBLISHED",
+    "student_item_completed": "COMPLETED",
+    "worker_logs": [
+      "[2026-12-09 17:15:02,304: INFO/ForkPoolWorker-2] AI job completed: job_id=e0b66f38-36de-4a08-87bb-f948fb0bf6c1 student_ref=stu_b40b613ff35e subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=AI_SUCCESS fallback_used=False validation_notes=[]",
+      "[2026-12-09 17:15:02,308: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[178c01e8-b297-4414-8df5-36851363d38e] succeeded in 4.535871390999091s: {'status': 'DONE', 'learning_path_id': 'f423e3b0-32fd-436e-8536-7b8f543a4e37', 'source': 'AI', 'llm_status': 'AI_SUCCESS', 'fallback_used': False, 'recommendation_types': ['REMEDIAL_GAP'], 'dag_validation_status': 'VALID'}"
+    ],
+    "pass": true
+  }
+}

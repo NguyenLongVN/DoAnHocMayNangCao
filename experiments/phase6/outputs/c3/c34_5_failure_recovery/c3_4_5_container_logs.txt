@@ -1,0 +1,548 @@
+===== aiclassroom-api (last 180 lines) =====
+[05:57:48 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e responded 200 in 3.4565 ms
+[05:57:48 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/quizzes responded 200 in 3.2474 ms
+[05:57:48 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 61.8779 ms
+[05:57:48 INF] HTTP GET /api/v1/classes responded 200 in 18.4121 ms
+[05:57:49 INF] HTTP POST /api/v1/classes/join responded 200 in 57.9603 ms
+[05:57:49 INF] HTTP POST /api/v1/quizzes/43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0/attempts responded 200 in 31.3192 ms
+[05:57:49 INF] HTTP PATCH /api/v1/attempts/89d91ad9-1b30-45fc-9cf6-efe01ef812a5/answers responded 200 in 62.4590 ms
+[05:57:49 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[05:57:49 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[05:57:49 INF] HTTP POST /api/v1/attempts/89d91ad9-1b30-45fc-9cf6-efe01ef812a5/submit responded 200 in 14.4679 ms
+[05:57:49 INF] Received HTTP response headers after 4.5726ms - 202
+[05:57:49 INF] End processing HTTP request after 4.8594ms - 202
+[05:57:50 INF] HTTP GET /health responded 200 in 1.1082 ms
+[05:58:03 INF] HTTP GET /health responded 200 in 1.1656 ms
+[05:58:12 INF] HTTP GET /health responded 200 in 1.3113 ms
+[05:58:18 INF] HTTP GET /health responded 200 in 1.3678 ms
+[05:58:27 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 7.1110 ms
+[05:58:27 INF] HTTP GET /api/v1/subjects/11111111-1111-1111-1111-111111111101/topics responded 200 in 5.4756 ms
+[05:58:27 INF] HTTP GET /api/v1/classes responded 200 in 3.9691 ms
+[05:58:27 INF] HTTP POST /api/v1/classes responded 201 in 56.6464 ms
+[05:58:27 INF] HTTP GET /api/v1/classes/fbde358c-21fc-4ec3-88b1-23d6bba73298 responded 200 in 4.4872 ms
+[05:58:27 INF] HTTP POST /api/v1/questions responded 201 in 56.7920 ms
+[05:58:27 INF] HTTP POST /api/v1/questions responded 201 in 54.3388 ms
+[05:58:27 INF] HTTP POST /api/v1/questions responded 201 in 51.7689 ms
+[05:58:27 INF] HTTP POST /api/v1/classes/fbde358c-21fc-4ec3-88b1-23d6bba73298/quizzes responded 201 in 50.2308 ms
+[05:58:27 INF] HTTP POST /api/v1/quizzes/172a998a-0d31-4bc9-b42c-f215258aad75/publish responded 200 in 8.0710 ms
+[05:58:27 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 49.2558 ms
+[05:58:27 INF] HTTP GET /api/v1/classes responded 200 in 4.9844 ms
+[05:58:27 INF] HTTP POST /api/v1/classes/join responded 200 in 46.7479 ms
+[05:58:30 INF] HTTP POST /api/v1/quizzes/172a998a-0d31-4bc9-b42c-f215258aad75/attempts responded 200 in 32.9963 ms
+[05:58:30 INF] HTTP PATCH /api/v1/attempts/24c8937e-912d-4b5a-b6f8-6bd66c3b698b/answers responded 200 in 60.0099 ms
+[05:58:30 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[05:58:30 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[05:58:30 INF] HTTP POST /api/v1/attempts/24c8937e-912d-4b5a-b6f8-6bd66c3b698b/submit responded 200 in 13.2040 ms
+[05:58:30 INF] Received HTTP response headers after 6.6008ms - 202
+[05:58:30 INF] End processing HTTP request after 6.9438ms - 202
+[05:58:34 INF] HTTP GET /health responded 200 in 1.5523 ms
+[05:58:49 INF] HTTP GET /health responded 200 in 1.4331 ms
+[05:59:02 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 5.7494 ms
+[05:59:02 INF] HTTP GET /api/v1/subjects/11111111-1111-1111-1111-111111111101/topics responded 200 in 5.4857 ms
+[05:59:02 INF] HTTP GET /api/v1/classes/fbde358c-21fc-4ec3-88b1-23d6bba73298 responded 200 in 5.0247 ms
+[05:59:02 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 53.7892 ms
+[05:59:02 INF] HTTP GET /api/v1/classes responded 200 in 2.8121 ms
+[05:59:03 INF] HTTP GET /api/v1/classes/fbde358c-21fc-4ec3-88b1-23d6bba73298/quizzes responded 200 in 4.2370 ms
+[05:59:04 INF] HTTP GET /health responded 200 in 0.8427 ms
+[05:59:19 INF] HTTP GET /health responded 200 in 1.7351 ms
+[05:59:34 INF] HTTP GET /health responded 200 in 1.1348 ms
+[05:59:49 INF] HTTP GET /health responded 200 in 1.5258 ms
+[06:00:04 INF] HTTP GET /health responded 200 in 1.4784 ms
+[06:00:19 INF] HTTP GET /health responded 200 in 15.3499 ms
+[06:00:34 INF] HTTP GET /health responded 200 in 1.4325 ms
+[06:00:49 INF] HTTP GET /health responded 200 in 1.0447 ms
+[06:01:04 INF] HTTP GET /health responded 200 in 1.2310 ms
+[06:01:19 INF] HTTP GET /health responded 200 in 1.3234 ms
+[06:01:34 INF] HTTP GET /health responded 200 in 1.3403 ms
+[06:01:49 INF] HTTP GET /health responded 200 in 1.4568 ms
+[06:02:04 INF] HTTP GET /health responded 200 in 1.6129 ms
+[06:02:14 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[06:02:14 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[06:02:14 INF] Received HTTP response headers after 4.9486ms - 202
+[06:02:14 INF] End processing HTTP request after 5.2156ms - 202
+[06:02:19 INF] HTTP GET /health responded 200 in 1.1831 ms
+[06:02:34 INF] HTTP GET /health responded 200 in 1.2519 ms
+[06:02:49 INF] HTTP GET /health responded 200 in 1.6954 ms
+[06:03:04 INF] HTTP GET /health responded 200 in 1.2503 ms
+[06:03:19 INF] HTTP GET /health responded 200 in 1.5329 ms
+[06:03:34 INF] HTTP GET /health responded 200 in 1.3513 ms
+[06:03:50 INF] HTTP GET /health responded 200 in 1.4763 ms
+[06:04:05 INF] HTTP GET /health responded 200 in 1.2641 ms
+[06:04:20 INF] HTTP GET /health responded 200 in 1.2378 ms
+[06:04:35 INF] HTTP GET /health responded 200 in 1.3953 ms
+[06:04:50 INF] HTTP GET /health responded 200 in 1.1933 ms
+[06:05:05 INF] HTTP GET /health responded 200 in 1.3157 ms
+[06:05:20 INF] HTTP GET /health responded 200 in 1.2451 ms
+[06:05:35 INF] HTTP GET /health responded 200 in 1.6188 ms
+[06:05:50 INF] HTTP GET /health responded 200 in 1.2692 ms
+[06:06:05 INF] HTTP GET /health responded 200 in 1.4457 ms
+[06:06:20 INF] HTTP GET /health responded 200 in 1.2731 ms
+[06:06:35 INF] HTTP GET /health responded 200 in 1.2913 ms
+[06:06:50 INF] HTTP GET /health responded 200 in 1.4534 ms
+[06:07:05 INF] HTTP GET /health responded 200 in 1.2979 ms
+[06:07:20 INF] HTTP GET /health responded 200 in 1.2515 ms
+[06:07:35 INF] HTTP GET /health responded 200 in 1.6226 ms
+[06:07:50 INF] HTTP GET /health responded 200 in 1.4339 ms
+[06:08:00 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[06:08:00 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[06:08:00 INF] Received HTTP response headers after 5.9086ms - 202
+[06:08:00 INF] End processing HTTP request after 6.7634ms - 202
+[06:08:00 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 9.2688 ms
+[06:08:00 INF] HTTP GET /api/v1/subjects/11111111-1111-1111-1111-111111111101/topics responded 200 in 4.4819 ms
+[06:08:00 INF] HTTP GET /api/v1/classes/fbde358c-21fc-4ec3-88b1-23d6bba73298 responded 200 in 4.6694 ms
+[06:08:00 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 50.6542 ms
+[06:08:00 INF] HTTP GET /api/v1/classes responded 200 in 3.7861 ms
+[06:08:01 INF] HTTP GET /api/v1/classes/fbde358c-21fc-4ec3-88b1-23d6bba73298/quizzes responded 200 in 6.7560 ms
+[06:08:05 INF] HTTP GET /health responded 200 in 1.6651 ms
+[06:08:20 INF] HTTP GET /health responded 200 in 1.4655 ms
+[06:08:35 INF] HTTP GET /health responded 200 in 1.4521 ms
+[06:08:50 INF] HTTP GET /health responded 200 in 1.3277 ms
+[06:09:05 INF] HTTP GET /health responded 200 in 1.6867 ms
+[06:09:21 INF] HTTP GET /health responded 200 in 1.1997 ms
+[06:09:36 INF] HTTP GET /health responded 200 in 1.5840 ms
+[06:09:51 INF] HTTP GET /health responded 200 in 1.2869 ms
+[06:10:06 INF] HTTP GET /health responded 200 in 1.1622 ms
+[06:10:21 INF] HTTP GET /health responded 200 in 1.7188 ms
+[06:10:36 INF] HTTP GET /health responded 200 in 1.0916 ms
+[06:10:51 INF] HTTP GET /health responded 200 in 1.1272 ms
+[06:11:06 INF] HTTP GET /health responded 200 in 1.2836 ms
+[06:11:21 INF] HTTP GET /health responded 200 in 1.1202 ms
+[06:11:36 INF] HTTP GET /health responded 200 in 1.4459 ms
+[06:11:51 INF] HTTP GET /health responded 200 in 0.8537 ms
+[06:12:00 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[06:12:00 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[06:12:00 INF] Received HTTP response headers after 5.0145ms - 202
+[06:12:00 INF] End processing HTTP request after 5.2708ms - 202
+[06:12:06 INF] HTTP GET /health responded 200 in 1.2978 ms
+[06:12:21 INF] HTTP GET /health responded 200 in 1.0887 ms
+[06:12:36 INF] HTTP GET /health responded 200 in 1.2792 ms
+[06:12:51 INF] HTTP GET /health responded 200 in 1.4722 ms
+[06:13:06 INF] HTTP GET /health responded 200 in 1.3740 ms
+[06:13:21 INF] HTTP GET /health responded 200 in 1.1332 ms
+[06:13:36 INF] HTTP GET /health responded 200 in 1.5098 ms
+[06:13:51 INF] HTTP GET /health responded 200 in 1.4657 ms
+[06:14:06 INF] HTTP GET /health responded 200 in 1.0675 ms
+[06:14:21 INF] HTTP GET /health responded 200 in 1.1794 ms
+[06:14:36 INF] HTTP GET /health responded 200 in 1.2984 ms
+[06:14:52 INF] HTTP GET /health responded 200 in 1.2951 ms
+[06:15:07 INF] HTTP GET /health responded 200 in 1.5607 ms
+[06:15:22 INF] HTTP GET /health responded 200 in 1.0904 ms
+[06:15:37 INF] HTTP GET /health responded 200 in 1.3169 ms
+[06:15:52 INF] HTTP GET /health responded 200 in 1.1205 ms
+[06:16:00 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[06:16:00 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[06:16:00 INF] Received HTTP response headers after 6.3952ms - 202
+[06:16:00 INF] End processing HTTP request after 7.2522ms - 202
+[06:16:07 INF] HTTP GET /health responded 200 in 1.2385 ms
+[06:16:22 INF] HTTP GET /health responded 200 in 1.3486 ms
+[06:16:37 INF] HTTP GET /health responded 200 in 1.1624 ms
+[06:16:52 INF] HTTP GET /health responded 200 in 1.3938 ms
+[06:17:07 INF] HTTP GET /health responded 200 in 1.3103 ms
+[06:17:22 INF] HTTP GET /health responded 200 in 1.1095 ms
+[06:17:37 INF] HTTP GET /health responded 200 in 1.3165 ms
+[06:17:52 INF] HTTP GET /health responded 200 in 1.2036 ms
+[06:18:07 INF] HTTP GET /health responded 200 in 1.3314 ms
+[06:18:22 INF] HTTP GET /health responded 200 in 1.5110 ms
+[06:18:37 INF] HTTP GET /health responded 200 in 1.5339 ms
+[06:18:52 INF] HTTP GET /health responded 200 in 1.5522 ms
+[06:19:07 INF] HTTP GET /health responded 200 in 1.5231 ms
+[06:19:22 INF] HTTP GET /health responded 200 in 1.6873 ms
+[06:19:37 INF] HTTP GET /health responded 200 in 1.6243 ms
+[06:19:52 INF] HTTP GET /health responded 200 in 1.4028 ms
+[06:20:00 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[06:20:00 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[06:20:00 INF] Received HTTP response headers after 4.4196ms - 202
+[06:20:00 INF] End processing HTTP request after 4.6358ms - 202
+[06:20:03 INF] HTTP PATCH /api/v1/classes/fbde358c-21fc-4ec3-88b1-23d6bba73298 responded 200 in 40.7158 ms
+[06:20:07 INF] HTTP GET /health responded 200 in 1.5592 ms
+[06:20:23 INF] HTTP GET /health responded 200 in 1.8794 ms
+[06:20:38 INF] HTTP GET /health responded 200 in 1.3883 ms
+[06:20:53 INF] HTTP GET /health responded 200 in 1.6745 ms
+[06:21:08 INF] HTTP GET /health responded 200 in 1.3270 ms
+[06:21:23 INF] HTTP GET /health responded 200 in 1.0799 ms
+[06:21:38 INF] HTTP GET /health responded 200 in 1.1893 ms
+[06:21:53 INF] HTTP GET /health responded 200 in 1.4119 ms
+[06:22:08 INF] HTTP GET /health responded 200 in 1.1552 ms
+[06:22:23 INF] HTTP GET /health responded 200 in 1.5728 ms
+[06:22:38 INF] HTTP GET /health responded 200 in 1.3562 ms
+[06:22:53 INF] HTTP GET /health responded 200 in 1.1236 ms
+[06:23:08 INF] HTTP GET /health responded 200 in 1.3877 ms
+[06:23:23 INF] HTTP GET /health responded 200 in 1.2928 ms
+[06:23:38 INF] HTTP GET /health responded 200 in 1.2936 ms
+[06:23:53 INF] HTTP GET /health responded 200 in 1.1512 ms
+[06:24:01 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[06:24:01 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[06:24:01 INF] Received HTTP response headers after 4.5492ms - 202
+[06:24:01 INF] End processing HTTP request after 4.7673ms - 202
+[06:24:02 INF] HTTP GET /health responded 200 in 1.2075 ms
+[06:24:08 INF] HTTP GET /health responded 200 in 1.3061 ms
+[06:24:23 INF] HTTP GET /health responded 200 in 1.3834 ms
+[06:24:25 INF] HTTP GET /health responded 200 in 0.8844 ms
+[06:24:38 INF] HTTP GET /health responded 200 in 1.2790 ms
+
+
+===== aiclassroom-ai-service (last 180 lines) =====
+INFO:     127.0.0.1:48444 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60406 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49126 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51662 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52838 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57458 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36104 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33180 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51066 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35998 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55578 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44128 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56370 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52750 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36840 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56210 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43618 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45068 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58586 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45466 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50392 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43802 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40598 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.3:55540 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:37430 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:53778 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42996 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:44458 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52260 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.3:60508 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:43796 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53720 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38500 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:58466 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56074 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39930 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41018 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55384 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59018 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60222 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46268 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43124 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49052 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47436 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.3:51364 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:59754 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:53446 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50686 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:56716 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39804 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.3:32796 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.3:32796 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:59732 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:59746 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:59742 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:59728 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:36308 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:57170 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41254 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38444 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:59592 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52478 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.3:41896 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:52128 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41378 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:51658 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49950 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.3:57344 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:51124 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55002 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57066 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35546 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59888 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57174 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44004 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59158 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53886 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44482 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53374 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57828 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37166 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48444 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43786 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.3:34042 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:34690 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43586 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44560 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45642 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33780 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37620 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57186 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50864 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56764 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45056 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35018 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41892 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35394 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53228 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46468 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56064 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36722 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40214 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55936 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55460 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35184 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52170 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51652 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.3:43140 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:59804 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41426 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58806 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59624 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33096 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58774 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58572 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49090 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33900 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34864 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33272 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56354 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37612 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33374 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56848 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44952 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.3:58794 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:44668 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53676 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54732 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33938 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52346 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38054 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40464 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50834 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37720 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51866 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55274 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35544 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33294 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45714 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34382 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35916 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.3:57178 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:44990 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47710 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35302 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40830 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41742 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56742 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34390 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56736 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40894 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54764 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34092 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37092 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43482 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36464 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60850 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33250 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.3:48092 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:58088 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55110 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37000 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56284 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39810 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49066 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58484 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59484 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50636 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40990 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39426 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57910 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40212 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38860 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45278 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53494 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.3:60688 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:52128 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53264 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:59894 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53370 - "GET /health HTTP/1.1" 200 OK
+
+
+===== aiclassroom-ai-worker (last 180 lines) =====
+  . ai.analyze_attempt
+
+[2026-12-09 05:56:58,917: WARNING/MainProcess] /usr/local/lib/python3.11/site-packages/celery/worker/consumer/consumer.py:508: CPendingDeprecationWarning: The broker_connection_retry configuration setting will no longer determine
+whether broker connection retries are made during startup in Celery 6.0 and above.
+If you wish to retain the existing behavior for retrying connections on startup,
+you should set broker_connection_retry_on_startup to True.
+  warnings.warn(
+
+[2026-12-09 05:56:58,928: INFO/MainProcess] Connected to redis://:**@redis:6379/4
+[2026-12-09 05:56:58,929: WARNING/MainProcess] /usr/local/lib/python3.11/site-packages/celery/worker/consumer/consumer.py:508: CPendingDeprecationWarning: The broker_connection_retry configuration setting will no longer determine
+whether broker connection retries are made during startup in Celery 6.0 and above.
+If you wish to retain the existing behavior for retrying connections on startup,
+you should set broker_connection_retry_on_startup to True.
+  warnings.warn(
+
+[2026-12-09 05:56:58,932: INFO/MainProcess] mingle: searching for neighbors
+[2026-12-09 05:56:59,940: INFO/MainProcess] mingle: all alone
+[2026-12-09 05:56:59,952: INFO/MainProcess] celery@efeff952b646 ready.
+[2026-12-09 05:56:59,955: INFO/MainProcess] Task ai.analyze_attempt[66ad43d7-e147-40c4-8f18-f8f2785b56cc] received
+[2026-12-09 05:56:59,956: INFO/MainProcess] Task ai.analyze_attempt[b04adf20-eb8e-4563-a28b-b8f021b244e4] received
+[2026-12-09 05:56:59,957: INFO/MainProcess] Task ai.analyze_attempt[3cd49755-f6c3-4537-9558-8a85b125ec8f] received
+[2026-12-09 05:56:59,958: INFO/MainProcess] Task ai.analyze_attempt[590fd192-9643-44fd-98c0-7547d2cf5c31] received
+[2026-12-09 05:56:59,959: INFO/MainProcess] Task ai.analyze_attempt[3b4f946f-a7b7-4b78-a63e-ec6320790c3e] received
+[2026-12-09 05:56:59,960: INFO/MainProcess] Task ai.analyze_attempt[6b978f71-7f41-487f-97e3-da040553f36c] received
+[2026-12-09 05:57:00,032: INFO/ForkPoolWorker-1] AI job completed: job_id=c6265fcb-5a40-4ff6-bd7b-dd8f94ff198f student_ref=stu_51522419f79e subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']
+[2026-12-09 05:57:00,035: INFO/ForkPoolWorker-1] Task ai.analyze_attempt[b04adf20-eb8e-4563-a28b-b8f021b244e4] succeeded in 0.07890992300053767s: {'status': 'FALLBACK', 'learning_path_id': '4f78804e-b045-40a1-b132-b0209e261169', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}
+[2026-12-09 05:57:00,039: INFO/ForkPoolWorker-1] Task ai.analyze_attempt[3cd49755-f6c3-4537-9558-8a85b125ec8f] succeeded in 0.0027283879990136484s: {'status': 'FALLBACK'}
+[2026-12-09 05:57:00,042: INFO/ForkPoolWorker-1] Task ai.analyze_attempt[590fd192-9643-44fd-98c0-7547d2cf5c31] succeeded in 0.002448368000841583s: {'status': 'FALLBACK'}
+[2026-12-09 05:57:00,074: INFO/ForkPoolWorker-2] AI job completed: job_id=0ae480ed-d81d-4878-8b14-06350c08ef5a student_ref=stu_51522419f79e subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']
+[2026-12-09 05:57:00,078: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[66ad43d7-e147-40c4-8f18-f8f2785b56cc] succeeded in 0.12265412800115882s: {'status': 'FALLBACK', 'learning_path_id': '6d951971-b1c4-4e88-b980-4f80c9ab51af', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}
+[2026-12-09 05:57:00,082: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[6b978f71-7f41-487f-97e3-da040553f36c] succeeded in 0.0025566759995854227s: {'status': 'FALLBACK'}
+[2026-12-09 05:57:00,092: INFO/ForkPoolWorker-1] AI job completed: job_id=0ae480ed-d81d-4878-8b14-06350c08ef5a student_ref=stu_51522419f79e subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']
+[2026-12-09 05:57:00,093: INFO/ForkPoolWorker-1] Task ai.analyze_attempt[3b4f946f-a7b7-4b78-a63e-ec6320790c3e] succeeded in 0.04981202300041332s: {'status': 'FALLBACK', 'learning_path_id': '6d951971-b1c4-4e88-b980-4f80c9ab51af', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}
+[2026-12-09 05:57:49,265: INFO/MainProcess] Task ai.analyze_attempt[4ab5439d-824d-4b43-a6a7-e55fcf1e0a67] received
+[2026-12-09 05:57:49,295: INFO/ForkPoolWorker-2] AI job completed: job_id=972473e4-0ba2-4062-beb8-60d9430bc5f1 student_ref=stu_98c018126e43 subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']
+[2026-12-09 05:57:49,296: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[4ab5439d-824d-4b43-a6a7-e55fcf1e0a67] succeeded in 0.02975885500018194s: {'status': 'FALLBACK', 'learning_path_id': 'a00b704a-7e4f-4243-b9bf-dfcd471f9e08', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}
+
+worker: Warm shutdown (MainProcess)
+/usr/local/lib/python3.11/site-packages/celery/platforms.py:829: SecurityWarning: You're running the worker with superuser privileges: this is
+absolutely not recommended!
+
+Please specify a different user using the --uid option.
+
+User information: uid=0 euid=0 gid=0 egid=0
+
+  warnings.warn(SecurityWarning(ROOT_DISCOURAGED.format(
+ 
+ -------------- celery@efeff952b646 v5.4.0 (opalescent)
+--- ***** ----- 
+-- ******* ---- Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.41 2026-12-09 05:59:04
+- *** --- * --- 
+- ** ---------- [config]
+- ** ---------- .> app:         aiclassroom_ai:0x7f4ccba6a550
+- ** ---------- .> transport:   redis://:**@redis:6379/4
+- ** ---------- .> results:     redis://:**@redis:6379/5
+- *** --- * --- .> concurrency: 2 (prefork)
+-- ******* ---- .> task events: OFF (enable -E to monitor tasks in this worker)
+--- ***** ----- 
+ -------------- [queues]
+                .> celery           exchange=celery(direct) key=celery
+                
+
+[tasks]
+  . ai.analyze_attempt
+
+[2026-12-09 05:59:04,983: WARNING/MainProcess] /usr/local/lib/python3.11/site-packages/celery/worker/consumer/consumer.py:508: CPendingDeprecationWarning: The broker_connection_retry configuration setting will no longer determine
+whether broker connection retries are made during startup in Celery 6.0 and above.
+If you wish to retain the existing behavior for retrying connections on startup,
+you should set broker_connection_retry_on_startup to True.
+  warnings.warn(
+
+[2026-12-09 05:59:04,994: INFO/MainProcess] Connected to redis://:**@redis:6379/4
+[2026-12-09 05:59:04,996: WARNING/MainProcess] /usr/local/lib/python3.11/site-packages/celery/worker/consumer/consumer.py:508: CPendingDeprecationWarning: The broker_connection_retry configuration setting will no longer determine
+whether broker connection retries are made during startup in Celery 6.0 and above.
+If you wish to retain the existing behavior for retrying connections on startup,
+you should set broker_connection_retry_on_startup to True.
+  warnings.warn(
+
+[2026-12-09 05:59:04,999: INFO/MainProcess] mingle: searching for neighbors
+[2026-12-09 05:59:06,008: INFO/MainProcess] mingle: all alone
+[2026-12-09 05:59:06,021: INFO/MainProcess] celery@efeff952b646 ready.
+[2026-12-09 05:59:06,023: INFO/MainProcess] Task ai.analyze_attempt[ce19f25f-c8f9-4471-b0c6-e074d3dc2d64] received
+[2026-12-09 05:59:06,091: ERROR/ForkPoolWorker-2] Task ai.analyze_attempt[ce19f25f-c8f9-4471-b0c6-e074d3dc2d64] raised unexpected: ValueError("invalid literal for int() with base 10: 'POISON_NOT_INT'")
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/site-packages/celery/app/trace.py", line 453, in trace_task
+    R = retval = fun(*args, **kwargs)
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/celery/app/trace.py", line 736, in __protected_call__
+    return self.run(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/worker.py", line 20, in analyze_job_task
+    return process_ai_job(job_id, db, r)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/pipeline.py", line 90, in process_ai_job
+    ai_daily_quota = int(class_settings.get("ai_daily_quota", 50))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'
+[2026-12-09 06:02:14,912: INFO/MainProcess] Task ai.analyze_attempt[7f6c23a7-79bd-4499-b5b8-5a7b49b01e77] received
+[2026-12-09 06:02:14,925: ERROR/ForkPoolWorker-2] Task ai.analyze_attempt[7f6c23a7-79bd-4499-b5b8-5a7b49b01e77] raised unexpected: ValueError("invalid literal for int() with base 10: 'POISON_NOT_INT'")
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/site-packages/celery/app/trace.py", line 453, in trace_task
+    R = retval = fun(*args, **kwargs)
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/celery/app/trace.py", line 736, in __protected_call__
+    return self.run(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/worker.py", line 20, in analyze_job_task
+    return process_ai_job(job_id, db, r)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/pipeline.py", line 90, in process_ai_job
+    ai_daily_quota = int(class_settings.get("ai_daily_quota", 50))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'
+[2026-12-09 06:08:00,240: INFO/MainProcess] Task ai.analyze_attempt[cf4731ea-2d98-4480-bf12-9dd1c5ce1bd1] received
+[2026-12-09 06:08:00,254: ERROR/ForkPoolWorker-2] Task ai.analyze_attempt[cf4731ea-2d98-4480-bf12-9dd1c5ce1bd1] raised unexpected: ValueError("invalid literal for int() with base 10: 'POISON_NOT_INT'")
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/site-packages/celery/app/trace.py", line 453, in trace_task
+    R = retval = fun(*args, **kwargs)
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/celery/app/trace.py", line 736, in __protected_call__
+    return self.run(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/worker.py", line 20, in analyze_job_task
+    return process_ai_job(job_id, db, r)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/pipeline.py", line 90, in process_ai_job
+    ai_daily_quota = int(class_settings.get("ai_daily_quota", 50))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'
+[2026-12-09 06:12:00,396: INFO/MainProcess] Task ai.analyze_attempt[eb99baab-36da-43a6-905d-5494c9929859] received
+[2026-12-09 06:12:00,404: ERROR/ForkPoolWorker-2] Task ai.analyze_attempt[eb99baab-36da-43a6-905d-5494c9929859] raised unexpected: ValueError("invalid literal for int() with base 10: 'POISON_NOT_INT'")
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/site-packages/celery/app/trace.py", line 453, in trace_task
+    R = retval = fun(*args, **kwargs)
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/celery/app/trace.py", line 736, in __protected_call__
+    return self.run(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/worker.py", line 20, in analyze_job_task
+    return process_ai_job(job_id, db, r)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/pipeline.py", line 90, in process_ai_job
+    ai_daily_quota = int(class_settings.get("ai_daily_quota", 50))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'
+[2026-12-09 06:16:00,596: INFO/MainProcess] Task ai.analyze_attempt[dbc60c3d-9128-4db6-8e97-0ce954382913] received
+[2026-12-09 06:16:00,605: ERROR/ForkPoolWorker-2] Task ai.analyze_attempt[dbc60c3d-9128-4db6-8e97-0ce954382913] raised unexpected: ValueError("invalid literal for int() with base 10: 'POISON_NOT_INT'")
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/site-packages/celery/app/trace.py", line 453, in trace_task
+    R = retval = fun(*args, **kwargs)
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/celery/app/trace.py", line 736, in __protected_call__
+    return self.run(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/worker.py", line 20, in analyze_job_task
+    return process_ai_job(job_id, db, r)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/pipeline.py", line 90, in process_ai_job
+    ai_daily_quota = int(class_settings.get("ai_daily_quota", 50))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'
+[2026-12-09 06:20:00,826: INFO/MainProcess] Task ai.analyze_attempt[e62042a9-5cb8-437c-80f9-421d46aa34c9] received
+[2026-12-09 06:20:00,835: ERROR/ForkPoolWorker-2] Task ai.analyze_attempt[e62042a9-5cb8-437c-80f9-421d46aa34c9] raised unexpected: ValueError("invalid literal for int() with base 10: 'POISON_NOT_INT'")
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/site-packages/celery/app/trace.py", line 453, in trace_task
+    R = retval = fun(*args, **kwargs)
+                 ^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/celery/app/trace.py", line 736, in __protected_call__
+    return self.run(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/worker.py", line 20, in analyze_job_task
+    return process_ai_job(job_id, db, r)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/pipeline.py", line 90, in process_ai_job
+    ai_daily_quota = int(class_settings.get("ai_daily_quota", 50))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'
+[2026-12-09 06:24:01,017: INFO/MainProcess] Task ai.analyze_attempt[cbe13a10-212d-48c3-9c2c-32804770e3cd] received
+[2026-12-09 06:24:01,069: INFO/ForkPoolWorker-2] AI job completed: job_id=ac1820b7-41f6-4a08-b56f-972c81edd306 student_ref=stu_c0e72f9afc09 subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=SKIPPED_NO_ACTIONABLE_DATA fallback_used=True validation_notes=[]
+[2026-12-09 06:24:01,070: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[cbe13a10-212d-48c3-9c2c-32804770e3cd] succeeded in 0.05199008500130731s: {'status': 'FALLBACK', 'learning_path_id': '40a5e5e0-0b4c-4b5a-a762-4ef07554bf0a', 'source': 'RULE_BASED', 'llm_status': 'SKIPPED_NO_ACTIONABLE_DATA', 'fallback_used': True, 'recommendation_types': ['DIAGNOSTIC_ASSESSMENT', 'DIAGNOSTIC_ASSESSMENT', 'DIAGNOSTIC_ASSESSMENT'], 'dag_validation_status': 'VALID'}
+

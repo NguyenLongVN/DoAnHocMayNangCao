@@ -1,0 +1,55 @@
+{
+  "audit_utc": "2026-12-09T18:31:28Z",
+  "primary_internal_db": {
+    "unique_students_with_valid_obs": 16,
+    "students_with_ge_2_distinct_timestamps": 2,
+    "total_student_topic_sequences": 16,
+    "sequence_length_buckets": {
+      "len_1": 14,
+      "len_2": 2,
+      "len_3_4": 0,
+      "len_5_9": 0,
+      "len_ge_10": 0
+    },
+    "sequences_with_distinct_ts_ge_2": 2,
+    "sequences_with_gap_ge_1_day": 0,
+    "sequences_with_gap_ge_7_days": 0,
+    "same_timestamp_transitions": 0,
+    "positive_delta_transitions": 2,
+    "gap_duration_buckets": {
+      "gt_0_lt_1h": 0,
+      "1h_to_1d": 2,
+      "1d_to_3d": 0,
+      "3d_to_7d": 0,
+      "ge_7d": 0
+    },
+    "min_submitted_at_utc": "2026-12-02T18:54:59.836922+00:00",
+    "max_submitted_at_utc": "2026-12-03T06:35:14.594251+00:00"
+  },
+  "phase6_synthetic_test_db": {
+    "unique_students_with_valid_obs": 42,
+    "students_with_ge_2_distinct_timestamps": 9,
+    "total_student_topic_sequences": 124,
+    "sequence_length_buckets": {
+      "len_1": 21,
+      "len_2": 0,
+      "len_3_4": 85,
+      "len_5_9": 17,
+      "len_ge_10": 1
+    },
+    "sequences_with_distinct_ts_ge_2": 25,
+    "sequences_with_gap_ge_1_day": 0,
+    "sequences_with_gap_ge_7_days": 0,
+    "same_timestamp_transitions": 232,
+    "positive_delta_transitions": 33,
+    "gap_duration_buckets": {
+      "gt_0_lt_1h": 32,
+      "1h_to_1d": 1,
+      "1d_to_3d": 0,
+      "3d_to_7d": 0,
+      "ge_7d": 0
+    },
+    "min_submitted_at_utc": "2026-12-09T03:59:38.282081+00:00",
+    "max_submitted_at_utc": "2026-12-09T17:14:57.682205+00:00"
+  }
+}

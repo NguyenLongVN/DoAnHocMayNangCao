@@ -1,0 +1,58 @@
+{
+  "completed_utc": "2026-12-10T04:41:47Z",
+  "elapsed_sec": 108.47,
+  "seed": 42,
+  "init_index": 1,
+  "config": {
+    "missing_label_transition": "learn",
+    "max_iterations": 500,
+    "tolerance": 1e-06,
+    "random_seed": 42,
+    "n_initializations": 5,
+    "eps": 1e-06,
+    "eps_f": 1e-06,
+    "max_p_f": 0.95,
+    "boundary_warning_threshold": 0.0001,
+    "min_denom": 1e-12,
+    "ll_drop_tolerance": 1e-07,
+    "fit_forget": true,
+    "fixed_p_f": null
+  },
+  "initial_params": {
+    "p_l0": 0.5211549476768992,
+    "p_t": 0.22555137590082092,
+    "p_g": 0.3333373135707562,
+    "p_s": 0.23223672842721554,
+    "p_f": 0.02336458283809166
+  },
+  "final_params": {
+    "p_l0": 0.6438967030648649,
+    "p_t": 0.09198342346684411,
+    "p_g": 0.3515175658051564,
+    "p_s": 0.16730009889177921,
+    "p_f": 0.002558530418160121
+  },
+  "train_log_likelihood": -1097044.0150013925,
+  "validation_metrics": {
+    "n_evaluated": 408465,
+    "positive_rate": 0.6941892206186576,
+    "predictive_log_likelihood": -236327.55905504143,
+    "mean_log_likelihood": -0.5785748082578469,
+    "nll": 0.5785748082578469,
+    "brier_score": 0.19621893174278207,
+    "accuracy": 0.7117158140844381,
+    "precision": 0.7254896094005004,
+    "recall": 0.9406352274009705,
+    "f1": 0.8191716114448581,
+    "roc_auc": 0.663455654764426,
+    "ece": 0.014257813552388447
+  },
+  "validation_nll": 0.5785748082578469,
+  "converged": true,
+  "iterations_run": 113,
+  "is_valid_constraint": true,
+  "is_degenerate": false,
+  "ll_monotonic_violations": 0,
+  "boundary_warnings": [],
+  "diagnostic_warnings": []
+}

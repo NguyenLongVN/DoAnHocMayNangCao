@@ -1,0 +1,32 @@
+{
+  "load_parquet_sec": 0.18326580000211834,
+  "pack_sequences_sec": 0.6674572000010812,
+  "train_sequences": 87754,
+  "val_sequences": 18328,
+  "test_sequences": 18277,
+  "experiments": {
+    "A": {
+      "total_multiseed_sec": 32.32489820000046,
+      "sum_e_step_sec": 32.28994820000298,
+      "sum_m_step_sec": 0.0043022999561799224,
+      "total_iterations_across_5_inits": 491
+    },
+    "B1": {
+      "total_multiseed_sec": 34.878633599997556,
+      "sum_e_step_sec": 34.84421599996858,
+      "sum_m_step_sec": 0.004842200014536502,
+      "total_iterations_across_5_inits": 555
+    },
+    "B2": {
+      "total_multiseed_sec": 33.4771064000015,
+      "sum_e_step_sec": 33.44427330006147,
+      "sum_m_step_sec": 0.004693099985161098,
+      "total_iterations_across_5_inits": 540
+    }
+  },
+  "evaluation_sec": 0.7655793999983871,
+  "per_skill_diagnostics_sec": 211.08833849999792,
+  "total_wall_sec": 320.84620429999995,
+  "process_peak_rss_mb": 0.0,
+  "process_final_rss_mb": 0.0
+}

@@ -1,0 +1,115 @@
+{
+  "build_metadata": {
+    "raw_total_rows": 708631,
+    "raw_unique_students": 19917,
+    "raw_unique_skills": 100,
+    "raw_fractional_rows": 24830,
+    "cohort_students": 19350,
+    "cohort_total_rows": 707954,
+    "cohort_binary_rows": 683311,
+    "cohort_fractional_rows": 24643,
+    "threshold_a": 0.7
+  },
+  "raw_index_validation": {
+    "students_checked": 19917,
+    "total_rows": 708631,
+    "all_start_at_1": true,
+    "all_contiguous_1_to_n": true,
+    "zero_duplicate_student_index": true,
+    "raw_count_mismatches": 0,
+    "skill_switch_events_preserved": 143875
+  },
+  "cohort_index_validation_a": {
+    "students_checked": 19350,
+    "total_rows": 707954,
+    "all_start_at_1": true,
+    "all_contiguous_1_to_n": true,
+    "zero_duplicate_student_index": true,
+    "raw_count_mismatches": 0,
+    "skill_switch_events_preserved": 143865
+  },
+  "cohort_index_validation_b": {
+    "students_checked": 19350,
+    "total_rows": 707954,
+    "all_start_at_1": true,
+    "all_contiguous_1_to_n": true,
+    "zero_duplicate_student_index": true,
+    "raw_count_mismatches": 0,
+    "skill_switch_events_preserved": 143865
+  },
+  "timeline_a_stats": {
+    "rows": 707954,
+    "unique_students": 19350,
+    "unique_skills": 100,
+    "labeled_rows": 707954,
+    "unlabeled_rows": 0,
+    "fractional_rows": 24643,
+    "positive_count": 500593,
+    "negative_count": 207361
+  },
+  "timeline_b_stats": {
+    "rows": 707954,
+    "unique_students": 19350,
+    "unique_skills": 100,
+    "labeled_binary_rows": 683311,
+    "unlabeled_fractional_rows": 24643,
+    "positive_count_labeled": 500307,
+    "negative_count_labeled": 183004
+  },
+  "split_integrity_a": {
+    "zero_overlap": true,
+    "exact_cohort_match": true,
+    "total_students": 19350,
+    "per_split": {
+      "train": {
+        "students": 13545,
+        "rows": 501392,
+        "labeled_rows": 501392,
+        "unlabeled_rows": 0,
+        "skills": 100
+      },
+      "val": {
+        "students": 2902,
+        "rows": 103724,
+        "labeled_rows": 103724,
+        "unlabeled_rows": 0,
+        "skills": 100
+      },
+      "test": {
+        "students": 2903,
+        "rows": 102838,
+        "labeled_rows": 102838,
+        "unlabeled_rows": 0,
+        "skills": 100
+      }
+    }
+  },
+  "split_integrity_b": {
+    "zero_overlap": true,
+    "exact_cohort_match": true,
+    "total_students": 19350,
+    "per_split": {
+      "train": {
+        "students": 13545,
+        "rows": 501392,
+        "labeled_rows": 484083,
+        "unlabeled_rows": 17309,
+        "skills": 100
+      },
+      "val": {
+        "students": 2902,
+        "rows": 103724,
+        "labeled_rows": 100134,
+        "unlabeled_rows": 3590,
+        "skills": 100
+      },
+      "test": {
+        "students": 2903,
+        "rows": 102838,
+        "labeled_rows": 99094,
+        "unlabeled_rows": 3744,
+        "skills": 100
+      }
+    }
+  }
+}

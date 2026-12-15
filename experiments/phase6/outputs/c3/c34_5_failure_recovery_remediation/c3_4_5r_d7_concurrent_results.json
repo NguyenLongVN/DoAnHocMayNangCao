@@ -1,0 +1,186 @@
+{
+  "test": "D7_concurrent_processing",
+  "started_utc": "2026-12-09T15:21:22Z",
+  "ended_utc": "2026-12-09T15:21:55Z",
+  "student_id": "f1650bb5-28a1-46dd-b36d-dd29eefcfdba",
+  "job1_id": "b8eddffc-fa2c-419b-b0aa-dc1a0625ea68",
+  "job2_id": "0837ef0b-4a9b-4e3a-b8bb-ccef929a9f0b",
+  "duplicate_dispatch_codes": [
+    202,
+    202,
+    202,
+    202
+  ],
+  "job1_final": {
+    "id": "b8eddffc-fa2c-419b-b0aa-dc1a0625ea68",
+    "student_id": "f1650bb5-28a1-46dd-b36d-dd29eefcfdba",
+    "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "attempt_id": "c6947435-e8a1-4e2f-a648-a2d1e2dbfc21",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "FALLBACK",
+    "retry_count": 0,
+    "fingerprint": "b1f7415baeadb4b139a93a107b13b53a170e6bd22dd8021588e3ca35922b5ffa",
+    "error_message": null,
+    "locked_at": null,
+    "completed_at": "2026-12-09T15:21:28.549568+00:00",
+    "created_at": "2026-12-09T15:21:25.728983+00:00",
+    "updated_at": "2026-12-09T15:21:28.549568+00:00",
+    "result_summary": {
+      "source": "RULE_BASED",
+      "llm_status": "FALLBACK_RULE_BASED",
+      "items_count": 3,
+      "fallback_used": true,
+      "root_gaps_count": 1,
+      "learning_path_id": "e054add6-1993-4523-a7f9-f5f9363361aa",
+      "validation_notes": [
+        "FALLBACK_PRE_GUARD"
+      ],
+      "shaky_topics_count": 0,
+      "recommendation_types": [
+        "REMEDIAL_GAP",
+        "MAINTENANCE",
+        "MAINTENANCE"
+      ],
+      "dag_validation_status": "VALID",
+      "downstream_gaps_count": 0,
+      "insufficient_data_count": 0
+    }
+  },
+  "job2_final": {
+    "id": "0837ef0b-4a9b-4e3a-b8bb-ccef929a9f0b",
+    "student_id": "f1650bb5-28a1-46dd-b36d-dd29eefcfdba",
+    "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "attempt_id": "98e29a3f-dcd2-472c-a5a1-d4c502ca412a",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "FALLBACK",
+    "retry_count": 0,
+    "fingerprint": "b1f7415baeadb4b139a93a107b13b53a170e6bd22dd8021588e3ca35922b5ffa",
+    "error_message": null,
+    "locked_at": null,
+    "completed_at": "2026-12-09T15:21:28.548782+00:00",
+    "created_at": "2026-12-09T15:21:26.092577+00:00",
+    "updated_at": "2026-12-09T15:21:28.548782+00:00",
+    "result_summary": {
+      "source": "RULE_BASED",
+      "llm_status": "FALLBACK_RULE_BASED",
+      "items_count": 3,
+      "fallback_used": true,
+      "root_gaps_count": 1,
+      "learning_path_id": "5bc2d9ed-7277-471e-af02-612c8514e707",
+      "validation_notes": [
+        "FALLBACK_PRE_GUARD"
+      ],
+      "shaky_topics_count": 0,
+      "recommendation_types": [
+        "REMEDIAL_GAP",
+        "MAINTENANCE",
+        "MAINTENANCE"
+      ],
+      "dag_validation_status": "VALID",
+      "downstream_gaps_count": 0,
+      "insufficient_data_count": 0
+    }
+  },
+  "teacher_edited_published_count": 1,
+  "deadlock_or_traceback": false,
+  "snapshot_after": {
+    "timestamp_utc": "2026-12-09T15:21:40Z",
+    "job": null,
+    "mastery": [
+      {
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.988,
+        "confidence_level": 0.418,
+        "total_attempts": 6,
+        "correct_count": 5,
+        "last_assessed_at": "2026-12-09T15:21:28.549568+00:00"
+      },
+      {
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 1.0,
+        "confidence_level": 0.667,
+        "total_attempts": 6,
+        "correct_count": 6,
+        "last_assessed_at": "2026-12-09T15:21:28.549568+00:00"
+      },
+      {
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.173,
+        "confidence_level": 0.667,
+        "total_attempts": 6,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T15:21:28.549568+00:00"
+      }
+    ],
+    "mastery_count": 3,
+    "learning_paths": [
+      {
+        "id": "5bc2d9ed-7277-471e-af02-612c8514e707",
+        "student_id": "f1650bb5-28a1-46dd-b36d-dd29eefcfdba",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "generated_by_job_id": "0837ef0b-4a9b-4e3a-b8bb-ccef929a9f0b",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "created_at": "2026-12-09T15:21:28.548782+00:00"
+      },
+      {
+        "id": "e054add6-1993-4523-a7f9-f5f9363361aa",
+        "student_id": "f1650bb5-28a1-46dd-b36d-dd29eefcfdba",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "generated_by_job_id": "b8eddffc-fa2c-419b-b0aa-dc1a0625ea68",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "created_at": "2026-12-09T15:21:28.549568+00:00"
+      }
+    ],
+    "learning_paths_count": 2,
+    "learning_path_items": [
+      {
+        "learning_path_id": "5bc2d9ed-7277-471e-af02-612c8514e707",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "REVIEW_MATERIAL",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "5bc2d9ed-7277-471e-af02-612c8514e707",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "5bc2d9ed-7277-471e-af02-612c8514e707",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "e054add6-1993-4523-a7f9-f5f9363361aa",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "REVIEW_MATERIAL",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "e054add6-1993-4523-a7f9-f5f9363361aa",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "e054add6-1993-4523-a7f9-f5f9363361aa",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      }
+    ],
+    "learning_path_items_count": 6
+  },
+  "verdict": "PASS"
+}

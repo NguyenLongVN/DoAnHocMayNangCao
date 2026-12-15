@@ -1,0 +1,243 @@
+{
+  "c346_1_pg_integrity": {
+    "orphans": {
+      "quiz_attempts_no_quiz_or_user": 0,
+      "attempt_snapshots_no_attempt": 0,
+      "attempt_answers_no_attempt_or_snap": 0,
+      "ai_jobs_no_student_or_class": 0,
+      "ai_jobs_dangling_attempt": 0,
+      "mastery_no_student_class_topic": 0,
+      "lp_no_student_class": 0,
+      "lp_items_no_lp_or_topic": 0,
+      "class_members_no_class_or_user": 0
+    },
+    "duplicates": {
+      "mastery_dup_key": [],
+      "lp_dup_by_job": [],
+      "lp_dup_published_per_student_class": [],
+      "lp_items_dup_order_or_topic": []
+    },
+    "invalid_statuses": {
+      "jobs_invalid_status": 0,
+      "lp_invalid_status": 0,
+      "lpi_invalid_status": 0,
+      "qa_invalid_status": 0
+    },
+    "timestamps_and_soft_delete": {
+      "jobs_completed_before_created": 0,
+      "attempts_submitted_before_started": 0,
+      "inactive_topics_in_active_lp_items": 0
+    },
+    "verdict": "PASS"
+  },
+  "c346_5_bkt_independent": {
+    "students_checked": 4,
+    "topic_comparisons_count": 12,
+    "all_math_match": true,
+    "f09_last_assessed_at_mismatches_count": 3,
+    "f09_sample_mismatches": [
+      {
+        "student_email": "phase6_c34_5r_d2@gmail.com",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "db_last_assessed_at": "2026-12-09T15:04:13.297134+00:00",
+        "obs_max_submitted_at": "2026-12-09T15:00:37.545074+00:00",
+        "diff_seconds": 215.8
+      },
+      {
+        "student_email": "phase6_c34_5r_d2@gmail.com",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "db_last_assessed_at": "2026-12-09T15:04:13.297134+00:00",
+        "obs_max_submitted_at": "2026-12-09T15:00:37.545074+00:00",
+        "diff_seconds": 215.8
+      },
+      {
+        "student_email": "phase6_c34_5r_d2@gmail.com",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "db_last_assessed_at": "2026-12-09T15:04:13.297134+00:00",
+        "obs_max_submitted_at": "2026-12-09T15:00:37.545074+00:00",
+        "diff_seconds": 215.8
+      }
+    ],
+    "comparisons_sample": [
+      {
+        "email": "phase6_c34_5_base@gmail.com",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "db": {
+          "mastery": 0.967,
+          "confidence": 0.5,
+          "attempts": 3,
+          "correct": 3
+        },
+        "independent": {
+          "mastery_score": 0.967,
+          "confidence_level": 0.5,
+          "total_attempts": 3,
+          "correct_count": 3
+        },
+        "math_match": true
+      },
+      {
+        "email": "phase6_c34_5_base@gmail.com",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "db": {
+          "mastery": 0.967,
+          "confidence": 0.5,
+          "attempts": 3,
+          "correct": 3
+        },
+        "independent": {
+          "mastery_score": 0.967,
+          "confidence_level": 0.5,
+          "total_attempts": 3,
+          "correct_count": 3
+        },
+        "math_match": true
+      },
+      {
+        "email": "phase6_c34_5_base@gmail.com",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "db": {
+          "mastery": 0.173,
+          "confidence": 0.5,
+          "attempts": 3,
+          "correct": 0
+        },
+        "independent": {
+          "mastery_score": 0.173,
+          "confidence_level": 0.5,
+          "total_attempts": 3,
+          "correct_count": 0
+        },
+        "math_match": true
+      },
+      {
+        "email": "phase6_c34_5_case_e@gmail.com",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "db": {
+          "mastery": 0.988,
+          "confidence": 0.418,
+          "attempts": 6,
+          "correct": 5
+        },
+        "independent": {
+          "mastery_score": 0.988,
+          "confidence_level": 0.418,
+          "total_attempts": 6,
+          "correct_count": 5
+        },
+        "math_match": true
+      },
+      {
+        "email": "phase6_c34_5_case_e@gmail.com",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "db": {
+          "mastery": 1.0,
+          "confidence": 0.667,
+          "attempts": 6,
+          "correct": 6
+        },
+        "independent": {
+          "mastery_score": 1.0,
+          "confidence_level": 0.667,
+          "total_attempts": 6,
+          "correct_count": 6
+        },
+        "math_match": true
+      },
+      {
+        "email": "phase6_c34_5_case_e@gmail.com",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "db": {
+          "mastery": 0.173,
+          "confidence": 0.667,
+          "attempts": 6,
+          "correct": 0
+        },
+        "independent": {
+          "mastery_score": 0.173,
+          "confidence_level": 0.667,
+          "total_attempts": 6,
+          "correct_count": 0
+        },
+        "math_match": true
+      },
+      {
+        "email": "phase6_c34_5r_d2@gmail.com",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "db": {
+          "mastery": 0.967,
+          "confidence": 0.5,
+          "attempts": 3,
+          "correct": 3
+        },
+        "independent": {
+          "mastery_score": 0.967,
+          "confidence_level": 0.5,
+          "total_attempts": 3,
+          "correct_count": 3
+        },
+        "math_match": true
+      },
+      {
+        "email": "phase6_c34_5r_d2@gmail.com",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "db": {
+          "mastery": 0.967,
+          "confidence": 0.5,
+          "attempts": 3,
+          "correct": 3
+        },
+        "independent": {
+          "mastery_score": 0.967,
+          "confidence_level": 0.5,
+          "total_attempts": 3,
+          "correct_count": 3
+        },
+        "math_match": true
+      },
+      {
+        "email": "phase6_c34_5r_d2@gmail.com",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "db": {
+          "mastery": 0.173,
+          "confidence": 0.5,
+          "attempts": 3,
+          "correct": 0
+        },
+        "independent": {
+          "mastery_score": 0.173,
+          "confidence_level": 0.5,
+          "total_attempts": 3,
+          "correct_count": 0
+        },
+        "math_match": true
+      },
+      {
+        "email": "phase6_c34_5r_d7@gmail.com",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "db": {
+          "mastery": 0.988,
+          "confidence": 0.418,
+          "attempts": 6,
+          "correct": 5
+        },
+        "independent": {
+          "mastery_score": 0.988,
+          "confidence_level": 0.418,
+          "total_attempts": 6,
+          "correct_count": 5
+        },
+        "math_match": true
+      }
+    ],
+    "verdict": "PASS WITH LIMITATIONS"
+  },
+  "c346_6_dag_lp": {
+    "ai_or_rule_lps_checked": 52,
+    "missing_topic_count": 0,
+    "subject_mismatch_count": 0,
+    "dag_order_violations": [],
+    "item_count_mismatch": 0,
+    "verdict": "PASS"
+  }
+}

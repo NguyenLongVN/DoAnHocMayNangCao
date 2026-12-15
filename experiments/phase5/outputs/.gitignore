@@ -1,0 +1,4 @@
+# Ignore large generated experiment artifacts while keeping metadata/summary JSONs trackable if desired
+*.parquet
+*.csv
+!**/metadata_only.csv

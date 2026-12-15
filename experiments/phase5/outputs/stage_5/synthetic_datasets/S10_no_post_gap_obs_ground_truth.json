@@ -1,0 +1,30 @@
+{
+  "spec": {
+    "name": "S10_no_post_gap_obs",
+    "label": "S10 — Positive Gaps Only Before Unlabeled Tail (Unidentifiable)",
+    "p_l0": 0.25,
+    "p_t": 0.15,
+    "p_g": 0.25,
+    "p_s": 0.1,
+    "p_f": 0.05,
+    "n_students": 500,
+    "seq_len": 14,
+    "n_skills": 1,
+    "gap_profile": "unidentifiable_unlabeled_tail",
+    "missing_rate": 0.0,
+    "missing_transition": "learn",
+    "heterogeneous_pt_range": null
+  },
+  "data_seed": 1153,
+  "total_rows": 7000,
+  "observed_rows": 5000,
+  "unlabeled_rows": 2000,
+  "positive_gap_steps": 2000,
+  "observed_after_positive_gap": 0,
+  "delta_days_stats": {
+    "mean": 3.0446153846153847,
+    "median": 0.0,
+    "max": 15.0,
+    "pct_zero": 69.23076923076923
+  }
+}

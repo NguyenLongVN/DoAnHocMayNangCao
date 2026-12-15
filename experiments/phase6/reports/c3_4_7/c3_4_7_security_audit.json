@@ -1,0 +1,21 @@
+{
+  "frontend_host_localhost_5173": "NOT_RUNNING (ConnectTimeout)",
+  "env_security_flags_no_secrets": {
+    "ASPNETCORE_ENVIRONMENT": "Development",
+    "AUTH_ENABLE_DEV_AUTH": "true",
+    "JWT_SIGNING_KEY": {
+      "set": true,
+      "is_dev_placeholder": true
+    },
+    "AI_INTERNAL_API_KEY": {
+      "set": true,
+      "is_dev_placeholder": true
+    },
+    "GEMINI_API_KEY": {
+      "set": true,
+      "is_dev_placeholder": false
+    }
+  },
+  "gitignore_excludes_env": true,
+  "git_diff_stat": ""
+}

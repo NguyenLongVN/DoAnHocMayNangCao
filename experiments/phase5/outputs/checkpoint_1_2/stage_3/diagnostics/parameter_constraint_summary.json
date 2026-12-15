@@ -1,0 +1,32 @@
+{
+  "valid_baseline": {
+    "in_open_unit_interval": true,
+    "identifiable_gs_sum_lt_1": true,
+    "is_valid": true,
+    "is_degenerate": false,
+    "boundary_warnings": [],
+    "reasons": []
+  },
+  "boundary_near_zero": {
+    "in_open_unit_interval": true,
+    "identifiable_gs_sum_lt_1": true,
+    "is_valid": true,
+    "is_degenerate": false,
+    "boundary_warnings": [
+      "p_t=5e-05 near boundary"
+    ],
+    "reasons": []
+  },
+  "degenerate_label_switch": {
+    "in_open_unit_interval": true,
+    "identifiable_gs_sum_lt_1": false,
+    "is_valid": false,
+    "is_degenerate": true,
+    "boundary_warnings": [
+      "High noise parameter: p_g=0.6500, p_s=0.4500"
+    ],
+    "reasons": [
+      "Degenerate/label-switched solution: p_g + p_s = 1.100000 >= 1.0"
+    ]
+  }
+}

@@ -1,0 +1,265 @@
+{
+  "case": "Case B",
+  "title": "Dispatch Authentication / Internal Error",
+  "started_utc": "2026-12-09T05:43:55Z",
+  "ended_utc": "2026-12-09T05:44:17Z",
+  "student_id": "179eb59a-a322-4671-b1d1-1da054f92226",
+  "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+  "job_id": "eb69603d-1bea-4cfc-88a8-fb9449230254",
+  "B1_invalid_token": {
+    "http_status": 401,
+    "body": "{\"detail\":\"Invalid X-Service-Token\"}",
+    "pass": true
+  },
+  "B2_missing_token": {
+    "http_status": 401,
+    "body": "{\"detail\":\"Invalid X-Service-Token\"}",
+    "redis_db4_llen_before": 0,
+    "redis_db4_llen_after": 0,
+    "worker_received_unauthorized_task": false,
+    "pass": true
+  },
+  "B3_internal_error": {
+    "malformed_payload_status": 422,
+    "nonexistent_uuid_f08_status": 202,
+    "nonexistent_uuid": "2a073a5a-4aca-46ab-8cb6-fb34d92b110a",
+    "forced_500_injection_status": "BLOCKED",
+    "reason": "Cannot inject unhandled 500 inside POST /internal/jobs/analyze without modifying src/ai-service/app/main.py or shutting down shared Redis container."
+  },
+  "snapshot_before": {
+    "timestamp_utc": "2026-12-09T05:43:56Z",
+    "job": {
+      "id": "eb69603d-1bea-4cfc-88a8-fb9449230254",
+      "student_id": "179eb59a-a322-4671-b1d1-1da054f92226",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "attempt_id": "d59809f9-982f-484f-be5a-b797a168e3b7",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "FALLBACK",
+      "retry_count": 0,
+      "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+      "error_message": null,
+      "locked_at": "2026-12-09T05:42:52.568312+00:00",
+      "completed_at": "2026-12-09T05:42:52.571589+00:00",
+      "created_at": "2026-12-09T05:42:52.55258+00:00",
+      "updated_at": "2026-12-09T05:42:52.571589+00:00",
+      "result_summary": {
+        "source": "RULE_BASED",
+        "llm_status": "FALLBACK_RULE_BASED",
+        "items_count": 3,
+        "fallback_used": true,
+        "root_gaps_count": 1,
+        "learning_path_id": "86cbb91f-7738-4f06-b43a-da3e281e8110",
+        "validation_notes": [
+          "FALLBACK_PRE_GUARD"
+        ],
+        "shaky_topics_count": 0,
+        "recommendation_types": [
+          "REMEDIAL_GAP",
+          "MAINTENANCE",
+          "MAINTENANCE"
+        ],
+        "dag_validation_status": "VALID",
+        "downstream_gaps_count": 0,
+        "insufficient_data_count": 0
+      }
+    },
+    "mastery": [
+      {
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T05:42:52.571589+00:00"
+      },
+      {
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T05:42:52.571589+00:00"
+      },
+      {
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.173,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T05:42:52.571589+00:00"
+      }
+    ],
+    "mastery_count": 3,
+    "learning_paths": [
+      {
+        "id": "86cbb91f-7738-4f06-b43a-da3e281e8110",
+        "student_id": "179eb59a-a322-4671-b1d1-1da054f92226",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "generated_by_job_id": "eb69603d-1bea-4cfc-88a8-fb9449230254",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "created_at": "2026-12-09T05:42:52.571589+00:00"
+      }
+    ],
+    "learning_paths_count": 1,
+    "learning_path_items": [
+      {
+        "learning_path_id": "86cbb91f-7738-4f06-b43a-da3e281e8110",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "REVIEW_MATERIAL",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "86cbb91f-7738-4f06-b43a-da3e281e8110",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "86cbb91f-7738-4f06-b43a-da3e281e8110",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      }
+    ],
+    "learning_path_items_count": 3
+  },
+  "snapshot_after": {
+    "timestamp_utc": "2026-12-09T05:44:01Z",
+    "job": {
+      "id": "eb69603d-1bea-4cfc-88a8-fb9449230254",
+      "student_id": "179eb59a-a322-4671-b1d1-1da054f92226",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "attempt_id": "d59809f9-982f-484f-be5a-b797a168e3b7",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "FALLBACK",
+      "retry_count": 0,
+      "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+      "error_message": null,
+      "locked_at": "2026-12-09T05:42:52.568312+00:00",
+      "completed_at": "2026-12-09T05:42:52.571589+00:00",
+      "created_at": "2026-12-09T05:42:52.55258+00:00",
+      "updated_at": "2026-12-09T05:42:52.571589+00:00",
+      "result_summary": {
+        "source": "RULE_BASED",
+        "llm_status": "FALLBACK_RULE_BASED",
+        "items_count": 3,
+        "fallback_used": true,
+        "root_gaps_count": 1,
+        "learning_path_id": "86cbb91f-7738-4f06-b43a-da3e281e8110",
+        "validation_notes": [
+          "FALLBACK_PRE_GUARD"
+        ],
+        "shaky_topics_count": 0,
+        "recommendation_types": [
+          "REMEDIAL_GAP",
+          "MAINTENANCE",
+          "MAINTENANCE"
+        ],
+        "dag_validation_status": "VALID",
+        "downstream_gaps_count": 0,
+        "insufficient_data_count": 0
+      }
+    },
+    "mastery": [
+      {
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T05:42:52.571589+00:00"
+      },
+      {
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T05:42:52.571589+00:00"
+      },
+      {
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.173,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T05:42:52.571589+00:00"
+      }
+    ],
+    "mastery_count": 3,
+    "learning_paths": [
+      {
+        "id": "86cbb91f-7738-4f06-b43a-da3e281e8110",
+        "student_id": "179eb59a-a322-4671-b1d1-1da054f92226",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "generated_by_job_id": "eb69603d-1bea-4cfc-88a8-fb9449230254",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "created_at": "2026-12-09T05:42:52.571589+00:00"
+      }
+    ],
+    "learning_paths_count": 1,
+    "learning_path_items": [
+      {
+        "learning_path_id": "86cbb91f-7738-4f06-b43a-da3e281e8110",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "REVIEW_MATERIAL",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "86cbb91f-7738-4f06-b43a-da3e281e8110",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "86cbb91f-7738-4f06-b43a-da3e281e8110",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      }
+    ],
+    "learning_path_items_count": 3
+  },
+  "ai_service_logs": [
+    "INFO:     172.20.0.1:46430 - \"POST /internal/jobs/analyze HTTP/1.1\" 401 Unauthorized",
+    "INFO:     172.20.0.1:46430 - \"POST /internal/jobs/analyze HTTP/1.1\" 401 Unauthorized",
+    "INFO:     127.0.0.1:53172 - \"GET /health HTTP/1.1\" 200 OK",
+    "INFO:     172.20.0.1:46430 - \"POST /internal/jobs/analyze HTTP/1.1\" 422 Unprocessable Entity",
+    "INFO:     172.20.0.1:46430 - \"POST /internal/jobs/analyze HTTP/1.1\" 202 Accepted"
+  ],
+  "worker_logs": [
+    "[2026-12-09 05:43:59,168: INFO/MainProcess] Task ai.analyze_attempt[6e8d4a9f-f10c-4cd7-a526-e6179b0b094e] received",
+    "[2026-12-09 05:43:59,175: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[6e8d4a9f-f10c-4cd7-a526-e6179b0b094e] succeeded in 0.005234928001300432s: {'status': 'NOT_FOUND'}"
+  ],
+  "pre_totals": {
+    "users": 29,
+    "classes": 4,
+    "quizzes": 10,
+    "quiz_attempts": 40,
+    "ai_analysis_jobs": 43,
+    "student_topic_mastery": 69,
+    "learning_paths": 39,
+    "learning_path_items": 117
+  },
+  "post_totals": {
+    "users": 29,
+    "classes": 4,
+    "quizzes": 10,
+    "quiz_attempts": 40,
+    "ai_analysis_jobs": 43,
+    "student_topic_mastery": 69,
+    "learning_paths": 39,
+    "learning_path_items": 117
+  },
+  "verdict": "PASS WITH LIMITATIONS"
+}

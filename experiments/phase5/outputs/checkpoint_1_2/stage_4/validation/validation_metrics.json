@@ -1,0 +1,774 @@
+{
+  "baseline_on_A": {
+    "common_binary_subset": {
+      "n_evaluated": 100134,
+      "positive_rate": 0.727145624862684,
+      "predictive_log_likelihood": -61322.49296450754,
+      "mean_log_likelihood": -0.6124043078725262,
+      "nll": 0.6124043078725262,
+      "brier_score": 0.21178148828477375,
+      "accuracy": 0.6421894661154054,
+      "precision": 0.8011007441421197,
+      "recall": 0.6756853265945174,
+      "f1": 0.733067610355746,
+      "roc_auc": 0.6422120044162898,
+      "ece": 0.1270832415654359,
+      "reliability_bins": [
+        {
+          "bin": "[0.0, 0.1]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.1, 0.2]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.2, 0.3]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.3, 0.4]",
+          "count": 15065,
+          "mean_predicted": 0.36823631255503747,
+          "empirical_positive_rate": 0.543245934284766
+        },
+        {
+          "bin": "[0.4, 0.5]",
+          "count": 23656,
+          "mean_predicted": 0.41767305094897605,
+          "empirical_positive_rate": 0.6522658099425093
+        },
+        {
+          "bin": "[0.5, 0.6]",
+          "count": 9196,
+          "mean_predicted": 0.5850383845787321,
+          "empirical_positive_rate": 0.7036755110917791
+        },
+        {
+          "bin": "[0.6, 0.7]",
+          "count": 17303,
+          "mean_predicted": 0.6487813864220564,
+          "empirical_positive_rate": 0.8148875917470959
+        },
+        {
+          "bin": "[0.7, 0.8]",
+          "count": 7917,
+          "mean_predicted": 0.7815840329900114,
+          "empirical_positive_rate": 0.7696097006441834
+        },
+        {
+          "bin": "[0.8, 0.9]",
+          "count": 26994,
+          "mean_predicted": 0.8524369703441105,
+          "empirical_positive_rate": 0.8347410535674594
+        },
+        {
+          "bin": "[0.9, 1.0]",
+          "count": 3,
+          "mean_predicted": 0.9,
+          "empirical_positive_rate": 0.3333333333333333
+        }
+      ]
+    },
+    "native_all_labeled": {
+      "n_evaluated": 103724,
+      "positive_rate": 0.7022097103852531,
+      "predictive_log_likelihood": -64754.995876892215,
+      "mean_log_likelihood": -0.6243009899048649,
+      "nll": 0.6243009899048649,
+      "brier_score": 0.21659382806420793,
+      "accuracy": 0.6373066985461416,
+      "precision": 0.7785987785196671,
+      "recall": 0.6756137075072767,
+      "f1": 0.7234596215763243,
+      "roc_auc": 0.6386985793400548,
+      "ece": 0.11811679239077673,
+      "reliability_bins": [
+        {
+          "bin": "[0.0, 0.1]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.1, 0.2]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.2, 0.3]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.3, 0.4]",
+          "count": 15793,
+          "mean_predicted": 0.3682298730273503,
+          "empirical_positive_rate": 0.518267586905591
+        },
+        {
+          "bin": "[0.4, 0.5]",
+          "count": 24729,
+          "mean_predicted": 0.41768499587988134,
+          "empirical_positive_rate": 0.6244490274576409
+        },
+        {
+          "bin": "[0.5, 0.6]",
+          "count": 9539,
+          "mean_predicted": 0.5849712208498244,
+          "empirical_positive_rate": 0.6783729950728588
+        },
+        {
+          "bin": "[0.6, 0.7]",
+          "count": 17823,
+          "mean_predicted": 0.6487543373983473,
+          "empirical_positive_rate": 0.7913370364136229
+        },
+        {
+          "bin": "[0.7, 0.8]",
+          "count": 8184,
+          "mean_predicted": 0.7815458526410343,
+          "empirical_positive_rate": 0.7447458455522972
+        },
+        {
+          "bin": "[0.8, 0.9]",
+          "count": 27653,
+          "mean_predicted": 0.852415672617743,
+          "empirical_positive_rate": 0.8150291107655588
+        },
+        {
+          "bin": "[0.9, 1.0]",
+          "count": 3,
+          "mean_predicted": 0.9,
+          "empirical_positive_rate": 0.3333333333333333
+        }
+      ]
+    },
+    "fractional_only_threshold_0_70": {
+      "n_evaluated": 3590,
+      "positive_rate": 0.006685236768802228,
+      "predictive_log_likelihood": -3432.5029123846743,
+      "mean_log_likelihood": -0.9561289449539483,
+      "nll": 0.9561289449539483,
+      "brier_score": 0.3508219148257281,
+      "accuracy": 0.5011142061281337,
+      "precision": 0.006148686416992733,
+      "recall": 0.4583333333333333,
+      "f1": 0.012134583563154992,
+      "roc_auc": 0.5465449149373715,
+      "ece": 0.5567916739543446,
+      "reliability_bins": [
+        {
+          "bin": "[0.0, 0.1]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.1, 0.2]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.2, 0.3]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.3, 0.4]",
+          "count": 728,
+          "mean_predicted": 0.368096615493548,
+          "empirical_positive_rate": 0.0013736263736263737
+        },
+        {
+          "bin": "[0.4, 0.5]",
+          "count": 1073,
+          "mean_predicted": 0.4179483409735401,
+          "empirical_positive_rate": 0.011183597390493943
+        },
+        {
+          "bin": "[0.5, 0.6]",
+          "count": 343,
+          "mean_predicted": 0.5831705279896624,
+          "empirical_positive_rate": 0.0
+        },
+        {
+          "bin": "[0.6, 0.7]",
+          "count": 520,
+          "mean_predicted": 0.6478542811344193,
+          "empirical_positive_rate": 0.007692307692307693
+        },
+        {
+          "bin": "[0.7, 0.8]",
+          "count": 267,
+          "mean_predicted": 0.7804137409449572,
+          "empirical_positive_rate": 0.00749063670411985
+        },
+        {
+          "bin": "[0.8, 0.9]",
+          "count": 659,
+          "mean_predicted": 0.8515432737929132,
+          "empirical_positive_rate": 0.007587253414264037
+        },
+        {
+          "bin": "[0.9, 1.0]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        }
+      ]
+    }
+  },
+  "baseline_on_B1": {
+    "common_binary_subset": {
+      "n_evaluated": 100134,
+      "positive_rate": 0.727145624862684,
+      "predictive_log_likelihood": -60511.61996724735,
+      "mean_log_likelihood": -0.6043064290575364,
+      "nll": 0.6043064290575364,
+      "brier_score": 0.20814355659743625,
+      "accuracy": 0.649250004993309,
+      "precision": 0.800223036482396,
+      "recall": 0.6898588144811295,
+      "f1": 0.7409538139281026,
+      "roc_auc": 0.6478987263675021,
+      "ece": 0.11738727833266693,
+      "reliability_bins": [
+        {
+          "bin": "[0.0, 0.1]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.1, 0.2]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.2, 0.3]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.3, 0.4]",
+          "count": 13525,
+          "mean_predicted": 0.36851290558901484,
+          "empirical_positive_rate": 0.5194824399260628
+        },
+        {
+          "bin": "[0.4, 0.5]",
+          "count": 23839,
+          "mean_predicted": 0.41962690864653435,
+          "empirical_positive_rate": 0.6525441503418767
+        },
+        {
+          "bin": "[0.5, 0.6]",
+          "count": 8204,
+          "mean_predicted": 0.5834292033171801,
+          "empirical_positive_rate": 0.6846660165772793
+        },
+        {
+          "bin": "[0.6, 0.7]",
+          "count": 17189,
+          "mean_predicted": 0.6494824479705399,
+          "empirical_positive_rate": 0.8079004014195125
+        },
+        {
+          "bin": "[0.7, 0.8]",
+          "count": 7777,
+          "mean_predicted": 0.7754489366182992,
+          "empirical_positive_rate": 0.764047833354764
+        },
+        {
+          "bin": "[0.8, 0.9]",
+          "count": 29597,
+          "mean_predicted": 0.8547866761488891,
+          "empirical_positive_rate": 0.8373483799033686
+        },
+        {
+          "bin": "[0.9, 1.0]",
+          "count": 3,
+          "mean_predicted": 0.9,
+          "empirical_positive_rate": 0.3333333333333333
+        }
+      ]
+    }
+  },
+  "baseline_on_B2": {
+    "common_binary_subset": {
+      "n_evaluated": 100134,
+      "positive_rate": 0.727145624862684,
+      "predictive_log_likelihood": -60741.1546764129,
+      "mean_log_likelihood": -0.6065987045000989,
+      "nll": 0.6065987045000989,
+      "brier_score": 0.2092058493351099,
+      "accuracy": 0.6479517446621527,
+      "precision": 0.8008747476689416,
+      "recall": 0.6865489205076086,
+      "f1": 0.7393181986245656,
+      "roc_auc": 0.646409889550813,
+      "ece": 0.12129783176193065,
+      "reliability_bins": [
+        {
+          "bin": "[0.0, 0.1]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.1, 0.2]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.2, 0.3]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.3, 0.4]",
+          "count": 13880,
+          "mean_predicted": 0.3682598270511467,
+          "empirical_positive_rate": 0.5237752161383286
+        },
+        {
+          "bin": "[0.4, 0.5]",
+          "count": 23836,
+          "mean_predicted": 0.41724419475044,
+          "empirical_positive_rate": 0.6525004195334788
+        },
+        {
+          "bin": "[0.5, 0.6]",
+          "count": 8404,
+          "mean_predicted": 0.5853160150209235,
+          "empirical_positive_rate": 0.6863398381722989
+        },
+        {
+          "bin": "[0.6, 0.7]",
+          "count": 17614,
+          "mean_predicted": 0.6488125264179307,
+          "empirical_positive_rate": 0.8127058022027932
+        },
+        {
+          "bin": "[0.7, 0.8]",
+          "count": 7335,
+          "mean_predicted": 0.7816261475242654,
+          "empirical_positive_rate": 0.7576005453306067
+        },
+        {
+          "bin": "[0.8, 0.9]",
+          "count": 29062,
+          "mean_predicted": 0.8538355223199144,
+          "empirical_positive_rate": 0.8377950588397219
+        },
+        {
+          "bin": "[0.9, 1.0]",
+          "count": 3,
+          "mean_predicted": 0.9,
+          "empirical_positive_rate": 0.3333333333333333
+        }
+      ]
+    }
+  },
+  "experiment_a": {
+    "common_binary_subset": {
+      "n_evaluated": 100134,
+      "positive_rate": 0.727145624862684,
+      "predictive_log_likelihood": -55857.46162728174,
+      "mean_log_likelihood": -0.5578271279214027,
+      "nll": 0.5578271279214027,
+      "brier_score": 0.18684577602677951,
+      "accuracy": 0.7315297501348194,
+      "precision": 0.742208346956641,
+      "recall": 0.9664753062681976,
+      "f1": 0.8396241610738255,
+      "roc_auc": 0.652019260359975,
+      "ece": 0.021650633159335478,
+      "reliability_bins": [
+        {
+          "bin": "[0.0, 0.1]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.1, 0.2]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.2, 0.3]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.3, 0.4]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.4, 0.5]",
+          "count": 5321,
+          "mean_predicted": 0.4683693508233985,
+          "empirical_positive_rate": 0.45874835557226085
+        },
+        {
+          "bin": "[0.5, 0.6]",
+          "count": 14251,
+          "mean_predicted": 0.555298484960847,
+          "empirical_positive_rate": 0.590274366711108
+        },
+        {
+          "bin": "[0.6, 0.7]",
+          "count": 30004,
+          "mean_predicted": 0.6777320369428099,
+          "empirical_positive_rate": 0.6783762165044661
+        },
+        {
+          "bin": "[0.7, 0.8]",
+          "count": 25655,
+          "mean_predicted": 0.7633188587808322,
+          "empirical_positive_rate": 0.8049113233287858
+        },
+        {
+          "bin": "[0.8, 0.9]",
+          "count": 24903,
+          "mean_predicted": 0.8201041138546784,
+          "empirical_positive_rate": 0.8414648837489459
+        },
+        {
+          "bin": "[0.9, 1.0]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        }
+      ]
+    },
+    "native_all_labeled": {
+      "n_evaluated": 103724,
+      "positive_rate": 0.7022097103852531,
+      "predictive_log_likelihood": -60132.14032869994,
+      "mean_log_likelihood": -0.5797321770149623,
+      "nll": 0.5797321770149623,
+      "brier_score": 0.19669145745775626,
+      "accuracy": 0.7091222860668698,
+      "precision": 0.7174012738853504,
+      "recall": 0.9664863529024109,
+      "f1": 0.8235211539473916,
+      "roc_auc": 0.6482070562521851,
+      "ece": 0.01565016996278363,
+      "reliability_bins": [
+        {
+          "bin": "[0.0, 0.1]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.1, 0.2]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.2, 0.3]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.3, 0.4]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.4, 0.5]",
+          "count": 5599,
+          "mean_predicted": 0.4683478396481124,
+          "empirical_positive_rate": 0.4359707090551884
+        },
+        {
+          "bin": "[0.5, 0.6]",
+          "count": 14935,
+          "mean_predicted": 0.5553003425504651,
+          "empirical_positive_rate": 0.5633746233679277
+        },
+        {
+          "bin": "[0.6, 0.7]",
+          "count": 31240,
+          "mean_predicted": 0.6777025771359865,
+          "empirical_positive_rate": 0.6518886043533931
+        },
+        {
+          "bin": "[0.7, 0.8]",
+          "count": 26444,
+          "mean_predicted": 0.7632811269864116,
+          "empirical_positive_rate": 0.7811223718045681
+        },
+        {
+          "bin": "[0.8, 0.9]",
+          "count": 25506,
+          "mean_predicted": 0.8200734374922906,
+          "empirical_positive_rate": 0.8217674272720145
+        },
+        {
+          "bin": "[0.9, 1.0]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        }
+      ]
+    },
+    "fractional_only_threshold_0_70": {
+      "n_evaluated": 3590,
+      "positive_rate": 0.006685236768802228,
+      "predictive_log_likelihood": -4274.678701418202,
+      "mean_log_likelihood": -1.190718301230697,
+      "nll": 1.190718301230697,
+      "brier_score": 0.47131192108155073,
+      "accuracy": 0.08412256267409471,
+      "precision": 0.007246376811594203,
+      "recall": 1.0,
+      "f1": 0.014388489208633094,
+      "roc_auc": 0.5793664703682931,
+      "ece": 0.673452860147777,
+      "reliability_bins": [
+        {
+          "bin": "[0.0, 0.1]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.1, 0.2]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.2, 0.3]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.3, 0.4]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.4, 0.5]",
+          "count": 278,
+          "mean_predicted": 0.4679361095628697,
+          "empirical_positive_rate": 0.0
+        },
+        {
+          "bin": "[0.5, 0.6]",
+          "count": 684,
+          "mean_predicted": 0.5553390450499548,
+          "empirical_positive_rate": 0.0029239766081871343
+        },
+        {
+          "bin": "[0.6, 0.7]",
+          "count": 1236,
+          "mean_predicted": 0.676987437941871,
+          "empirical_positive_rate": 0.00889967637540453
+        },
+        {
+          "bin": "[0.7, 0.8]",
+          "count": 789,
+          "mean_predicted": 0.7620542458889878,
+          "empirical_positive_rate": 0.0076045627376425855
+        },
+        {
+          "bin": "[0.8, 0.9]",
+          "count": 603,
+          "mean_predicted": 0.8188065495112915,
+          "empirical_positive_rate": 0.008291873963515755
+        },
+        {
+          "bin": "[0.9, 1.0]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        }
+      ]
+    }
+  },
+  "experiment_b1": {
+    "common_binary_subset": {
+      "n_evaluated": 100134,
+      "positive_rate": 0.727145624862684,
+      "predictive_log_likelihood": -55336.81751843796,
+      "mean_log_likelihood": -0.5526276541278483,
+      "nll": 0.5526276541278483,
+      "brier_score": 0.18488350705157272,
+      "accuracy": 0.7336169532826013,
+      "precision": 0.7412923875070603,
+      "recall": 0.9733560402131517,
+      "f1": 0.8416202543671104,
+      "roc_auc": 0.6611407620862125,
+      "ece": 0.007431466793041591,
+      "reliability_bins": [
+        {
+          "bin": "[0.0, 0.1]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.1, 0.2]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.2, 0.3]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.3, 0.4]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.4, 0.5]",
+          "count": 4528,
+          "mean_predicted": 0.48244362540953417,
+          "empirical_positive_rate": 0.4284452296819788
+        },
+        {
+          "bin": "[0.5, 0.6]",
+          "count": 13010,
+          "mean_predicted": 0.5598913581825331,
+          "empirical_positive_rate": 0.5671022290545734
+        },
+        {
+          "bin": "[0.6, 0.7]",
+          "count": 8833,
+          "mean_predicted": 0.6518265117728642,
+          "empirical_positive_rate": 0.6629684139024115
+        },
+        {
+          "bin": "[0.7, 0.8]",
+          "count": 44929,
+          "mean_predicted": 0.748192784591191,
+          "empirical_positive_rate": 0.7414142313427853
+        },
+        {
+          "bin": "[0.8, 0.9]",
+          "count": 28834,
+          "mean_predicted": 0.8437904657538635,
+          "empirical_positive_rate": 0.8436914753416106
+        },
+        {
+          "bin": "[0.9, 1.0]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        }
+      ]
+    }
+  },
+  "experiment_b2": {
+    "common_binary_subset": {
+      "n_evaluated": 100134,
+      "positive_rate": 0.727145624862684,
+      "predictive_log_likelihood": -55369.49277753465,
+      "mean_log_likelihood": -0.5529539694562751,
+      "nll": 0.5529539694562751,
+      "brier_score": 0.18501730919581016,
+      "accuracy": 0.7333872610701659,
+      "precision": 0.7414777190134576,
+      "recall": 0.9723671922210625,
+      "f1": 0.8413697213854079,
+      "roc_auc": 0.6597679389131309,
+      "ece": 0.0072567228436072355,
+      "reliability_bins": [
+        {
+          "bin": "[0.0, 0.1]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.1, 0.2]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.2, 0.3]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.3, 0.4]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        },
+        {
+          "bin": "[0.4, 0.5]",
+          "count": 4649,
+          "mean_predicted": 0.4821250485099963,
+          "empirical_positive_rate": 0.43278124327812434
+        },
+        {
+          "bin": "[0.5, 0.6]",
+          "count": 13302,
+          "mean_predicted": 0.5618952572616451,
+          "empirical_positive_rate": 0.5700646519320403
+        },
+        {
+          "bin": "[0.6, 0.7]",
+          "count": 8755,
+          "mean_predicted": 0.6544549608558738,
+          "empirical_positive_rate": 0.6647629925756711
+        },
+        {
+          "bin": "[0.7, 0.8]",
+          "count": 45920,
+          "mean_predicted": 0.750613814311616,
+          "empirical_positive_rate": 0.7448170731707318
+        },
+        {
+          "bin": "[0.8, 0.9]",
+          "count": 27508,
+          "mean_predicted": 0.844377740144575,
+          "empirical_positive_rate": 0.8432092482187
+        },
+        {
+          "bin": "[0.9, 1.0]",
+          "count": 0,
+          "mean_predicted": null,
+          "empirical_positive_rate": null
+        }
+      ]
+    }
+  }
+}

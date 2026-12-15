@@ -1,0 +1,353 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using Dapper;
+using Microsoft.EntityFrameworkCore;
+using Modules.Classroom.Domain;
+using Modules.Classroom.Infrastructure;
+using Npgsql;
+using Shared.Kernel.Contracts;
+using Shared.Kernel.Exceptions;
+using Shared.Kernel.Results;
+using StackExchange.Redis;
+
+namespace Modules.Classroom.Application;
+
+public sealed record CreateClassRequest(Guid SubjectId, string Name, string? Description, JsonElement? Settings);
+public sealed record UpdateClassRequest(string Name, string? Description, string Status, JsonElement? Settings, int RowVersion);
+public sealed record JoinClassRequest(string JoinCode);
+public sealed record UpdateMemberRequest(string Action); // APPROVE | REJECT | REMOVE | LEAVE
+
+public sealed record ClassSettingsDto(
+    bool RequireApproval,
+    bool AllowLate,
+    int MaxViolations,
+    bool AutoSubmitOnLimit,
+    string ShowResultPolicy,
+    bool ShowCorrectAnswers,
+    bool AiAutoApprove,
+    int AiDailyQuota);
+
+internal sealed class ClassService(
+    ClassroomDbContext db,
+    IConnectionMultiplexer redis,
+    IAuditLogger auditLogger)
+{
+    private const string JoinCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // No 0/O/1/I
+    private const int MaxActiveClassesPerTeacher = 5;
+    private const int MaxJoinFailuresPerHour = 10;
+
+    public async Task<ClassroomClass> CreateClassAsync(Guid teacherId, CreateClassRequest req, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.Name))
+            throw new BadRequestException("Class name is required.");
+
+        var subjectExists = await db.Subjects.AnyAsync(s => s.Id == req.SubjectId && s.IsActive, ct);
+        if (!subjectExists)
+            throw new NotFoundException("Subject not found or inactive.");
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        // Advisory lock serialized per teacher user_id to prevent race > 5 active classes
+        await db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock(hashtext('create_class:' || {0}))",
+            [teacherId.ToString()],
+            ct);
+
+        var activeCount = await db.Classes.CountAsync(
+            c => c.OwnerTeacherId == teacherId && c.Status == "ACTIVE", ct);
+
+        if (activeCount >= MaxActiveClassesPerTeacher)
+        {
+            throw new ConflictException(
+                $"Maximum of {MaxActiveClassesPerTeacher} active classes reached.",
+                ErrorCode.MaxActiveClassesReached);
+        }
+
+        var settingsJson = req.Settings.HasValue
+            ? NormalizeSettingsJson(req.Settings.Value)
+            : ClassroomClass.DefaultSettingsJson;
+
+        var now = DateTimeOffset.UtcNow;
+        var cls = new ClassroomClass
+        {
+            SubjectId = req.SubjectId,
+            OwnerTeacherId = teacherId,
+            JoinCode = GenerateJoinCode(),
+            JoinCodeExpiresAt = now.AddDays(30),
+            Name = req.Name.Trim(),
+            Description = req.Description?.Trim(),
+            Status = "ACTIVE",
+            Settings = settingsJson,
+            RowVersion = 1
+        };
+        db.Classes.Add(cls);
+
+        var teacherMember = new ClassMember
+        {
+            ClassId = cls.Id,
+            UserId = teacherId,
+            Role = "TEACHER",
+            Status = "ACTIVE",
+            JoinedAt = now
+        };
+        db.ClassMembers.Add(teacherMember);
+
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        return cls;
+    }
+
+    public async Task<List<ClassroomClass>> GetMyClassesAsync(Guid userId, CancellationToken ct)
+    {
+        return await (
+            from c in db.Classes.AsNoTracking()
+            join m in db.ClassMembers.AsNoTracking() on c.Id equals m.ClassId
+            where m.UserId == userId && m.Status == "ACTIVE"
+            orderby c.CreatedAt descending
+            select c
+        ).ToListAsync(ct);
+    }
+
+    public async Task<ClassroomClass> UpdateClassAsync(Guid classId, UpdateClassRequest req, CancellationToken ct)
+    {
+        var cls = await db.Classes.FirstOrDefaultAsync(c => c.Id == classId, ct)
+                  ?? throw new NotFoundException("Class not found.");
+
+        if (req.RowVersion != cls.RowVersion)
+            throw new ConflictException("Concurrency conflict on class.", ErrorCode.ConcurrencyConflict);
+
+        var status = req.Status.Trim().ToUpperInvariant();
+        if (status is not ("ACTIVE" or "ARCHIVED"))
+            throw new BadRequestException("status must be ACTIVE or ARCHIVED.");
+
+        db.Entry(cls).Property(x => x.RowVersion).OriginalValue = req.RowVersion;
+        cls.Name = string.IsNullOrWhiteSpace(req.Name) ? cls.Name : req.Name.Trim();
+        cls.Description = req.Description?.Trim();
+        cls.Status = status;
+        if (req.Settings.HasValue)
+            cls.Settings = NormalizeSettingsJson(req.Settings.Value);
+
+        await db.SaveChangesAsync(ct);
+        return cls;
+    }
+
+    public async Task<object> RotateJoinCodeAsync(Guid classId, CancellationToken ct)
+    {
+        var cls = await db.Classes.FirstOrDefaultAsync(c => c.Id == classId, ct)
+                  ?? throw new NotFoundException("Class not found.");
+
+        cls.JoinCode = GenerateJoinCode();
+        cls.JoinCodeExpiresAt = DateTimeOffset.UtcNow.AddDays(30);
+        await db.SaveChangesAsync(ct);
+
+        return new { cls.Id, cls.JoinCode, cls.JoinCodeExpiresAt };
+    }
+
+    public async Task<ClassMember> JoinByCodeAsync(Guid userId, string rawCode, CancellationToken ct)
+    {
+        var cache = redis.GetDatabase();
+        var rateKey = $"ratelimit:join_fail:{userId}";
+        var currentFails = (int?)await cache.StringGetAsync(rateKey) ?? 0;
+        if (currentFails >= MaxJoinFailuresPerHour)
+            throw new RateLimitException("Too many failed join attempts. Try again in 1 hour.");
+
+        var code = rawCode.Trim().ToUpperInvariant();
+        var cls = await db.Classes.AsNoTracking()
+            .FirstOrDefaultAsync(c => c.JoinCode == code, ct);
+
+        if (cls is not null && cls.Status == "ARCHIVED")
+            throw new ConflictException("Class is archived and read-only.", ErrorCode.ClassArchived);
+
+        if (cls is null || cls.Status != "ACTIVE" || cls.JoinCodeExpiresAt <= DateTimeOffset.UtcNow)
+        {
+            var fails = await cache.StringIncrementAsync(rateKey);
+            if (fails == 1)
+                await cache.KeyExpireAsync(rateKey, TimeSpan.FromHours(1));
+
+            throw new BadRequestException("Invalid or expired join code.", ErrorCode.InvalidJoinCode);
+        }
+
+        if (cls.OwnerTeacherId == userId)
+            throw new ForbiddenException("Class owner cannot join as a student.", ErrorCode.OwnerCannotJoinAsStudent);
+
+        var settings = ParseSettings(cls.Settings);
+        var targetStatus = settings.RequireApproval ? "PENDING" : "ACTIVE";
+        var now = DateTimeOffset.UtcNow;
+
+        var existing = await db.ClassMembers.FirstOrDefaultAsync(
+            m => m.ClassId == cls.Id && m.UserId == userId, ct);
+
+        if (existing is not null)
+        {
+            if (existing.Status is "ACTIVE" or "PENDING")
+                return existing;
+
+            // Previously REMOVED -> reactivate exact row
+            existing.Status = targetStatus;
+            existing.RemovedAt = null;
+            existing.JoinedAt = targetStatus == "ACTIVE" ? now : null;
+            existing.UpdatedAt = now;
+            await db.SaveChangesAsync(ct);
+            return existing;
+        }
+
+        var member = new ClassMember
+        {
+            ClassId = cls.Id,
+            UserId = userId,
+            Role = "STUDENT",
+            Status = targetStatus,
+            JoinedAt = targetStatus == "ACTIVE" ? now : null
+        };
+        db.ClassMembers.Add(member);
+        await db.SaveChangesAsync(ct);
+        return member;
+    }
+
+    public async Task<IReadOnlyList<object>> GetMembersAsync(Guid classId, Guid callerId, bool isAdmin, CancellationToken ct)
+    {
+        var isTeacherView = isAdmin;
+        if (!isAdmin)
+        {
+            var caller = await db.ClassMembers.AsNoTracking()
+                .FirstOrDefaultAsync(m => m.ClassId == classId && m.UserId == callerId && m.Status == "ACTIVE", ct)
+                ?? throw new ForbiddenException();
+            isTeacherView = caller.Role == "TEACHER";
+        }
+
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+            await conn.OpenAsync(ct);
+
+        var sql = isTeacherView
+            ? """
+              SELECT cm.id, cm.class_id, cm.user_id, u.full_name, u.email, cm.role, cm.status, cm.joined_at
+              FROM class_members cm
+              JOIN users u ON u.id = cm.user_id
+              WHERE cm.class_id = @ClassId AND cm.status IN ('ACTIVE', 'PENDING')
+              ORDER BY cm.role DESC, cm.created_at ASC;
+              """
+            : """
+              SELECT cm.id, cm.class_id, cm.user_id, u.full_name, u.email, cm.role, cm.status, cm.joined_at
+              FROM class_members cm
+              JOIN users u ON u.id = cm.user_id
+              WHERE cm.class_id = @ClassId AND cm.status = 'ACTIVE'
+              ORDER BY cm.role DESC, cm.created_at ASC;
+              """;
+
+        var rows = await conn.QueryAsync(new CommandDefinition(sql, new { ClassId = classId }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task<object> UpdateMemberAsync(
+        Guid classId,
+        Guid memberId,
+        Guid actorId,
+        string action,
+        CancellationToken ct)
+    {
+        var actorMembership = await db.ClassMembers.AsNoTracking()
+            .FirstOrDefaultAsync(m => m.ClassId == classId && m.UserId == actorId && m.Status == "ACTIVE", ct)
+            ?? throw new ForbiddenException();
+
+        var target = await db.ClassMembers
+            .FirstOrDefaultAsync(m => m.Id == memberId && m.ClassId == classId, ct)
+            ?? throw new NotFoundException("Member not found.");
+
+        if (target.Role == "TEACHER")
+            throw new BadRequestException("Cannot modify or remove the class teacher.");
+
+        var act = action.Trim().ToUpperInvariant();
+        var now = DateTimeOffset.UtcNow;
+
+        switch (act)
+        {
+            case "APPROVE":
+                if (actorMembership.Role != "TEACHER") throw new ForbiddenException();
+                if (target.Status != "PENDING") throw new BadRequestException("Only PENDING members can be approved.");
+                target.Status = "ACTIVE";
+                target.JoinedAt = now;
+                target.UpdatedAt = now;
+                await db.SaveChangesAsync(ct);
+                await auditLogger.LogAsync(actorId, "MEMBER_APPROVED", "CLASS_MEMBER", memberId.ToString(),
+                    metadata: new { classId, target.UserId }, ct: ct);
+                return new { target.Id, target.Status };
+
+            case "REJECT":
+                if (actorMembership.Role != "TEACHER") throw new ForbiddenException();
+                if (target.Status != "PENDING") throw new BadRequestException("Only PENDING members can be rejected.");
+                db.ClassMembers.Remove(target);
+                await db.SaveChangesAsync(ct);
+                await auditLogger.LogAsync(actorId, "MEMBER_REJECTED", "CLASS_MEMBER", memberId.ToString(),
+                    metadata: new { classId, target.UserId }, ct: ct);
+                return new { id = memberId, status = "REJECTED" };
+
+            case "REMOVE":
+                if (actorMembership.Role != "TEACHER") throw new ForbiddenException();
+                if (target.Status != "ACTIVE") throw new BadRequestException("Only ACTIVE students can be removed.");
+                target.Status = "REMOVED";
+                target.RemovedAt = now;
+                target.UpdatedAt = now;
+                await db.SaveChangesAsync(ct);
+                await auditLogger.LogAsync(actorId, "MEMBER_REMOVED_BY_TEACHER", "CLASS_MEMBER", memberId.ToString(),
+                    metadata: new { classId, target.UserId }, ct: ct);
+                return new { target.Id, target.Status };
+
+            case "LEAVE":
+                if (target.UserId != actorId) throw new ForbiddenException("You can only leave your own membership.");
+                if (target.Status != "ACTIVE") throw new BadRequestException("Only ACTIVE students can leave.");
+                target.Status = "REMOVED";
+                target.RemovedAt = now;
+                target.UpdatedAt = now;
+                await db.SaveChangesAsync(ct);
+                await auditLogger.LogAsync(actorId, "MEMBER_LEFT", "CLASS_MEMBER", memberId.ToString(),
+                    metadata: new { classId, target.UserId }, ct: ct);
+                return new { target.Id, target.Status };
+
+            default:
+                throw new BadRequestException("action must be APPROVE, REJECT, REMOVE, or LEAVE.");
+        }
+    }
+
+    public static ClassSettingsDto ParseSettings(string settingsJson)
+    {
+        using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(settingsJson) ? ClassroomClass.DefaultSettingsJson : settingsJson);
+        var root = doc.RootElement;
+        return new ClassSettingsDto(
+            root.TryGetProperty("require_approval", out var ra) && ra.GetBoolean(),
+            !root.TryGetProperty("allow_late", out var al) || al.GetBoolean(),
+            root.TryGetProperty("max_violations", out var mv) ? mv.GetInt32() : 5,
+            !root.TryGetProperty("auto_submit_on_limit", out var asol) || asol.GetBoolean(),
+            root.TryGetProperty("show_result_policy", out var srp) ? srp.GetString() ?? "IMMEDIATE" : "IMMEDIATE",
+            !root.TryGetProperty("show_correct_answers", out var sca) || sca.GetBoolean(),
+            root.TryGetProperty("ai_auto_approve", out var aaa) && aaa.GetBoolean(),
+            root.TryGetProperty("ai_daily_quota", out var adq) ? adq.GetInt32() : 50);
+    }
+
+    private static string NormalizeSettingsJson(JsonElement input)
+    {
+        var d = ParseSettings(input.GetRawText());
+        return JsonSerializer.Serialize(new
+        {
+            require_approval = d.RequireApproval,
+            allow_late = d.AllowLate,
+            max_violations = Math.Clamp(d.MaxViolations, 1, 50),
+            auto_submit_on_limit = d.AutoSubmitOnLimit,
+            show_result_policy = d.ShowResultPolicy is "IMMEDIATE" or "AFTER_CLOSE" or "NEVER" ? d.ShowResultPolicy : "IMMEDIATE",
+            show_correct_answers = d.ShowCorrectAnswers,
+            ai_auto_approve = d.AiAutoApprove,
+            ai_daily_quota = Math.Clamp(d.AiDailyQuota, 1, 1000)
+        });
+    }
+
+    private static string GenerateJoinCode()
+    {
+        Span<char> chars = stackalloc char[8];
+        for (var i = 0; i < chars.Length; i++)
+        {
+            chars[i] = JoinCodeAlphabet[RandomNumberGenerator.GetInt32(JoinCodeAlphabet.Length)];
+        }
+        return new string(chars);
+    }
+}

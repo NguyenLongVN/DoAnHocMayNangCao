@@ -1,0 +1,34 @@
+{
+  "raw_csv": {
+    "path": "datasets/phase5/assistments/2015_100_skill_builders_main_problems.csv",
+    "sha256": "75e1f46131d5897a388c82411bc3032279899cb1f1e66a9043354d41234407a0"
+  },
+  "split_students_json": {
+    "path": "experiments/phase5/outputs/assistments/split_metadata/split_students.json",
+    "sha256": "81d4aadf60c5590ff8b042b7ec8104d24663b685aa1e896ff9cb1c2c58efc144"
+  },
+  "timeline_a_train": {
+    "path": "experiments/phase5/outputs/checkpoint_1_2/timeline_a/train.parquet",
+    "sha256": "63644ae839bc044002271c8115f297731e0c9958bbea7a0078bf9cf6e5797659"
+  },
+  "timeline_a_val": {
+    "path": "experiments/phase5/outputs/checkpoint_1_2/timeline_a/val.parquet",
+    "sha256": "71412769b3081cb65543b6da1a4c7c18697831e84f8e18af77552432d5d28dd8"
+  },
+  "timeline_a_test": {
+    "path": "experiments/phase5/outputs/checkpoint_1_2/timeline_a/test.parquet",
+    "sha256": "014b0276d60f4881d6f3965d4ed5b689926cba4c3bc9fa57f690d54ea581575c"
+  },
+  "timeline_b_train": {
+    "path": "experiments/phase5/outputs/checkpoint_1_2/timeline_b/train.parquet",
+    "sha256": "afc069efdfad97a36eeff961ff07365fe066e7e819961d7b43113728ace948b4"
+  },
+  "timeline_b_val": {
+    "path": "experiments/phase5/outputs/checkpoint_1_2/timeline_b/val.parquet",
+    "sha256": "cc2ecb691b6465e61993dad676db06fe47625c5af73f11e29b26812a549ac73d"
+  },
+  "timeline_b_test": {
+    "path": "experiments/phase5/outputs/checkpoint_1_2/timeline_b/test.parquet",
+    "sha256": "8a675cd4f9767f7def8935f5b88cd0786944d9bd0aed70a3b3424b904920b9de"
+  }
+}

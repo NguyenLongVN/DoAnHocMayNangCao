@@ -1,0 +1,30 @@
+{
+  "spec": {
+    "name": "S1_pf_0.01",
+    "label": "S1 — Low Forget (P(F)=0.01)",
+    "p_l0": 0.25,
+    "p_t": 0.15,
+    "p_g": 0.25,
+    "p_s": 0.1,
+    "p_f": 0.01,
+    "n_students": 600,
+    "seq_len": 16,
+    "n_skills": 1,
+    "gap_profile": "mixed_realistic",
+    "missing_rate": 0.0,
+    "missing_transition": "learn",
+    "heterogeneous_pt_range": null
+  },
+  "data_seed": 1000,
+  "total_rows": 9600,
+  "observed_rows": 9600,
+  "unlabeled_rows": 0,
+  "positive_gap_steps": 7033,
+  "observed_after_positive_gap": 7033,
+  "delta_days_stats": {
+    "mean": 3.5301666666666667,
+    "median": 1.0,
+    "max": 21.0,
+    "pct_zero": 21.855555555555554
+  }
+}

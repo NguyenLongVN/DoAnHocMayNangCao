@@ -1,0 +1,26 @@
+# Phase 6 Isolated Test Environment Override
+# Routes api, Hangfire, ai-service, and ai-worker to `aiclassroom_phase6_test`
+# and Redis logical DBs 3 (API/AI cache), 4 (Celery broker), 5 (Celery result).
+# Never modifies postgres/redis containers or volumes or `.env`.
+
+services:
+  api:
+    environment:
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=aiclassroom_phase6_test;Username=${POSTGRES_USER:-aiclassroom};Password=${POSTGRES_PASSWORD:-aiclassroom_dev_pwd}"
+      ConnectionStrings__Redis: "redis:6379,password=${REDIS_PASSWORD:-redis_dev_pwd},defaultDatabase=3,abortConnect=false"
+      AiService__BaseUrl: "http://ai-service:8000"
+      AiService__InternalToken: ${AI_INTERNAL_API_KEY:-dev_internal_ai_key}
+
+  ai-service:
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-aiclassroom}:${POSTGRES_PASSWORD:-aiclassroom_dev_pwd}@postgres:5432/aiclassroom_phase6_test"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:-redis_dev_pwd}@redis:6379/3"
+      CELERY_BROKER_URL: "redis://:${REDIS_PASSWORD:-redis_dev_pwd}@redis:6379/4"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD:-redis_dev_pwd}@redis:6379/5"
+
+  ai-worker:
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-aiclassroom}:${POSTGRES_PASSWORD:-aiclassroom_dev_pwd}@postgres:5432/aiclassroom_phase6_test"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:-redis_dev_pwd}@redis:6379/3"
+      CELERY_BROKER_URL: "redis://:${REDIS_PASSWORD:-redis_dev_pwd}@redis:6379/4"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD:-redis_dev_pwd}@redis:6379/5"

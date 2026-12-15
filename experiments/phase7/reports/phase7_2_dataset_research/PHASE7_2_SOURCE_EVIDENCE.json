@@ -1,0 +1,141 @@
+{
+  "phase": "7.2",
+  "audit_date": "2026-12-10",
+  "mode": "RESEARCH_AND_VERIFICATION_ONLY",
+  "bkt_production_baseline_unchanged": {
+    "P(L0)": 0.25,
+    "P(T)": 0.15,
+    "P(G)": 0.25,
+    "P(S)": 0.10,
+    "P(F)": 0.03,
+    "CORRECT_THRESHOLD": 0.70
+  },
+  "candidates": [
+    {
+      "dataset": "ASSISTments 2012-2013 (2012-2013-data-with-predictions-4-final.csv)",
+      "tier": "Tier 1",
+      "fields": {
+        "student_id": {"column": "user_id", "status": "VERIFIED"},
+        "skill_id": {"column": "skill_id / skill", "status": "VERIFIED"},
+        "correct": {"column": "correct", "status": "VERIFIED"},
+        "timestamp": {"column": "start_time / end_time", "status": "VERIFIED"}
+      },
+      "multi_day_sequence_status": "UNKNOWN (full 2012-2013 school year; exact gap distribution to be verified after download in Phase 7.3)",
+      "source_url": "https://sites.google.com/site/assistmentsdata/",
+      "source_title": "ASSISTments Research & Data Support / Figshare 2012-2013-data-with-predictions-4-final.csv",
+      "source_type": "Official dataset portal & repository",
+      "evidence_summary": "WPI ASSISTments 2012-2013 school year log (~2.54M filtered interactions, ~27k+ students) containing user_id, skill_id, correct, start_time, end_time.",
+      "license_status": "VERIFIED (Free for academic/research use with mandatory citations: Feng et al. 2009; Pardos et al. 2013)",
+      "access_status": "VERIFIED (Public download via Figshare / ASSISTments Data)",
+      "limitations": [
+        "Exact gap distribution unknown prior to download.",
+        "US K-12 domain shift relative to Smart Classroom Vietnam.",
+        "Commercial use not granted by default."
+      ]
+    },
+    {
+      "dataset": "Junyi Academy Online Learning Activity Dataset (Kaggle 2018-2019)",
+      "tier": "Tier 2 (Backup)",
+      "fields": {
+        "student_id": {"column": "uuid", "status": "VERIFIED"},
+        "skill_id": {"column": "ucid -> Info_Content.csv (level1_id..)", "status": "VERIFIED"},
+        "correct": {"column": "is_correct (Log_Problem.csv)", "status": "VERIFIED"},
+        "timestamp": {"column": "timestamp_TW", "status": "PARTIAL (15-minute grid rounded)"}
+      },
+      "multi_day_sequence_status": "UNKNOWN (1 year 08/2018-07/2019, >16.2M logs, ~72.6k students)",
+      "source_url": "https://www.kaggle.com/datasets/junyiacademy/junyi-academy-online-learning-activity-dataset",
+      "source_title": "Junyi Academy Online Learning Activity Dataset (Kaggle)",
+      "source_type": "Official Kaggle release by Junyi Academy Foundation",
+      "evidence_summary": "Contains Log_Problem.csv (uuid, ucid, timestamp_TW, is_correct) and Info_Content.csv; fixes missing correctness/metadata of the 2019-2024 Parquet files.",
+      "license_status": "VERIFIED (CC BY-NC-SA 4.0)",
+      "access_status": "PARTIAL (Requires Kaggle account login and terms acceptance)",
+      "limitations": [
+        "timestamp_TW is rounded/bucketed to 15-minute intervals.",
+        "CC BY-NC-SA 4.0 forbids commercial use and requires Share-Alike."
+      ]
+    },
+    {
+      "dataset": "EdNet (KT1)",
+      "tier": "Tier 2",
+      "fields": {
+        "student_id": {"column": "user_id", "status": "VERIFIED"},
+        "skill_id": {"column": "tags (questions.csv)", "status": "PARTIAL (multi-skill TOEIC tags)"},
+        "correct": {"column": "user_answer == correct_answer", "status": "VERIFIED"},
+        "timestamp": {"column": "timestamp (epoch ms)", "status": "VERIFIED"}
+      },
+      "multi_day_sequence_status": "UNKNOWN (2 years, 784,309 students, 131M+ interactions)",
+      "source_url": "https://github.com/riiid/ednet",
+      "source_title": "EdNet: A Large-Scale Hierarchical Dataset in Education (Riiid GitHub & arXiv)",
+      "source_type": "Official author repository & paper",
+      "evidence_summary": "KT1 question-solving logs with millisecond timestamps and questions.csv containing correct_answer and multi-skill tags.",
+      "license_status": "VERIFIED (CC BY-NC 4.0)",
+      "access_status": "VERIFIED (Public download via GitHub)",
+      "limitations": [
+        "Adult TOEIC test-prep domain differs from Smart Classroom.",
+        "Multi-skill tags require primary-skill resolution.",
+        "Very large scale; non-commercial license."
+      ]
+    },
+    {
+      "dataset": "KDD Cup 2010 (Algebra I / Bridge to Algebra)",
+      "tier": "Tier 2",
+      "fields": {
+        "student_id": {"column": "Anon Student Id", "status": "VERIFIED"},
+        "skill_id": {"column": "KC(Model_Name)", "status": "PARTIAL (multi-KC separated by ~~)"},
+        "correct": {"column": "Correct First Attempt", "status": "VERIFIED"},
+        "timestamp": {"column": "First Transaction Time", "status": "VERIFIED"}
+      },
+      "multi_day_sequence_status": "UNKNOWN",
+      "source_url": "https://pslcdatashop.web.cmu.edu/KDDCup/",
+      "source_title": "KDD Cup 2010 Educational Data Mining Challenge (PSLC DataShop)",
+      "source_type": "Official DataShop challenge portal",
+      "evidence_summary": "Step-record format with Anon Student Id, KC(Model_Name), Correct First Attempt, and First Transaction Time.",
+      "license_status": "VERIFIED (DataShop Research Terms with citation)",
+      "access_status": "PARTIAL (Requires PSLC DataShop account registration)",
+      "limitations": [
+        "Step-level ITS tutor interactions differ from quiz-level assessments.",
+        "Requires DataShop account."
+      ]
+    },
+    {
+      "dataset": "ASSISTments 2017",
+      "tier": "Tier 2",
+      "fields": {
+        "student_id": {"column": "studentId", "status": "VERIFIED"},
+        "skill_id": {"column": "skill", "status": "VERIFIED"},
+        "correct": {"column": "correct", "status": "VERIFIED"},
+        "timestamp": {"column": "startTime / endTime", "status": "VERIFIED"}
+      },
+      "multi_day_sequence_status": "UNKNOWN (~686 students, ~942,816 interactions)",
+      "source_url": "https://sites.google.com/site/assistmentsdata/",
+      "source_title": "ASSISTments Longitudinal Data Mining Competition 2017",
+      "source_type": "Official dataset portal & pyKT docs",
+      "evidence_summary": "Longitudinal interaction logs with studentId, skill, correct, startTime/endTime.",
+      "license_status": "VERIFIED (Research/Edu with citation)",
+      "access_status": "VERIFIED (Public)",
+      "limitations": [
+        "Small student sample size (~686 students) compared to 2012-2013."
+      ]
+    },
+    {
+      "dataset": "ASSISTments 2009-2010 (skill_builder_data)",
+      "tier": "Tier 3 / Rejected for BKT-5",
+      "fields": {
+        "student_id": {"column": "user_id", "status": "VERIFIED"},
+        "skill_id": {"column": "skill_id", "status": "VERIFIED"},
+        "correct": {"column": "correct", "status": "VERIFIED"},
+        "timestamp": {"column": "calendar timestamp", "status": "MISSING"}
+      },
+      "multi_day_sequence_status": "NOT APPLICABLE",
+      "source_url": "https://sites.google.com/site/assistmentsdata/",
+      "source_title": "ASSISTments 2009-2010 Skill Builder Data",
+      "source_type": "Official dataset portal & pyKT docs",
+      "evidence_summary": "Standard benchmark for BKT-4 (~4,217 students, ~346,860 interactions) lacking calendar timestamps in standard release.",
+      "license_status": "VERIFIED (Research/Edu with citation)",
+      "access_status": "VERIFIED (Public)",
+      "limitations": [
+        "Missing calendar interaction timestamps; cannot be used for P(F) Forget research."
+      ]
+    }
+  ]
+}

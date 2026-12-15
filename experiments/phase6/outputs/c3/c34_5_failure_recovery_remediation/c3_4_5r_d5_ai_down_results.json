@@ -1,0 +1,161 @@
+{
+  "test": "D5_ai_service_unavailable",
+  "started_utc": "2026-12-09T15:16:45Z",
+  "ended_utc": "2026-12-09T15:20:31Z",
+  "student_id": "776e372c-d96f-4430-977b-79baeaedf963",
+  "job_id": "2cf69326-a3d3-4635-a597-4755e7ae4a83",
+  "job_while_down": {
+    "id": "2cf69326-a3d3-4635-a597-4755e7ae4a83",
+    "student_id": "776e372c-d96f-4430-977b-79baeaedf963",
+    "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "attempt_id": "93be51aa-9f48-445d-b1ac-11aafb3fa19c",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "PENDING",
+    "retry_count": 0,
+    "fingerprint": null,
+    "error_message": null,
+    "locked_at": null,
+    "completed_at": null,
+    "created_at": "2026-12-09T15:16:46.367503+00:00",
+    "updated_at": "2026-12-09T15:16:46.367503+00:00",
+    "result_summary": null
+  },
+  "job_final": {
+    "id": "2cf69326-a3d3-4635-a597-4755e7ae4a83",
+    "student_id": "776e372c-d96f-4430-977b-79baeaedf963",
+    "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "attempt_id": "93be51aa-9f48-445d-b1ac-11aafb3fa19c",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "FALLBACK",
+    "retry_count": 0,
+    "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+    "error_message": null,
+    "locked_at": null,
+    "completed_at": "2026-12-09T15:20:14.514544+00:00",
+    "created_at": "2026-12-09T15:16:46.367503+00:00",
+    "updated_at": "2026-12-09T15:20:14.514544+00:00",
+    "result_summary": {
+      "source": "RULE_BASED",
+      "llm_status": "FALLBACK_RULE_BASED",
+      "items_count": 3,
+      "fallback_used": true,
+      "root_gaps_count": 1,
+      "learning_path_id": "f223ecf2-8351-418e-9b99-cc65d8c11a88",
+      "validation_notes": [
+        "FALLBACK_PRE_GUARD"
+      ],
+      "shaky_topics_count": 0,
+      "recommendation_types": [
+        "REMEDIAL_GAP",
+        "MAINTENANCE",
+        "MAINTENANCE"
+      ],
+      "dag_validation_status": "VALID",
+      "downstream_gaps_count": 0,
+      "insufficient_data_count": 0
+    }
+  },
+  "snapshot_final": {
+    "timestamp_utc": "2026-12-09T15:20:16Z",
+    "job": {
+      "id": "2cf69326-a3d3-4635-a597-4755e7ae4a83",
+      "student_id": "776e372c-d96f-4430-977b-79baeaedf963",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "attempt_id": "93be51aa-9f48-445d-b1ac-11aafb3fa19c",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "FALLBACK",
+      "retry_count": 0,
+      "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+      "error_message": null,
+      "locked_at": null,
+      "completed_at": "2026-12-09T15:20:14.514544+00:00",
+      "created_at": "2026-12-09T15:16:46.367503+00:00",
+      "updated_at": "2026-12-09T15:20:14.514544+00:00",
+      "result_summary": {
+        "source": "RULE_BASED",
+        "llm_status": "FALLBACK_RULE_BASED",
+        "items_count": 3,
+        "fallback_used": true,
+        "root_gaps_count": 1,
+        "learning_path_id": "f223ecf2-8351-418e-9b99-cc65d8c11a88",
+        "validation_notes": [
+          "FALLBACK_PRE_GUARD"
+        ],
+        "shaky_topics_count": 0,
+        "recommendation_types": [
+          "REMEDIAL_GAP",
+          "MAINTENANCE",
+          "MAINTENANCE"
+        ],
+        "dag_validation_status": "VALID",
+        "downstream_gaps_count": 0,
+        "insufficient_data_count": 0
+      }
+    },
+    "mastery": [
+      {
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T15:20:14.514544+00:00"
+      },
+      {
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T15:20:14.514544+00:00"
+      },
+      {
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.173,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T15:20:14.514544+00:00"
+      }
+    ],
+    "mastery_count": 3,
+    "learning_paths": [
+      {
+        "id": "f223ecf2-8351-418e-9b99-cc65d8c11a88",
+        "student_id": "776e372c-d96f-4430-977b-79baeaedf963",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "generated_by_job_id": "2cf69326-a3d3-4635-a597-4755e7ae4a83",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "created_at": "2026-12-09T15:20:14.514544+00:00"
+      }
+    ],
+    "learning_paths_count": 1,
+    "learning_path_items": [
+      {
+        "learning_path_id": "f223ecf2-8351-418e-9b99-cc65d8c11a88",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "REVIEW_MATERIAL",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "f223ecf2-8351-418e-9b99-cc65d8c11a88",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "f223ecf2-8351-418e-9b99-cc65d8c11a88",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      }
+    ],
+    "learning_path_items_count": 3
+  },
+  "verdict": "PASS"
+}

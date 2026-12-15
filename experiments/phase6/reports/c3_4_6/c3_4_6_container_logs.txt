@@ -1,0 +1,548 @@
+===== aiclassroom-api (last 180 lines) =====
+[15:53:29 INF] End processing HTTP request after 3.1512ms - 202
+[15:53:30 INF] HTTP PATCH /api/v1/learning-paths/bc2ae5ce-3d55-4972-bb7e-c3e0385398ba responded 200 in 116.3161 ms
+[15:53:30 INF] HTTP POST /api/v1/learning-paths/bc2ae5ce-3d55-4972-bb7e-c3e0385398ba/publish responded 200 in 17.5724 ms
+[15:53:30 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/learning-paths/me responded 404 in 1.0494 ms
+[15:53:42 INF] HTTP GET /health responded 200 in 1.2506 ms
+[15:53:57 INF] HTTP GET /health responded 200 in 1.3320 ms
+[15:54:12 INF] HTTP GET /health responded 200 in 1.1521 ms
+[15:54:27 INF] HTTP GET /health responded 200 in 1.4324 ms
+[15:54:42 INF] HTTP GET /health responded 200 in 1.2647 ms
+[15:54:57 INF] HTTP GET /health responded 200 in 1.3118 ms
+[15:55:13 INF] HTTP GET /health responded 200 in 1.2779 ms
+[15:55:15 INF] HTTP GET /health responded 200 in 1.5655 ms
+[15:55:28 INF] HTTP GET /health responded 200 in 1.1754 ms
+[15:55:32 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 5.4279 ms
+[15:55:32 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 58.0907 ms
+[15:55:32 INF] HTTP GET /api/v1/classes responded 200 in 7.1198 ms
+[15:55:32 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e responded 200 in 4.5039 ms
+[15:55:32 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/quizzes responded 200 in 4.0465 ms
+[15:55:32 INF] HTTP GET /api/v1/classes responded 200 in 3.7995 ms
+[15:55:32 INF] HTTP GET /api/v1/classes/706cea61-03cf-42dd-b4cd-d6f83f9390ca responded 200 in 3.1237 ms
+[15:55:32 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 49.3712 ms
+[15:55:32 INF] HTTP GET /api/v1/classes responded 200 in 3.3487 ms
+[15:55:32 INF] HTTP POST /api/v1/classes/join responded 200 in 46.4446 ms
+[15:55:32 INF] HTTP GET /api/v1/classes responded 200 in 2.9747 ms
+[15:55:32 INF] HTTP POST /api/v1/classes/join responded 200 in 48.9259 ms
+[15:55:32 INF] HTTP POST /api/v1/quizzes/43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0/attempts responded 200 in 28.0339 ms
+[15:55:32 INF] HTTP PATCH /api/v1/attempts/d066e6a5-d47f-423c-a317-3984370285a7/answers responded 200 in 60.8209 ms
+[15:55:32 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:55:32 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:55:32 INF] HTTP POST /api/v1/attempts/d066e6a5-d47f-423c-a317-3984370285a7/submit responded 200 in 14.0151 ms
+[15:55:32 INF] Received HTTP response headers after 4.4018ms - 202
+[15:55:32 INF] End processing HTTP request after 4.8278ms - 202
+[15:55:33 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/my-learning-path responded 200 in 24.5633 ms
+[15:55:33 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/learning-paths responded 403 in 2.0254 ms
+[15:55:33 INF] HTTP POST /api/v1/learning-paths/ae8194e0-7a2e-433a-97c8-99346585f5ab/reject responded 200 in 9.4030 ms
+[15:55:33 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/my-learning-path responded 200 in 3.0321 ms
+[15:55:33 INF] HTTP POST /api/v1/learning-paths/ae8194e0-7a2e-433a-97c8-99346585f5ab/publish responded 200 in 11.5864 ms
+[15:55:33 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 58.0832 ms
+[15:55:33 INF] HTTP GET /api/v1/classes responded 200 in 2.2491 ms
+[15:55:33 INF] HTTP PATCH /api/v1/learning-paths/items/450ee6c3-5271-4af1-b06d-4f32749c8bd4/status responded 404 in 0.8721 ms
+[15:55:33 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 4.8906 ms
+[15:55:33 INF] HTTP GET /api/v1/classes responded 200 in 3.2675 ms
+[15:55:33 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e responded 200 in 4.2387 ms
+[15:55:33 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/quizzes responded 200 in 2.9876 ms
+[15:55:33 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 67.6556 ms
+[15:55:33 INF] HTTP GET /api/v1/classes responded 200 in 8.0217 ms
+[15:55:33 INF] HTTP POST /api/v1/classes/join responded 200 in 58.5907 ms
+[15:55:33 INF] HTTP POST /api/v1/quizzes/43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0/attempts responded 200 in 37.4856 ms
+[15:55:33 INF] HTTP PATCH /api/v1/attempts/26c6c4f2-a8ce-4781-8499-788facfa8c08/answers responded 200 in 67.7321 ms
+[15:55:33 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:55:33 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:55:33 INF] HTTP POST /api/v1/attempts/26c6c4f2-a8ce-4781-8499-788facfa8c08/submit responded 200 in 14.2179 ms
+[15:55:33 INF] Received HTTP response headers after 3.8483ms - 202
+[15:55:33 INF] End processing HTTP request after 4.4255ms - 202
+[15:55:34 INF] HTTP PATCH /api/v1/learning-paths/185ecc77-9ca8-4767-8615-460ec7e73742 responded 200 in 50.3720 ms
+[15:55:34 INF] HTTP POST /api/v1/learning-paths/185ecc77-9ca8-4767-8615-460ec7e73742/publish responded 200 in 12.3175 ms
+[15:55:34 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/my-learning-path responded 200 in 33.1555 ms
+[15:55:34 INF] HTTP PATCH /api/v1/learning-paths/items/237846bf-d566-4f72-a934-f19005efc2fd/status responded 404 in 0.8304 ms
+[15:55:43 INF] HTTP GET /health responded 200 in 1.7279 ms
+[15:55:58 INF] HTTP GET /health responded 200 in 1.4933 ms
+[15:56:13 INF] HTTP GET /health responded 200 in 1.6423 ms
+[15:56:28 INF] HTTP GET /health responded 200 in 1.0957 ms
+[15:56:43 INF] HTTP GET /health responded 200 in 2.0063 ms
+[15:56:58 INF] HTTP GET /health responded 200 in 1.9975 ms
+[15:57:13 INF] HTTP GET /health responded 200 in 1.5228 ms
+[15:57:28 INF] HTTP GET /health responded 200 in 1.7835 ms
+[15:57:43 INF] HTTP GET /health responded 200 in 1.3657 ms
+[15:57:58 INF] HTTP GET /health responded 200 in 1.5004 ms
+[15:58:13 INF] HTTP GET /health responded 200 in 1.5642 ms
+[15:58:21 INF] HTTP GET /health responded 200 in 1.8346 ms
+[15:58:28 INF] HTTP GET /health responded 200 in 1.3115 ms
+[15:58:38 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 16.9029 ms
+[15:58:38 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 79.6263 ms
+[15:58:38 INF] HTTP GET /api/v1/classes responded 200 in 11.5392 ms
+[15:58:38 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e responded 200 in 6.8319 ms
+[15:58:38 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/quizzes responded 200 in 4.4301 ms
+[15:58:38 INF] HTTP GET /api/v1/classes responded 200 in 4.1439 ms
+[15:58:38 INF] HTTP GET /api/v1/classes/706cea61-03cf-42dd-b4cd-d6f83f9390ca responded 200 in 4.2047 ms
+[15:58:38 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 56.4028 ms
+[15:58:38 INF] HTTP GET /api/v1/classes responded 200 in 6.3695 ms
+[15:58:38 INF] HTTP POST /api/v1/classes/join responded 200 in 67.6843 ms
+[15:58:38 INF] HTTP GET /api/v1/classes responded 200 in 3.6657 ms
+[15:58:38 INF] HTTP POST /api/v1/classes/join responded 200 in 48.9991 ms
+[15:58:38 INF] HTTP POST /api/v1/quizzes/43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0/attempts responded 200 in 40.0526 ms
+[15:58:39 INF] HTTP PATCH /api/v1/attempts/bc378571-7b30-4852-a72e-9b9bde81ac71/answers responded 200 in 64.7019 ms
+[15:58:39 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:58:39 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:58:39 INF] HTTP POST /api/v1/attempts/bc378571-7b30-4852-a72e-9b9bde81ac71/submit responded 200 in 15.0208 ms
+[15:58:39 INF] Received HTTP response headers after 5.8925ms - 202
+[15:58:39 INF] End processing HTTP request after 6.3478ms - 202
+[15:58:39 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/my-learning-path responded 200 in 4.7536 ms
+[15:58:39 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/learning-paths responded 403 in 1.6099 ms
+[15:58:39 INF] HTTP POST /api/v1/learning-paths/237e2a84-6dfe-4e58-aba2-3a927e8dd95a/reject responded 200 in 19.3318 ms
+[15:58:39 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/my-learning-path responded 200 in 3.6535 ms
+[15:58:39 INF] HTTP POST /api/v1/learning-paths/237e2a84-6dfe-4e58-aba2-3a927e8dd95a/publish responded 200 in 19.2513 ms
+[15:58:39 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 51.9494 ms
+[15:58:39 INF] HTTP GET /api/v1/classes responded 200 in 3.1656 ms
+[15:58:40 ERR] HTTP PATCH /api/v1/learning-path-items/2aeeccd4-bb56-4503-b4e6-4141793d6270/status responded 500 in 92.6238 ms
+Shared.Kernel.Exceptions.ForbiddenException: You do not have permission to access this resource.
+   at Modules.LearningPath.Application.LearningPathService.UpdateItemStatusAsync(Guid itemId, Guid studentId, String rawStatus, CancellationToken ct) in /src/Modules/LearningPath/Application/LearningPathService.cs:line 66
+   at Modules.LearningPath.LearningPathModule.<>c.<<MapLearningPathEndpoints>b__1_6>d.MoveNext() in /src/Modules/LearningPath/Endpoints/LearningPathModule.cs:line 99
+--- End of stack trace from previous location ---
+   at Microsoft.AspNetCore.Http.RequestDelegateFactory.<TaskOfTToValueTaskOfObject>g__ExecuteAwaited|92_0[T](Task`1 task)
+   at Shared.Kernel.Authorization.ArchivedClassReadOnlyEndpointFilter.InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next) in /src/Shared.Kernel/Authorization/AuthorizationContracts.cs:line 143
+   at Microsoft.AspNetCore.Http.RequestDelegateFactory.<ExecuteValueTaskOfObject>g__ExecuteAwaited|129_0(ValueTask`1 valueTask, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)
+   at Microsoft.AspNetCore.Http.RequestDelegateFactory.<>c__DisplayClass102_2.<<HandleRequestBodyAndCompileRequestDelegateForJson>b__2>d.MoveNext()
+--- End of stack trace from previous location ---
+   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+   at Microsoft.AspNetCore.Authentication.AuthenticationMiddleware.Invoke(HttpContext context)
+   at Program.<>c__DisplayClass0_1.<<<Main>$>b__9>d.MoveNext() in /src/Api.Host/Program.cs:line 248
+--- End of stack trace from previous location ---
+   at Swashbuckle.AspNetCore.SwaggerUI.SwaggerUIMiddleware.Invoke(HttpContext httpContext)
+   at Swashbuckle.AspNetCore.Swagger.SwaggerMiddleware.Invoke(HttpContext httpContext, ISwaggerProvider swaggerProvider)
+   at Serilog.AspNetCore.RequestLoggingMiddleware.Invoke(HttpContext httpContext)
+[15:58:40 ERR] An unhandled exception has occurred while executing the request.
+Shared.Kernel.Exceptions.ForbiddenException: You do not have permission to access this resource.
+   at Modules.LearningPath.Application.LearningPathService.UpdateItemStatusAsync(Guid itemId, Guid studentId, String rawStatus, CancellationToken ct) in /src/Modules/LearningPath/Application/LearningPathService.cs:line 66
+   at Modules.LearningPath.LearningPathModule.<>c.<<MapLearningPathEndpoints>b__1_6>d.MoveNext() in /src/Modules/LearningPath/Endpoints/LearningPathModule.cs:line 99
+--- End of stack trace from previous location ---
+   at Microsoft.AspNetCore.Http.RequestDelegateFactory.<TaskOfTToValueTaskOfObject>g__ExecuteAwaited|92_0[T](Task`1 task)
+   at Shared.Kernel.Authorization.ArchivedClassReadOnlyEndpointFilter.InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next) in /src/Shared.Kernel/Authorization/AuthorizationContracts.cs:line 143
+   at Microsoft.AspNetCore.Http.RequestDelegateFactory.<ExecuteValueTaskOfObject>g__ExecuteAwaited|129_0(ValueTask`1 valueTask, HttpContext httpContext, JsonTypeInfo`1 jsonTypeInfo)
+   at Microsoft.AspNetCore.Http.RequestDelegateFactory.<>c__DisplayClass102_2.<<HandleRequestBodyAndCompileRequestDelegateForJson>b__2>d.MoveNext()
+--- End of stack trace from previous location ---
+   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+   at Microsoft.AspNetCore.Authentication.AuthenticationMiddleware.Invoke(HttpContext context)
+   at Program.<>c__DisplayClass0_1.<<<Main>$>b__9>d.MoveNext() in /src/Api.Host/Program.cs:line 248
+--- End of stack trace from previous location ---
+   at Swashbuckle.AspNetCore.SwaggerUI.SwaggerUIMiddleware.Invoke(HttpContext httpContext)
+   at Swashbuckle.AspNetCore.Swagger.SwaggerMiddleware.Invoke(HttpContext httpContext, ISwaggerProvider swaggerProvider)
+   at Serilog.AspNetCore.RequestLoggingMiddleware.Invoke(HttpContext httpContext)
+   at Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddlewareImpl.<Invoke>g__Awaited|10_0(ExceptionHandlerMiddlewareImpl middleware, HttpContext context, Task task)
+[15:58:40 WRN] Handled exception [FORBIDDEN] Status=403 RequestId=00-93d4c16046e4f89b200534003fc78260-da620d3d7b2ca535-00: You do not have permission to access this resource.
+[15:58:40 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 4.4732 ms
+[15:58:40 INF] HTTP GET /api/v1/classes responded 200 in 2.9361 ms
+[15:58:40 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e responded 200 in 2.7664 ms
+[15:58:40 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/quizzes responded 200 in 2.9099 ms
+[15:58:40 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 48.9068 ms
+[15:58:40 INF] HTTP GET /api/v1/classes responded 200 in 2.4677 ms
+[15:58:40 INF] HTTP POST /api/v1/classes/join responded 200 in 60.3830 ms
+[15:58:40 INF] HTTP POST /api/v1/quizzes/43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0/attempts responded 200 in 33.0616 ms
+[15:58:40 INF] HTTP PATCH /api/v1/attempts/a1732753-0374-4971-a0ed-45e84c54f790/answers responded 200 in 60.3660 ms
+[15:58:40 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:58:40 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:58:40 INF] HTTP POST /api/v1/attempts/a1732753-0374-4971-a0ed-45e84c54f790/submit responded 200 in 10.4446 ms
+[15:58:40 INF] Received HTTP response headers after 3.1652ms - 202
+[15:58:40 INF] End processing HTTP request after 3.6042ms - 202
+[15:58:41 INF] HTTP PATCH /api/v1/learning-paths/8781c216-056b-4c6a-bb33-3846ebfe45e0 responded 200 in 98.2741 ms
+[15:58:41 INF] HTTP POST /api/v1/learning-paths/8781c216-056b-4c6a-bb33-3846ebfe45e0/publish responded 200 in 18.5252 ms
+[15:58:41 INF] HTTP GET /api/v1/classes/94e561b0-7741-418d-9d56-baaa8ad4400e/my-learning-path responded 200 in 4.6771 ms
+[15:58:41 INF] HTTP PATCH /api/v1/learning-path-items/12c570eb-dde4-4200-8897-f43eb9b0f034/status responded 200 in 50.3178 ms
+[15:58:41 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 50.2473 ms
+[15:58:41 INF] HTTP GET /api/v1/classes responded 200 in 3.5392 ms
+[15:58:41 INF] HTTP POST /api/v1/classes/join responded 200 in 50.6108 ms
+[15:58:41 INF] HTTP POST /api/v1/quizzes/43654155-aa9a-4d5b-bbe7-0fabaaa2bfe0/attempts responded 200 in 35.6971 ms
+[15:58:41 INF] HTTP PATCH /api/v1/attempts/5caff881-6a84-4bed-96de-3cf49b39dcc8/answers responded 200 in 98.9674 ms
+[15:58:41 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:58:41 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:58:41 INF] HTTP POST /api/v1/attempts/5caff881-6a84-4bed-96de-3cf49b39dcc8/submit responded 200 in 14.2997 ms
+[15:58:41 INF] Received HTTP response headers after 3.7267ms - 202
+[15:58:41 INF] End processing HTTP request after 4.1501ms - 202
+[15:58:42 INF] HTTP GET /api/v1/classes responded 200 in 2.6907 ms
+[15:58:42 INF] HTTP GET /api/v1/classes/fbde358c-21fc-4ec3-88b1-23d6bba73298 responded 200 in 2.0648 ms
+[15:58:42 INF] HTTP GET /api/v1/classes/fbde358c-21fc-4ec3-88b1-23d6bba73298/quizzes responded 200 in 3.2845 ms
+[15:58:42 INF] HTTP POST /api/v1/auth/dev-login responded 200 in 54.4248 ms
+[15:58:42 INF] HTTP GET /api/v1/classes responded 200 in 2.7140 ms
+[15:58:42 INF] HTTP POST /api/v1/classes/join responded 200 in 52.3064 ms
+[15:58:42 INF] HTTP GET /api/v1/classes/fbde358c-21fc-4ec3-88b1-23d6bba73298 responded 200 in 2.5461 ms
+[15:58:43 INF] HTTP GET /health responded 200 in 1.1078 ms
+[15:58:45 INF] HTTP POST /api/v1/quizzes/172a998a-0d31-4bc9-b42c-f215258aad75/attempts responded 200 in 31.4115 ms
+[15:58:45 INF] HTTP PATCH /api/v1/attempts/56d808bc-cc1d-4866-b976-b4c2e8244539/answers responded 200 in 54.7120 ms
+[15:58:45 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:58:45 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze
+[15:58:45 INF] HTTP POST /api/v1/attempts/56d808bc-cc1d-4866-b976-b4c2e8244539/submit responded 200 in 13.5836 ms
+[15:58:45 INF] Received HTTP response headers after 6.233ms - 202
+[15:58:45 INF] End processing HTTP request after 6.7298ms - 202
+[15:58:57 INF] HTTP PATCH /api/v1/classes/fbde358c-21fc-4ec3-88b1-23d6bba73298 responded 200 in 16.5184 ms
+[15:58:58 INF] HTTP GET /health responded 200 in 0.8550 ms
+[15:59:08 INF] HTTP GET /health responded 200 in 1.2737 ms
+[15:59:13 INF] HTTP GET /health responded 200 in 1.2668 ms
+
+
+===== aiclassroom-ai-service (last 180 lines) =====
+INFO:     127.0.0.1:37106 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:45032 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.6:45032 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:34958 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:34966 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:34980 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.1:34970 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:35158 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:46944 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39216 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:59744 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43816 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59452 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48422 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48086 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59492 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51656 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36806 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38832 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49172 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46482 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35280 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:32824 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46920 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34748 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:46816 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38866 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:45402 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:45394 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40466 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:34096 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:42934 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49508 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56708 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59088 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48662 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37228 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39570 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37074 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:46666 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:59904 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51602 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50052 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39264 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40986 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54032 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53082 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:39418 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:45428 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51512 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45150 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51916 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50902 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37266 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35284 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41668 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38714 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51644 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:58006 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47260 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:57646 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48584 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37198 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48848 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56640 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58376 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36630 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48476 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50316 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35294 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33716 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45654 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56340 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34666 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47246 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46296 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59168 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60662 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33882 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60434 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36312 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41986 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57160 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52612 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53162 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51832 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55720 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51092 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33332 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38296 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40240 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56824 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60232 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60720 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46336 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58506 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49346 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55246 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:32934 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57924 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41080 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57774 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40768 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53686 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57474 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39354 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51608 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36034 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35614 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38598 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50128 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47030 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54778 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46736 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60828 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44738 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35106 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46258 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53958 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39924 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36988 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52054 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:33430 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60260 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42434 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39034 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34300 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56470 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57158 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33908 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48616 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42000 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38788 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33590 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43728 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40712 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47202 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55298 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45470 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42910 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53128 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55914 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51684 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:45500 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40510 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42592 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:34472 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.6:34472 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:48324 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37608 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36928 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56172 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46234 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59654 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34674 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:60734 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55092 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:46786 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.6:46786 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:58342 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47668 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55170 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46466 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56098 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36688 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60648 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58306 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37322 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43854 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51096 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:46980 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41524 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:39346 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.6:39346 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     172.20.0.6:39346 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:39540 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.6:39346 - "POST /internal/jobs/analyze HTTP/1.1" 202 Accepted
+INFO:     127.0.0.1:41934 - "GET /health HTTP/1.1" 200 OK
+INFO:     172.20.0.1:60404 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50632 - "GET /health HTTP/1.1" 200 OK
+
+
+===== aiclassroom-ai-worker (last 180 lines) =====
+  File "/usr/local/lib/python3.11/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.QueryCanceled: canceling statement due to user request
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/app/pipeline.py", line 271, in process_ai_job
+    return _execute_running_ai_job(job_id, job, db, redis_client, llm_provider, cb, known_names)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/pipeline.py", line 330, in _execute_running_ai_job
+    db.execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py", line 2373, in execute
+    return self._execute_internal(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py", line 2280, in _execute_internal
+    result = conn.execute(
+             ^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1464, in execute
+    return meth(
+           ^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/sql/elements.py", line 526, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1686, in _execute_clauseelement
+    ret = self._execute_context(
+          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1891, in _execute_context
+    return self._exec_single_context(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2019, in _exec_single_context
+    self._handle_dbapi_exception(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2381, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2000, in _exec_single_context
+    self.dialect.do_execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/default.py", line 964, in do_execute
+    cursor.execute(statement, parameters)
+  File "/usr/local/lib/python3.11/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request
+[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]
+[parameters: {'student_id': 'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0', 'class_id': '94e561b0-7741-418d-9d56-baaa8ad4400e'}]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+[2026-12-09 15:28:15,533: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[abfcef8d-3dcb-4317-91f5-2e4c2609c53e] succeeded in 0.5655669549996674s: {'status': 'PENDING', 'retry_count': 3, 'error_category': 'RETRYABLE', 'error_message': '[RETRYABLE 3/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request
+[SQL: SELECT pg_advisory_xact_lock(hashtext(\'bkt:\' || %(student_id)s || \':\' || %(class_id)s))]
+[parameters: {\'student_id\': \'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0\', \'class_id\': \'94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e\'}]
+(Background on this error at: [URL_REDACTED]'}
+[2026-12-09 15:30:00,071: INFO/MainProcess] Task ai.analyze_attempt[792fcc05-5ad9-4acc-8e3a-e88ffc61d650] received
+[2026-12-09 15:30:00,405: ERROR/ForkPoolWorker-2] AI job failed permanently (retry exhausted): job_id=fc8b17d8-22f7-4cc8-a957-45f52583339c retry_count=3
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2000, in _exec_single_context
+    self.dialect.do_execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/default.py", line 964, in do_execute
+    cursor.execute(statement, parameters)
+  File "/usr/local/lib/python3.11/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.QueryCanceled: canceling statement due to user request
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/app/pipeline.py", line 271, in process_ai_job
+    return _execute_running_ai_job(job_id, job, db, redis_client, llm_provider, cb, known_names)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/pipeline.py", line 330, in _execute_running_ai_job
+    db.execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py", line 2373, in execute
+    return self._execute_internal(
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/orm/session.py", line 2280, in _execute_internal
+    result = conn.execute(
+             ^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1464, in execute
+    return meth(
+           ^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/sql/elements.py", line 526, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1686, in _execute_clauseelement
+    ret = self._execute_context(
+          ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 1891, in _execute_context
+    return self._exec_single_context(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2019, in _exec_single_context
+    self._handle_dbapi_exception(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2381, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/base.py", line 2000, in _exec_single_context
+    self.dialect.do_execute(
+  File "/usr/local/lib/python3.11/site-packages/sqlalchemy/engine/default.py", line 964, in do_execute
+    cursor.execute(statement, parameters)
+  File "/usr/local/lib/python3.11/site-packages/psycopg/cursor.py", line 97, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request
+[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]
+[parameters: {'student_id': 'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0', 'class_id': '94e561b0-7741-418d-9d56-baaa8ad4400e'}]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+[2026-12-09 15:30:00,408: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[792fcc05-5ad9-4acc-8e3a-e88ffc61d650] succeeded in 0.3366632139986905s: {'status': 'FAILED', 'retry_count': 3, 'error_category': 'RETRY_EXHAUSTED', 'error_message': '[RETRY_EXHAUSTED 3/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request
+[SQL: SELECT pg_advisory_xact_lock(hashtext(\'bkt:\' || %(student_id)s || \':\' || %(class_id)s))]
+[parameters: {\'student_id\': \'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0\', \'class_id\': \'94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e\'}]
+(Background on this error at: [URL_REDACTED]'}
+[2026-12-09 15:53:28,074: INFO/MainProcess] Task ai.analyze_attempt[10bf201d-922c-4276-adef-b182da99a47d] received
+[2026-12-09 15:53:28,145: INFO/ForkPoolWorker-2] AI job completed: job_id=abc4771c-11c7-472a-9edc-ef6505875c3d student_ref=stu_5f983d840e04 subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']
+[2026-12-09 15:53:28,148: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[10bf201d-922c-4276-adef-b182da99a47d] succeeded in 0.0695498029999726s: {'status': 'FALLBACK', 'learning_path_id': '2a18711a-6809-406b-97f2-d412e1f9432e', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}
+[2026-12-09 15:53:29,942: INFO/MainProcess] Task ai.analyze_attempt[6a464e29-0299-4fff-a075-baa6dc4f160b] received
+[2026-12-09 15:53:29,971: INFO/ForkPoolWorker-2] AI job completed: job_id=558624d9-58d7-47ce-9767-74c43885acec student_ref=stu_d750a0ce523a subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=SKIPPED_ALL_STRONG fallback_used=False validation_notes=[]
+[2026-12-09 15:53:29,971: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[6a464e29-0299-4fff-a075-baa6dc4f160b] succeeded in 0.028326452000328572s: {'status': 'DONE', 'learning_path_id': 'bc2ae5ce-3d55-4972-bb7e-c3e0385398ba', 'source': 'RULE_BASED', 'llm_status': 'SKIPPED_ALL_STRONG', 'fallback_used': False, 'recommendation_types': ['MAINTENANCE', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}
+[2026-12-09 15:55:32,507: INFO/MainProcess] Task ai.analyze_attempt[ab03779b-61b1-44b2-8fb5-4aa1007b0ec6] received
+[2026-12-09 15:55:32,538: INFO/ForkPoolWorker-2] AI job completed: job_id=6502c238-e968-4d37-ba48-7f3526baf5c4 student_ref=stu_e3f4cb849b15 subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']
+[2026-12-09 15:55:32,539: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[ab03779b-61b1-44b2-8fb5-4aa1007b0ec6] succeeded in 0.03096558299876051s: {'status': 'FALLBACK', 'learning_path_id': 'ae8194e0-7a2e-433a-97c8-99346585f5ab', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}
+[2026-12-09 15:55:33,974: INFO/MainProcess] Task ai.analyze_attempt[1e9c9213-65d9-4336-b364-87dbb297af32] received
+[2026-12-09 15:55:34,002: INFO/ForkPoolWorker-2] AI job completed: job_id=166363be-e811-47b3-94d3-b23177c435a4 student_ref=stu_e9ad3296fe29 subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=SKIPPED_ALL_STRONG fallback_used=False validation_notes=[]
+[2026-12-09 15:55:34,004: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[1e9c9213-65d9-4336-b364-87dbb297af32] succeeded in 0.02880372399886255s: {'status': 'DONE', 'learning_path_id': '185ecc77-9ca8-4767-8615-460ec7e73742', 'source': 'RULE_BASED', 'llm_status': 'SKIPPED_ALL_STRONG', 'fallback_used': False, 'recommendation_types': ['MAINTENANCE', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}
+[2026-12-09 15:58:39,029: INFO/MainProcess] Task ai.analyze_attempt[3a847880-832b-4f42-81e0-da981ed3b2e9] received
+[2026-12-09 15:58:39,061: INFO/ForkPoolWorker-2] AI job completed: job_id=f16371f6-2e9a-4483-8ad7-e3ffa109c51a student_ref=stu_b0864b64a829 subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']
+[2026-12-09 15:58:39,063: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[3a847880-832b-4f42-81e0-da981ed3b2e9] succeeded in 0.03261087299870269s: {'status': 'FALLBACK', 'learning_path_id': '237e2a84-6dfe-4e58-aba2-3a927e8dd95a', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}
+[2026-12-09 15:58:40,584: INFO/MainProcess] Task ai.analyze_attempt[17889ed6-c252-4291-8080-a1e4bb05f746] received
+[2026-12-09 15:58:40,608: INFO/ForkPoolWorker-2] AI job completed: job_id=ec0ef3fe-2307-4617-b337-c252ebd215f5 student_ref=stu_4f07172eb2ee subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=SKIPPED_ALL_STRONG fallback_used=False validation_notes=[]
+[2026-12-09 15:58:40,609: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[17889ed6-c252-4291-8080-a1e4bb05f746] succeeded in 0.024386336999668856s: {'status': 'DONE', 'learning_path_id': '8781c216-056b-4c6a-bb33-3846ebfe45e0', 'source': 'RULE_BASED', 'llm_status': 'SKIPPED_ALL_STRONG', 'fallback_used': False, 'recommendation_types': ['MAINTENANCE', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}
+[2026-12-09 15:58:41,589: INFO/MainProcess] Task ai.analyze_attempt[2494d418-890b-4954-a394-90281216833b] received
+[2026-12-09 15:58:41,615: INFO/ForkPoolWorker-2] AI job completed: job_id=bab56e78-e9e3-4601-92ad-31c714eea448 student_ref=stu_b997aea09291 subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']
+[2026-12-09 15:58:41,617: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[2494d418-890b-4954-a394-90281216833b] succeeded in 0.027245840001342003s: {'status': 'FALLBACK', 'learning_path_id': '6e346edd-f309-404b-a727-e1a29212ed17', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}
+
+worker: Warm shutdown (MainProcess)
+/usr/local/lib/python3.11/site-packages/celery/platforms.py:829: SecurityWarning: You're running the worker with superuser privileges: this is
+absolutely not recommended!
+
+Please specify a different user using the --uid option.
+
+User information: uid=0 euid=0 gid=0 egid=0
+
+  warnings.warn(SecurityWarning(ROOT_DISCOURAGED.format(
+ 
+ -------------- celery@e109c694d36c v5.4.0 (opalescent)
+--- ***** ----- 
+-- ******* ---- Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.41 2026-12-09 15:58:46
+- *** --- * --- 
+- ** ---------- [config]
+- ** ---------- .> app:         aiclassroom_ai:0x768501b88890
+- ** ---------- .> transport:   redis://:**@redis:6379/4
+- ** ---------- .> results:     redis://:**@redis:6379/5
+- *** --- * --- .> concurrency: 2 (prefork)
+-- ******* ---- .> task events: OFF (enable -E to monitor tasks in this worker)
+--- ***** ----- 
+ -------------- [queues]
+                .> celery           exchange=celery(direct) key=celery
+                
+
+[tasks]
+  . ai.analyze_attempt
+
+[2026-12-09 15:58:47,037: WARNING/MainProcess] /usr/local/lib/python3.11/site-packages/celery/worker/consumer/consumer.py:508: CPendingDeprecationWarning: The broker_connection_retry configuration setting will no longer determine
+whether broker connection retries are made during startup in Celery 6.0 and above.
+If you wish to retain the existing behavior for retrying connections on startup,
+you should set broker_connection_retry_on_startup to True.
+  warnings.warn(
+
+[2026-12-09 15:58:47,063: INFO/MainProcess] Connected to redis://:**@redis:6379/4
+[2026-12-09 15:58:47,064: WARNING/MainProcess] /usr/local/lib/python3.11/site-packages/celery/worker/consumer/consumer.py:508: CPendingDeprecationWarning: The broker_connection_retry configuration setting will no longer determine
+whether broker connection retries are made during startup in Celery 6.0 and above.
+If you wish to retain the existing behavior for retrying connections on startup,
+you should set broker_connection_retry_on_startup to True.
+  warnings.warn(
+
+[2026-12-09 15:58:47,070: INFO/MainProcess] mingle: searching for neighbors
+[2026-12-09 15:58:48,090: INFO/MainProcess] mingle: all alone
+[2026-12-09 15:58:48,104: INFO/MainProcess] celery@e109c694d36c ready.
+[2026-12-09 15:58:48,106: INFO/MainProcess] Task ai.analyze_attempt[731a7d7e-aca8-4801-89c4-4d9719fe89e4] received
+[2026-12-09 15:58:48,163: ERROR/ForkPoolWorker-2] AI job failed permanently (non-retryable): job_id=2a213f1a-ab7c-44d0-afca-ff7ded0d4fce retry_count=1
+Traceback (most recent call last):
+  File "/app/app/pipeline.py", line 271, in process_ai_job
+    return _execute_running_ai_job(job_id, job, db, redis_client, llm_provider, cb, known_names)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/app/app/pipeline.py", line 322, in _execute_running_ai_job
+    ai_daily_quota = int(class_settings.get("ai_daily_quota", 50))
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'
+[2026-12-09 15:58:48,167: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[731a7d7e-aca8-4801-89c4-4d9719fe89e4] succeeded in 0.059344395998778054s: {'status': 'FAILED', 'retry_count': 1, 'error_category': 'NON_RETRYABLE', 'error_message': '[NON_RETRYABLE retry=1] ValueError: invalid literal for int() with base 10: \'POISON_NOT_INT\''}
+

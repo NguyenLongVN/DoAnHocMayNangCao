@@ -1,0 +1,32 @@
+{
+  "acquired_utc": "2026-12-10T03:25:06Z",
+  "dataset_name": "ASSISTments 2012-2013",
+  "figshare_doi": "10.6084/m9.figshare.25310431.v2",
+  "figshare_article_url": "https://figshare.com/articles/dataset/ASSISTments2012/25310431",
+  "figshare_api_url": "https://api.figshare.com/v2/articles/25310431",
+  "download_url": "https://ndownloader.figshare.com/files/44736262",
+  "published_date_utc": "2024-02-29T06:16:41Z",
+  "license_and_terms": {
+    "figshare_license_field": null,
+    "assistments_official_terms": "Free for academic/research and educational purposes with mandatory citation (Feng et al. 2009; Pardos et al. 2013 if using affect columns).",
+    "commercial_use": "Not granted by default; requires separate permission from ASSISTments/WPI."
+  },
+  "archive_verified_before_cleanup": {
+    "zip_name": "2012-2013-data-with-predictions-4-final.zip",
+    "size_bytes": 576365408,
+    "expected_md5": "049675fdba1f887fa7917c051e0e6c46",
+    "actual_md5": "049675fdba1f887fa7917c051e0e6c46",
+    "md5_match": true,
+    "sha256": "7bb18f932f97e63c2eb34bb869c44cd4f46f4adec4d7fe02298578dbba572445",
+    "archive_removed_after_extraction": true
+  },
+  "extracted_files": [
+    {
+      "file_name": "2012-2013-data-with-predictions-4-final.csv",
+      "relative_path": "datasets/phase7/assistments_2012_2013/2012-2013-data-with-predictions-4-final.csv",
+      "size_bytes": 3009494391,
+      "md5": "291469a810da58d4638e5b105d19b57f",
+      "sha256": "1d06aee9e649c5ba9db49052fe9a86e68d0c3ccb4709a7487289d7721f5464db"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "checkpoint": "C3.4.7",
+  "timestamp_utc": "2026-12-09T17:15:30Z",
+  "gemini_model": "gemini-3.1-flash-lite",
+  "gemini_live_verified": true,
+  "ai_quality_all_pass": true,
+  "pytest_pass": true,
+  "dotnet_build_pass": true,
+  "db_integrity_ok": true,
+  "frontend_browser_e2e": "BLOCKED / NOT RUN (localhost:5173 not running; no Google OAuth prod credential)",
+  "open_defects": [
+    "F-03",
+    "F-05",
+    "F-07",
+    "F-08",
+    "F-09",
+    "F-10"
+  ],
+  "verified_defects": [
+    "F-01",
+    "F-04",
+    "F-06",
+    "F-11",
+    "F-02"
+  ],
+  "overall_verdict": "PASS WITH LIMITATIONS"
+}

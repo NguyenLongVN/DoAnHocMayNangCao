@@ -1,0 +1,387 @@
+{
+  "case": "Case G",
+  "title": "Retry Exhaustion and Poison Job",
+  "started_utc": "2026-12-09T06:08:00Z",
+  "ended_utc": "2026-12-09T06:24:17Z",
+  "student_id": "24111471-74ed-4fd5-9c5d-045f47b30bab",
+  "poison_class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+  "quiz_id": "172a998a-0d31-4bc9-b42c-f215258aad75",
+  "job_id": "ac1820b7-41f6-4a08-b56f-972c81edd306",
+  "controlled_db_fixture_explanation": "Backend ClassService.NormalizeSettingsJson forces ai_daily_quota to integer; therefore setting 'ai_daily_quota': 'POISON_NOT_INT' strictly on isolated P6_C34_5_Class_Poison.settings required a controlled DB update without modifying source code or ai_analysis_jobs.status/retry_count.",
+  "class_settings_before": {
+    "id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+    "settings": {
+      "allow_late": true,
+      "ai_daily_quota": "POISON_NOT_INT",
+      "max_violations": 5,
+      "ai_auto_approve": false,
+      "require_approval": false,
+      "show_result_policy": "IMMEDIATE",
+      "auto_submit_on_limit": true,
+      "show_correct_answers": true
+    },
+    "row_version": 1
+  },
+  "class_settings_poison": {
+    "id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+    "settings": {
+      "allow_late": true,
+      "ai_daily_quota": "POISON_NOT_INT",
+      "max_violations": 5,
+      "ai_auto_approve": false,
+      "require_approval": false,
+      "show_result_policy": "IMMEDIATE",
+      "auto_submit_on_limit": true,
+      "show_correct_answers": true
+    },
+    "row_version": 1
+  },
+  "cycles": [
+    {
+      "cycle": 0,
+      "kind": "initial_dispatch_crash",
+      "timestamp_utc": "2026-12-09T06:08:01Z",
+      "job": {
+        "id": "ac1820b7-41f6-4a08-b56f-972c81edd306",
+        "student_id": "24111471-74ed-4fd5-9c5d-045f47b30bab",
+        "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+        "attempt_id": "24c8937e-912d-4b5a-b6f8-6bd66c3b698b",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "RUNNING",
+        "retry_count": 0,
+        "fingerprint": null,
+        "error_message": null,
+        "locked_at": "2026-12-09T06:08:00.246259+00:00",
+        "completed_at": null,
+        "created_at": "2026-12-09T05:58:30.132197+00:00",
+        "updated_at": "2026-12-09T06:08:00.246259+00:00",
+        "result_summary": null
+      },
+      "worker_error_logs": [
+        "[2026-12-09 05:59:06,091: ERROR/ForkPoolWorker-2] Task ai.analyze_attempt[ce19f25f-c8f9-4471-b0c6-e074d3dc2d64] raised unexpected: ValueError(\"invalid literal for int() with base 10: 'POISON_NOT_INT'\")",
+        "ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'",
+        "[2026-12-09 06:02:14,925: ERROR/ForkPoolWorker-2] Task ai.analyze_attempt[7f6c23a7-79bd-4499-b5b8-5a7b49b01e77] raised unexpected: ValueError(\"invalid literal for int() with base 10: 'POISON_NOT_INT'\")",
+        "ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'",
+        "[2026-12-09 06:08:00,254: ERROR/ForkPoolWorker-2] Task ai.analyze_attempt[cf4731ea-2d98-4480-bf12-9dd1c5ce1bd1] raised unexpected: ValueError(\"invalid literal for int() with base 10: 'POISON_NOT_INT'\")",
+        "ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'"
+      ]
+    },
+    {
+      "cycle": 1,
+      "kind": "outbox_sweeper_recovery_re_crash",
+      "aged_utc": "2026-12-09T06:08:01Z",
+      "pending_observed_utc": "2026-12-09T06:10:01Z",
+      "pending_row": {
+        "id": "ac1820b7-41f6-4a08-b56f-972c81edd306",
+        "student_id": "24111471-74ed-4fd5-9c5d-045f47b30bab",
+        "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+        "attempt_id": "24c8937e-912d-4b5a-b6f8-6bd66c3b698b",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "PENDING",
+        "retry_count": 0,
+        "fingerprint": null,
+        "error_message": null,
+        "locked_at": null,
+        "completed_at": null,
+        "created_at": "2026-12-09T05:58:30.132197+00:00",
+        "updated_at": "2026-12-09T06:10:00.302489+00:00",
+        "result_summary": null
+      },
+      "crash_observed_utc": "2026-12-09T06:12:02Z",
+      "job_after_crash": {
+        "id": "ac1820b7-41f6-4a08-b56f-972c81edd306",
+        "student_id": "24111471-74ed-4fd5-9c5d-045f47b30bab",
+        "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+        "attempt_id": "24c8937e-912d-4b5a-b6f8-6bd66c3b698b",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "RUNNING",
+        "retry_count": 0,
+        "fingerprint": null,
+        "error_message": null,
+        "locked_at": "2026-12-09T06:12:00.3979+00:00",
+        "completed_at": null,
+        "created_at": "2026-12-09T05:58:30.132197+00:00",
+        "updated_at": "2026-12-09T06:12:00.3979+00:00",
+        "result_summary": null
+      },
+      "worker_error_logs": [
+        "[2026-12-09 06:12:00,404: ERROR/ForkPoolWorker-2] Task ai.analyze_attempt[eb99baab-36da-43a6-905d-5494c9929859] raised unexpected: ValueError(\"invalid literal for int() with base 10: 'POISON_NOT_INT'\")",
+        "ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'"
+      ]
+    },
+    {
+      "cycle": 2,
+      "kind": "outbox_sweeper_recovery_re_crash",
+      "aged_utc": "2026-12-09T06:12:02Z",
+      "pending_observed_utc": "2026-12-09T06:14:02Z",
+      "pending_row": {
+        "id": "ac1820b7-41f6-4a08-b56f-972c81edd306",
+        "student_id": "24111471-74ed-4fd5-9c5d-045f47b30bab",
+        "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+        "attempt_id": "24c8937e-912d-4b5a-b6f8-6bd66c3b698b",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "PENDING",
+        "retry_count": 0,
+        "fingerprint": null,
+        "error_message": null,
+        "locked_at": null,
+        "completed_at": null,
+        "created_at": "2026-12-09T05:58:30.132197+00:00",
+        "updated_at": "2026-12-09T06:14:00.515764+00:00",
+        "result_summary": null
+      },
+      "crash_observed_utc": "2026-12-09T06:16:02Z",
+      "job_after_crash": {
+        "id": "ac1820b7-41f6-4a08-b56f-972c81edd306",
+        "student_id": "24111471-74ed-4fd5-9c5d-045f47b30bab",
+        "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+        "attempt_id": "24c8937e-912d-4b5a-b6f8-6bd66c3b698b",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "RUNNING",
+        "retry_count": 0,
+        "fingerprint": null,
+        "error_message": null,
+        "locked_at": "2026-12-09T06:16:00.598563+00:00",
+        "completed_at": null,
+        "created_at": "2026-12-09T05:58:30.132197+00:00",
+        "updated_at": "2026-12-09T06:16:00.598563+00:00",
+        "result_summary": null
+      },
+      "worker_error_logs": [
+        "[2026-12-09 06:16:00,605: ERROR/ForkPoolWorker-2] Task ai.analyze_attempt[dbc60c3d-9128-4db6-8e97-0ce954382913] raised unexpected: ValueError(\"invalid literal for int() with base 10: 'POISON_NOT_INT'\")",
+        "ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'"
+      ]
+    },
+    {
+      "cycle": 3,
+      "kind": "outbox_sweeper_recovery_re_crash",
+      "aged_utc": "2026-12-09T06:16:02Z",
+      "pending_observed_utc": "2026-12-09T06:18:00Z",
+      "pending_row": {
+        "id": "ac1820b7-41f6-4a08-b56f-972c81edd306",
+        "student_id": "24111471-74ed-4fd5-9c5d-045f47b30bab",
+        "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+        "attempt_id": "24c8937e-912d-4b5a-b6f8-6bd66c3b698b",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "PENDING",
+        "retry_count": 0,
+        "fingerprint": null,
+        "error_message": null,
+        "locked_at": null,
+        "completed_at": null,
+        "created_at": "2026-12-09T05:58:30.132197+00:00",
+        "updated_at": "2026-12-09T06:18:00.667095+00:00",
+        "result_summary": null
+      },
+      "crash_observed_utc": "2026-12-09T06:20:02Z",
+      "job_after_crash": {
+        "id": "ac1820b7-41f6-4a08-b56f-972c81edd306",
+        "student_id": "24111471-74ed-4fd5-9c5d-045f47b30bab",
+        "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+        "attempt_id": "24c8937e-912d-4b5a-b6f8-6bd66c3b698b",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "RUNNING",
+        "retry_count": 0,
+        "fingerprint": null,
+        "error_message": null,
+        "locked_at": "2026-12-09T06:20:00.829427+00:00",
+        "completed_at": null,
+        "created_at": "2026-12-09T05:58:30.132197+00:00",
+        "updated_at": "2026-12-09T06:20:00.829427+00:00",
+        "result_summary": null
+      },
+      "worker_error_logs": [
+        "[2026-12-09 06:20:00,835: ERROR/ForkPoolWorker-2] Task ai.analyze_attempt[e62042a9-5cb8-437c-80f9-421d46aa34c9] raised unexpected: ValueError(\"invalid literal for int() with base 10: 'POISON_NOT_INT'\")",
+        "ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'"
+      ]
+    }
+  ],
+  "infinite_loop_reproduced_across_3_recoveries": true,
+  "snapshot_at_infinite_loop_proof": {
+    "timestamp_utc": "2026-12-09T06:20:03Z",
+    "job": {
+      "id": "ac1820b7-41f6-4a08-b56f-972c81edd306",
+      "student_id": "24111471-74ed-4fd5-9c5d-045f47b30bab",
+      "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+      "attempt_id": "24c8937e-912d-4b5a-b6f8-6bd66c3b698b",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "RUNNING",
+      "retry_count": 0,
+      "fingerprint": null,
+      "error_message": null,
+      "locked_at": "2026-12-09T06:20:00.829427+00:00",
+      "completed_at": null,
+      "created_at": "2026-12-09T05:58:30.132197+00:00",
+      "updated_at": "2026-12-09T06:20:00.829427+00:00",
+      "result_summary": null
+    },
+    "mastery": [],
+    "mastery_count": 0,
+    "learning_paths": [],
+    "learning_paths_count": 0,
+    "learning_path_items": [],
+    "learning_path_items_count": 0
+  },
+  "cleanup_note": "After capturing all 4 crash cycles (Cycle 0..3) proving infinite loop without touching ai_analysis_jobs.status/retry_count, restored P6_C34_5_Class_Poison.settings via Teacher PATCH API so real OutboxSweeperJob could drain Job G cleanly before subsequent checkpoints.",
+  "settled_job_after_cleanup": {
+    "id": "ac1820b7-41f6-4a08-b56f-972c81edd306",
+    "student_id": "24111471-74ed-4fd5-9c5d-045f47b30bab",
+    "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+    "attempt_id": "24c8937e-912d-4b5a-b6f8-6bd66c3b698b",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "FALLBACK",
+    "retry_count": 0,
+    "fingerprint": "6333ea1ff38626ac0bbbbc2d07d41383f63291aa6bdb505aec1af55a3b3f9a74",
+    "error_message": null,
+    "locked_at": "2026-12-09T06:24:01.01969+00:00",
+    "completed_at": "2026-12-09T06:24:01.022866+00:00",
+    "created_at": "2026-12-09T05:58:30.132197+00:00",
+    "updated_at": "2026-12-09T06:24:01.022866+00:00",
+    "result_summary": {
+      "source": "RULE_BASED",
+      "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+      "items_count": 3,
+      "fallback_used": true,
+      "root_gaps_count": 0,
+      "learning_path_id": "40a5e5e0-0b4c-4b5a-a762-4ef07554bf0a",
+      "validation_notes": [],
+      "shaky_topics_count": 0,
+      "recommendation_types": [
+        "DIAGNOSTIC_ASSESSMENT",
+        "DIAGNOSTIC_ASSESSMENT",
+        "DIAGNOSTIC_ASSESSMENT"
+      ],
+      "dag_validation_status": "VALID",
+      "downstream_gaps_count": 0,
+      "insufficient_data_count": 3
+    }
+  },
+  "snapshot_post_cleanup": {
+    "timestamp_utc": "2026-12-09T06:24:01Z",
+    "job": {
+      "id": "ac1820b7-41f6-4a08-b56f-972c81edd306",
+      "student_id": "24111471-74ed-4fd5-9c5d-045f47b30bab",
+      "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+      "attempt_id": "24c8937e-912d-4b5a-b6f8-6bd66c3b698b",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "FALLBACK",
+      "retry_count": 0,
+      "fingerprint": "6333ea1ff38626ac0bbbbc2d07d41383f63291aa6bdb505aec1af55a3b3f9a74",
+      "error_message": null,
+      "locked_at": "2026-12-09T06:24:01.01969+00:00",
+      "completed_at": "2026-12-09T06:24:01.022866+00:00",
+      "created_at": "2026-12-09T05:58:30.132197+00:00",
+      "updated_at": "2026-12-09T06:24:01.022866+00:00",
+      "result_summary": {
+        "source": "RULE_BASED",
+        "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+        "items_count": 3,
+        "fallback_used": true,
+        "root_gaps_count": 0,
+        "learning_path_id": "40a5e5e0-0b4c-4b5a-a762-4ef07554bf0a",
+        "validation_notes": [],
+        "shaky_topics_count": 0,
+        "recommendation_types": [
+          "DIAGNOSTIC_ASSESSMENT",
+          "DIAGNOSTIC_ASSESSMENT",
+          "DIAGNOSTIC_ASSESSMENT"
+        ],
+        "dag_validation_status": "VALID",
+        "downstream_gaps_count": 0,
+        "insufficient_data_count": 3
+      }
+    },
+    "mastery": [
+      {
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.614,
+        "confidence_level": 0.104,
+        "total_attempts": 1,
+        "correct_count": 1,
+        "last_assessed_at": "2026-12-09T06:24:01.022866+00:00"
+      },
+      {
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 0.186,
+        "confidence_level": 0.104,
+        "total_attempts": 1,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T06:24:01.022866+00:00"
+      },
+      {
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.614,
+        "confidence_level": 0.104,
+        "total_attempts": 1,
+        "correct_count": 1,
+        "last_assessed_at": "2026-12-09T06:24:01.022866+00:00"
+      }
+    ],
+    "mastery_count": 3,
+    "learning_paths": [
+      {
+        "id": "40a5e5e0-0b4c-4b5a-a762-4ef07554bf0a",
+        "student_id": "24111471-74ed-4fd5-9c5d-045f47b30bab",
+        "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+        "generated_by_job_id": "ac1820b7-41f6-4a08-b56f-972c81edd306",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "created_at": "2026-12-09T06:24:01.022866+00:00"
+      }
+    ],
+    "learning_paths_count": 1,
+    "learning_path_items": [
+      {
+        "learning_path_id": "40a5e5e0-0b4c-4b5a-a762-4ef07554bf0a",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "40a5e5e0-0b4c-4b5a-a762-4ef07554bf0a",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "40a5e5e0-0b4c-4b5a-a762-4ef07554bf0a",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      }
+    ],
+    "learning_path_items_count": 3
+  },
+  "defect": {
+    "id": "F-11",
+    "severity": "High",
+    "component": "OutboxSweeperJob + Celery Worker + pipeline.py",
+    "status": "Open",
+    "summary": "Unbounded retry / infinite recovery loop on poison job: retry_count stays 0, error_message stays NULL, no MAX_RETRIES -> FAILED transition."
+  },
+  "pre_totals": {
+    "users": 34,
+    "classes": 5,
+    "quizzes": 11,
+    "quiz_attempts": 46,
+    "ai_analysis_jobs": 50,
+    "student_topic_mastery": 81,
+    "learning_paths": 44,
+    "learning_path_items": 132
+  },
+  "post_totals": {
+    "users": 34,
+    "classes": 5,
+    "quizzes": 11,
+    "quiz_attempts": 46,
+    "ai_analysis_jobs": 50,
+    "student_topic_mastery": 84,
+    "learning_paths": 45,
+    "learning_path_items": 135
+  },
+  "verdict": "FAIL"
+}

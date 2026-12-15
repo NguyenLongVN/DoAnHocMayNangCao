@@ -1,0 +1,36 @@
+# Secrets & local environment
+.env
+.env.local
+.env.*.local
+
+# Large raw datasets (Phase 5 ASSISTments CSV & Junyi Parquet ~4.57 GB)
+datasets/
+*.parquet
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+.audit_venv/
+*.egg-info/
+
+# .NET / C#
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Node / Frontend
+node_modules/
+dist/
+build/
+.vite/
+
+# Logs & OS artifacts
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,80 @@
+{
+  "audit_utc": "2026-12-10T03:26:57Z",
+  "source_csv": "datasets/phase7/assistments_2012_2013/2012-2013-data-with-predictions-4-final.csv",
+  "total_rows": 6123270,
+  "unique_problem_log_id": 6123270,
+  "duplicate_problem_log_id": 0,
+  "unique_users_raw": 46674,
+  "unique_skill_ids_raw": 265,
+  "unique_skill_names_raw": 198,
+  "unique_problem_ids_raw": 179999,
+  "null_counts": {
+    "problem_log_id": 0,
+    "user_id": 0,
+    "skill_id": 3411457,
+    "skill": 3493190,
+    "problem_id": 0,
+    "correct": 0,
+    "start_time": 0,
+    "end_time": 0,
+    "original": 0
+  },
+  "correctness_audit_raw": {
+    "invalid_or_null_count": 0,
+    "value_distribution_top15": {
+      "1.0": 4141564,
+      "0.0": 1976383,
+      "0.5": 2395,
+      "0.75": 1629,
+      "0.25": 1211,
+      "0.6": 24,
+      "0.975": 24,
+      "0.85": 10,
+      "0.65": 10,
+      "0.95": 9,
+      "0.875": 6,
+      "0.625": 4,
+      "0.375": 1
+    }
+  },
+  "timestamp_audit_raw": {
+    "invalid_or_null_start_time": 0,
+    "invalid_or_null_end_time": 0,
+    "end_before_start_count": 727,
+    "min_start_time_utc": "2012-09-01T00:00:06",
+    "max_start_time_utc": "2013-08-31T23:59:57"
+  },
+  "eligible_valid_rows": {
+    "count": 2711813,
+    "dropped_rows": 3411457,
+    "retained_pct": 44.287,
+    "unique_users": 29018,
+    "unique_skill_ids": 265,
+    "duplicate_logical_rows": 0,
+    "out_of_order_vs_csv_within_seq": 1164103,
+    "exact_1": 1885667,
+    "exact_0": 825935,
+    "fractional": 211,
+    "correct_mean": 0.695402,
+    "interactions_per_student": {
+      "min": 1.0,
+      "p25": 11.0,
+      "median": 36.0,
+      "mean": 93.452788,
+      "p75": 104.0,
+      "p90": 247.0,
+      "p95": 399.0,
+      "max": 2089.0
+    },
+    "interactions_per_skill": {
+      "min": 1.0,
+      "p25": 265.0,
+      "median": 1490.0,
+      "mean": 10233.256604,
+      "p75": 11894.0,
+      "p90": 24688.2,
+      "p95": 43736.2,
+      "max": 192976.0
+    }
+  }
+}

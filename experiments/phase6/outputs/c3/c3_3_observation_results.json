@@ -1,0 +1,417 @@
+{
+  "checkpoint": "C3.3-observations",
+  "timestamp_utc": "2026-12-09T04:29:12.405069+00:00",
+  "fixtures": {
+    "teacher_id": "5a8c4881-4854-4dd4-a8dd-eff567d88dca",
+    "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+    "student_a": {
+      "id": "a6897fc2-abf0-462a-91fc-e8d7eec09d71",
+      "email": "phase6_c33_student_a@gmail.com"
+    },
+    "student_b": {
+      "id": "516c26b9-e27e-4a46-bc9d-09b4a062f8e2",
+      "email": "phase6_c33_student_b@gmail.com"
+    },
+    "student_c": {
+      "id": "04398174-566d-4ec9-8dac-911373365c79",
+      "email": "phase6_c33_student_c@gmail.com"
+    },
+    "quiz_multi_id": "d2d82188-852c-453f-8857-bfb0692d2949",
+    "quiz_boundary_id": "045b5b72-316c-4246-95a8-484078042696",
+    "topics": {
+      "T1": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+      "T2": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+      "T3": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa"
+    }
+  },
+  "TC-3.3-05_and_06_boundary_and_fractional": [
+    {
+      "attempt_id": "93794088-4d89-4c0d-b45f-02531fd90cf8",
+      "answer_id": "8ea98a48-e3bd-48e1-b7b7-1ff1fb2ef589",
+      "submit_response": {
+        "attemptId": "93794088-4d89-4c0d-b45f-02531fd90cf8",
+        "status": "SUBMITTED",
+        "submitReason": "MANUAL",
+        "finalScore": 0,
+        "needsManualGrading": true,
+        "submittedAt": "2026-12-09T04:29:08.734987+00:00"
+      },
+      "grade_response": {
+        "answerId": "8ea98a48-e3bd-48e1-b7b7-1ff1fb2ef589",
+        "awardedPoints": 6.9,
+        "finalScore": 6.9,
+        "needsManualGrading": false
+      },
+      "job": {
+        "id": "0796b123-a429-48aa-8f95-ea0165e29b2f",
+        "student_id": "04398174-566d-4ec9-8dac-911373365c79",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "attempt_id": "93794088-4d89-4c0d-b45f-02531fd90cf8",
+        "status": "FALLBACK",
+        "retry_count": 0,
+        "fingerprint": "3b1c8fdd58cf6d367306a3e046854a2c3f5b9dbb561f7503ea1b3462b2896c32",
+        "result_summary": {
+          "source": "RULE_BASED",
+          "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+          "items_count": 3,
+          "fallback_used": true,
+          "root_gaps_count": 0,
+          "learning_path_id": "44133b52-7ac3-456d-96f4-cd06a5deba7e",
+          "validation_notes": [],
+          "shaky_topics_count": 0,
+          "recommendation_types": [
+            "DIAGNOSTIC_ASSESSMENT",
+            "DIAGNOSTIC_ASSESSMENT",
+            "DIAGNOSTIC_ASSESSMENT"
+          ],
+          "dag_validation_status": "VALID",
+          "downstream_gaps_count": 0,
+          "insufficient_data_count": 3
+        },
+        "error_message": null,
+        "locked_at": "2026-12-09T04:29:08.93054+00:00",
+        "completed_at": "2026-12-09T04:29:08.933489+00:00",
+        "created_at": "2026-12-09T04:29:08.73262+00:00"
+      },
+      "label": "boundary_0.69",
+      "awarded_points": 6.9,
+      "mastery_after": [
+        {
+          "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+          "mastery_score": 0.25,
+          "previous_mastery_score": null,
+          "trend": 0.0,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.0,
+          "total_attempts": 0,
+          "correct_count": 0,
+          "last_assessed_at": "2026-12-09T04:29:08.933489+00:00",
+          "updated_at": "2026-12-09T04:29:08.933489+00:00"
+        },
+        {
+          "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+          "mastery_score": 0.25,
+          "previous_mastery_score": null,
+          "trend": 0.0,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.0,
+          "total_attempts": 0,
+          "correct_count": 0,
+          "last_assessed_at": "2026-12-09T04:29:08.933489+00:00",
+          "updated_at": "2026-12-09T04:29:08.933489+00:00"
+        },
+        {
+          "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+          "mastery_score": 0.186,
+          "previous_mastery_score": null,
+          "trend": 0.0,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.104,
+          "total_attempts": 1,
+          "correct_count": 0,
+          "last_assessed_at": "2026-12-09T04:29:08.933489+00:00",
+          "updated_at": "2026-12-09T04:29:08.933489+00:00"
+        }
+      ]
+    },
+    {
+      "attempt_id": "58beeece-b31e-4ccd-b69c-76ed517bb2e0",
+      "answer_id": "92275ee1-983d-406e-aa6d-c70acd4ade6d",
+      "submit_response": {
+        "attemptId": "58beeece-b31e-4ccd-b69c-76ed517bb2e0",
+        "status": "SUBMITTED",
+        "submitReason": "MANUAL",
+        "finalScore": 0,
+        "needsManualGrading": true,
+        "submittedAt": "2026-12-09T04:29:09.236507+00:00"
+      },
+      "grade_response": {
+        "answerId": "92275ee1-983d-406e-aa6d-c70acd4ade6d",
+        "awardedPoints": 7.0,
+        "finalScore": 7.0,
+        "needsManualGrading": false
+      },
+      "job": {
+        "id": "3d76db8a-f452-4f21-86f2-9ec031407abe",
+        "student_id": "04398174-566d-4ec9-8dac-911373365c79",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "attempt_id": "58beeece-b31e-4ccd-b69c-76ed517bb2e0",
+        "status": "FALLBACK",
+        "retry_count": 0,
+        "fingerprint": "595f6eb87792ca617c8db3efcd4e6647c0bfaae7cdfb4f16c5851c7db6cc0304",
+        "result_summary": {
+          "source": "RULE_BASED",
+          "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+          "items_count": 3,
+          "fallback_used": true,
+          "root_gaps_count": 0,
+          "learning_path_id": "37db1e1e-83e9-4676-a59c-037619a00179",
+          "validation_notes": [],
+          "shaky_topics_count": 0,
+          "recommendation_types": [
+            "DIAGNOSTIC_ASSESSMENT",
+            "DIAGNOSTIC_ASSESSMENT",
+            "DIAGNOSTIC_ASSESSMENT"
+          ],
+          "dag_validation_status": "VALID",
+          "downstream_gaps_count": 0,
+          "insufficient_data_count": 3
+        },
+        "error_message": null,
+        "locked_at": "2026-12-09T04:29:09.428897+00:00",
+        "completed_at": "2026-12-09T04:29:09.433736+00:00",
+        "created_at": "2026-12-09T04:29:09.234942+00:00"
+      },
+      "label": "boundary_0.70",
+      "awarded_points": 7.0,
+      "mastery_after": [
+        {
+          "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+          "mastery_score": 0.25,
+          "previous_mastery_score": null,
+          "trend": 0.0,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.0,
+          "total_attempts": 0,
+          "correct_count": 0,
+          "last_assessed_at": "2026-12-09T04:29:09.433736+00:00",
+          "updated_at": "2026-12-09T04:29:09.433736+00:00"
+        },
+        {
+          "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+          "mastery_score": 0.25,
+          "previous_mastery_score": null,
+          "trend": 0.0,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.0,
+          "total_attempts": 0,
+          "correct_count": 0,
+          "last_assessed_at": "2026-12-09T04:29:09.433736+00:00",
+          "updated_at": "2026-12-09T04:29:09.433736+00:00"
+        },
+        {
+          "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+          "mastery_score": 0.534,
+          "previous_mastery_score": 0.186,
+          "trend": 0.348,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.265,
+          "total_attempts": 2,
+          "correct_count": 1,
+          "last_assessed_at": "2026-12-09T04:29:09.433736+00:00",
+          "updated_at": "2026-12-09T04:29:09.433736+00:00"
+        }
+      ]
+    },
+    {
+      "attempt_id": "9ae92112-1023-4837-9e25-8a522f927797",
+      "answer_id": "5f827366-6834-4ab9-9a2a-b0e97f0da525",
+      "submit_response": {
+        "attemptId": "9ae92112-1023-4837-9e25-8a522f927797",
+        "status": "SUBMITTED",
+        "submitReason": "MANUAL",
+        "finalScore": 0,
+        "needsManualGrading": true,
+        "submittedAt": "2026-12-09T04:29:09.7355948+00:00"
+      },
+      "grade_response": {
+        "answerId": "5f827366-6834-4ab9-9a2a-b0e97f0da525",
+        "awardedPoints": 7.1,
+        "finalScore": 7.1,
+        "needsManualGrading": false
+      },
+      "job": {
+        "id": "5c742f8d-3d66-468b-a556-b346c55698da",
+        "student_id": "04398174-566d-4ec9-8dac-911373365c79",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "attempt_id": "9ae92112-1023-4837-9e25-8a522f927797",
+        "status": "FALLBACK",
+        "retry_count": 0,
+        "fingerprint": "774f983fb6fa9ec2803ac8d02f20e8648112d239f32f93d8d1ed9cda1c978214",
+        "result_summary": {
+          "source": "RULE_BASED",
+          "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+          "items_count": 3,
+          "fallback_used": true,
+          "root_gaps_count": 0,
+          "learning_path_id": "8c8c5a44-0a5f-43b2-8cf2-fc8daf3b9235",
+          "validation_notes": [],
+          "shaky_topics_count": 0,
+          "recommendation_types": [
+            "MAINTENANCE",
+            "DIAGNOSTIC_ASSESSMENT",
+            "DIAGNOSTIC_ASSESSMENT"
+          ],
+          "dag_validation_status": "VALID",
+          "downstream_gaps_count": 0,
+          "insufficient_data_count": 2
+        },
+        "error_message": null,
+        "locked_at": "2026-12-09T04:29:09.933016+00:00",
+        "completed_at": "2026-12-09T04:29:09.936177+00:00",
+        "created_at": "2026-12-09T04:29:09.734105+00:00"
+      },
+      "label": "boundary_0.71",
+      "awarded_points": 7.1,
+      "mastery_after": [
+        {
+          "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+          "mastery_score": 0.25,
+          "previous_mastery_score": null,
+          "trend": 0.0,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.0,
+          "total_attempts": 0,
+          "correct_count": 0,
+          "last_assessed_at": "2026-12-09T04:29:09.936177+00:00",
+          "updated_at": "2026-12-09T04:29:09.936177+00:00"
+        },
+        {
+          "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+          "mastery_score": 0.25,
+          "previous_mastery_score": null,
+          "trend": 0.0,
+          "consecutive_strong_count": 0,
+          "confidence_level": 0.0,
+          "total_attempts": 0,
+          "correct_count": 0,
+          "last_assessed_at": "2026-12-09T04:29:09.936177+00:00",
+          "updated_at": "2026-12-09T04:29:09.936177+00:00"
+        },
+        {
+          "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+          "mastery_score": 0.834,
+          "previous_mastery_score": 0.534,
+          "trend": 0.3,
+          "consecutive_strong_count": 1,
+          "confidence_level": 0.329,
+          "total_attempts": 3,
+          "correct_count": 2,
+          "last_assessed_at": "2026-12-09T04:29:09.936177+00:00",
+          "updated_at": "2026-12-09T04:29:09.936177+00:00"
+        }
+      ]
+    }
+  ],
+  "TC-3.3-08_dedup_normalizer": {
+    "skipped_duplicate_count": 1,
+    "valid_obs_count": 1,
+    "total_attempts": 1,
+    "correct_count": 1,
+    "mastery_score": 0.614,
+    "confidence_level": 0.104
+  },
+  "TC-3.3-09_invalid_status_filtering": {
+    "voided_attempt_id": "9e931715-c016-4c2a-942e-5f887520fa84",
+    "void_api_status": 200,
+    "ungraded_needs_manual_attempt_id": "f209f62c-510b-4f48-af03-d3f91c0f6ac5",
+    "in_progress_attempt_id": "3235024f-7dda-4517-bb15-fe730226e110",
+    "recalculate_job": {
+      "id": "ec72b338-2c03-42db-825f-968f66c032cb",
+      "student_id": "04398174-566d-4ec9-8dac-911373365c79",
+      "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+      "attempt_id": null,
+      "status": "FALLBACK",
+      "retry_count": 0,
+      "fingerprint": "774f983fb6fa9ec2803ac8d02f20e8648112d239f32f93d8d1ed9cda1c978214",
+      "result_summary": {
+        "source": "RULE_BASED",
+        "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+        "items_count": 3,
+        "fallback_used": true,
+        "root_gaps_count": 0,
+        "learning_path_id": "f4bbbc2a-fd8a-43a2-9b04-95022b355667",
+        "validation_notes": [],
+        "shaky_topics_count": 0,
+        "recommendation_types": [
+          "MAINTENANCE",
+          "DIAGNOSTIC_ASSESSMENT",
+          "DIAGNOSTIC_ASSESSMENT"
+        ],
+        "dag_validation_status": "VALID",
+        "downstream_gaps_count": 0,
+        "insufficient_data_count": 2
+      },
+      "error_message": null,
+      "locked_at": "2026-12-09T04:29:11.249238+00:00",
+      "completed_at": "2026-12-09T04:29:11.252146+00:00",
+      "created_at": "2026-12-09T04:29:11.232682+00:00"
+    },
+    "mastery_after_before_void": [
+      {
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.25,
+        "previous_mastery_score": null,
+        "trend": 0.0,
+        "consecutive_strong_count": 0,
+        "confidence_level": 0.0,
+        "total_attempts": 0,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T04:29:10.397246+00:00",
+        "updated_at": "2026-12-09T04:29:10.397246+00:00"
+      },
+      {
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 0.25,
+        "previous_mastery_score": null,
+        "trend": 0.0,
+        "consecutive_strong_count": 0,
+        "confidence_level": 0.0,
+        "total_attempts": 0,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T04:29:10.397246+00:00",
+        "updated_at": "2026-12-09T04:29:10.397246+00:00"
+      },
+      {
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.955,
+        "previous_mastery_score": 0.834,
+        "trend": 0.121,
+        "consecutive_strong_count": 2,
+        "confidence_level": 0.307,
+        "total_attempts": 4,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T04:29:10.397246+00:00",
+        "updated_at": "2026-12-09T04:29:10.397246+00:00"
+      }
+    ],
+    "mastery_after_void_and_filter": [
+      {
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.25,
+        "previous_mastery_score": null,
+        "trend": 0.0,
+        "consecutive_strong_count": 0,
+        "confidence_level": 0.0,
+        "total_attempts": 0,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T04:29:11.252146+00:00",
+        "updated_at": "2026-12-09T04:29:11.252146+00:00"
+      },
+      {
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 0.25,
+        "previous_mastery_score": null,
+        "trend": 0.0,
+        "consecutive_strong_count": 0,
+        "confidence_level": 0.0,
+        "total_attempts": 0,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T04:29:11.252146+00:00",
+        "updated_at": "2026-12-09T04:29:11.252146+00:00"
+      },
+      {
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.834,
+        "previous_mastery_score": 0.534,
+        "trend": 0.3,
+        "consecutive_strong_count": 1,
+        "confidence_level": 0.329,
+        "total_attempts": 3,
+        "correct_count": 2,
+        "last_assessed_at": "2026-12-09T04:29:11.252146+00:00",
+        "updated_at": "2026-12-09T04:29:11.252146+00:00"
+      }
+    ]
+  }
+}

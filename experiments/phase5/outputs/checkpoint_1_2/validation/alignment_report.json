@@ -1,0 +1,15 @@
+{
+  "aligned_rows": 707954,
+  "exact_column_alignment": [
+    "student_id",
+    "student_interaction_index",
+    "skill_id",
+    "interaction_order",
+    "raw_score",
+    "is_fractional",
+    "split"
+  ],
+  "binary_labels_identical": true,
+  "fractional_a_observed_b_unlabeled": true,
+  "fractional_rows_aligned": 24643
+}

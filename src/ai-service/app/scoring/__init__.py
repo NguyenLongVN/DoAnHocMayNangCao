@@ -1,0 +1,93 @@
+"""Phase 1 & Phase 2 BKT Scoring package."""
+
+from app.scoring.bkt_engine import (
+    BktKnowledgeState,
+    BktParams,
+    BktStepTrace,
+    BktThresholds,
+    InvalidBktParameterError,
+    UiKnowledgeClassification,
+    apply_forget,
+    apply_learning_transition,
+    bayesian_update,
+    classify_knowledge_state,
+    compute_bkt_confidence,
+    default_bkt_params,
+    default_bkt_thresholds,
+    step_bkt,
+)
+from app.scoring.normalizer import load_and_normalize_exam_observations, normalize_observations
+from app.scoring.replay import (
+    BktTopicEvaluation,
+    replay_from_observations,
+    replay_from_raw_records,
+    replay_student_class_from_db,
+    replay_topic_bkt,
+)
+from app.scoring.schemas import (
+    ALLOWED_CORRECT_THRESHOLDS,
+    BktObservation,
+    DataQualityIssue,
+    NormalizationResult,
+    QuestionType,
+    RawAnswerRecord,
+    TopicWeightEntry,
+)
+from app.scoring.score_converter import (
+    InvalidScoreError,
+    InvalidThresholdError,
+    compute_raw_score,
+    resolve_threshold,
+    score_to_correct,
+)
+from app.scoring.topic_resolver import MissingPrimaryTopicError, resolve_primary_topic
+from app.scoring.validators import (
+    InvalidTimestampError,
+    is_eligible_backend_record,
+    parse_utc_timestamp,
+    resolve_num_options,
+    validate_raw_score,
+)
+
+__all__ = [
+    "ALLOWED_CORRECT_THRESHOLDS",
+    "BktKnowledgeState",
+    "BktObservation",
+    "BktParams",
+    "BktStepTrace",
+    "BktThresholds",
+    "BktTopicEvaluation",
+    "DataQualityIssue",
+    "InvalidBktParameterError",
+    "InvalidScoreError",
+    "InvalidThresholdError",
+    "InvalidTimestampError",
+    "MissingPrimaryTopicError",
+    "NormalizationResult",
+    "QuestionType",
+    "RawAnswerRecord",
+    "TopicWeightEntry",
+    "UiKnowledgeClassification",
+    "apply_forget",
+    "apply_learning_transition",
+    "bayesian_update",
+    "classify_knowledge_state",
+    "compute_bkt_confidence",
+    "compute_raw_score",
+    "default_bkt_params",
+    "default_bkt_thresholds",
+    "is_eligible_backend_record",
+    "load_and_normalize_exam_observations",
+    "normalize_observations",
+    "parse_utc_timestamp",
+    "replay_from_observations",
+    "replay_from_raw_records",
+    "replay_student_class_from_db",
+    "replay_topic_bkt",
+    "resolve_num_options",
+    "resolve_primary_topic",
+    "resolve_threshold",
+    "score_to_correct",
+    "step_bkt",
+    "validate_raw_score",
+]

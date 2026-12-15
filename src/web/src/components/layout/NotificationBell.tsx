@@ -1,0 +1,149 @@
+import { useEffect, useState } from 'react';
+import { Bell, Check } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { API_BASE_URL, apiFetch } from '../../lib/api-client';
+import { formatDateTimeVi } from '../../lib/pkce';
+import { useAuthStore } from '../../stores/authStore';
+
+interface NotificationItem {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export function NotificationBell() {
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [sseConnected, setSseConnected] = useState(false);
+
+  const listQuery = useQuery({
+    queryKey: ['notifications'],
+    queryFn: () => apiFetch<NotificationItem[]>('/api/v1/notifications'),
+    enabled: Boolean(accessToken),
+    // Auto-fallback to 15s polling when SSE is not connected
+    refetchInterval: sseConnected ? false : 15_000,
+  });
+
+  useEffect(() => {
+    if (!accessToken) return;
+    const abort = new AbortController();
+    let reconnectTimer: number | undefined;
+
+    const connectSse = async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/v1/notifications/stream`, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          credentials: 'include',
+          signal: abort.signal,
+        });
+        if (!res.ok || !res.body) {
+          setSseConnected(false);
+          return;
+        }
+        setSseConnected(true);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (!abort.signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() ?? '';
+          for (const frame of frames) {
+            if (frame.includes('data:') && !frame.includes('"CONNECTED"')) {
+              void qc.invalidateQueries({ queryKey: ['notifications'] });
+            }
+          }
+        }
+      } catch {
+        // Fallback to 15s polling automatically
+      } finally {
+        setSseConnected(false);
+        if (!abort.signal.aborted) {
+          reconnectTimer = window.setTimeout(() => void connectSse(), 15_000);
+        }
+      }
+    };
+
+    void connectSse();
+    return () => {
+      abort.abort();
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+    };
+  }, [accessToken, qc]);
+
+  const items = listQuery.data ?? [];
+  const unreadCount = items.filter((n) => !n.isRead).length;
+
+  const markRead = async (id: string) => {
+    await apiFetch(`/api/v1/notifications/${id}/read`, { method: 'PATCH' });
+    void qc.invalidateQueries({ queryKey: ['notifications'] });
+  };
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label={`Thông báo (${unreadCount} chưa đọc)`}
+        aria-expanded={open}
+        className="relative rounded-lg p-2 text-[#334155] hover:bg-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+      >
+        <Bell className="h-5 w-5" aria-hidden="true" />
+        {unreadCount > 0 && (
+          <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#B91C1C] px-1 text-[10px] font-bold text-white tabular-nums">
+            {unreadCount}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div
+          role="region"
+          aria-label="Danh sách thông báo"
+          className="absolute right-0 z-40 mt-2 w-80 max-w-[90vw] rounded-xl border border-[#E2E8F0] bg-white shadow-xl"
+        >
+          <div className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-2.5">
+            <span className="text-sm font-semibold text-[#0F172A]">Thông báo</span>
+            <span className="text-[11px] text-[#64748B]">
+              {sseConnected ? 'Trực tiếp (SSE)' : 'Tự động đồng bộ'}
+            </span>
+          </div>
+          <div className="max-h-80 divide-y divide-[#E2E8F0] overflow-y-auto">
+            {items.length === 0 ? (
+              <p className="p-4 text-center text-xs text-[#64748B]">Chưa có thông báo nào.</p>
+            ) : (
+              items.map((n) => (
+                <div key={n.id} className={`p-3 ${n.isRead ? 'bg-white' : 'bg-[#EFF6FF]/60'}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs font-semibold text-[#0F172A]">{n.title}</p>
+                    {!n.isRead && (
+                      <button
+                        type="button"
+                        onClick={() => void markRead(n.id)}
+                        aria-label="Đánh dấu đã đọc"
+                        className="rounded p-1 text-[#1D4ED8] hover:bg-[#DBEAFE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                      >
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-xs text-[#475569]">{n.body}</p>
+                  <p className="mt-1 font-mono-num text-[10px] text-[#64748B]">
+                    {formatDateTimeVi(n.createdAt)}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

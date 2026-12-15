@@ -1,0 +1,219 @@
+{
+  "checkpoint": "C3.4.3-teacher-student-rbac",
+  "timestamp_utc": "2026-12-09T04:55:03.699526+00:00",
+  "fixtures": {
+    "class_lp_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "teacher_a_id": "8f889087-89d9-4e57-b255-6a7d2c84fbc1",
+    "teacher_b_id": "8f5ccf48-b699-4a52-84fe-9dd22a0640f2",
+    "outsider_id": "84fad69c-1c92-4f98-be8a-18f78f2ef067",
+    "stu1_id": "33cff262-97b4-4a3e-8a75-93a7ccd46181",
+    "stu2_id": "821f578b-9be6-4ae0-b777-38dfd0cc50ef",
+    "lp1a_id": "1188a467-accc-4f96-8685-31923ff98c86",
+    "lp1b_id": "7804ffc9-53ae-4ee3-8976-a199764144d0",
+    "lp2a_id": "9168c6b0-afa3-4679-a416-d5f7bcaad827",
+    "lp2b_id": "b18848c3-1055-4584-8599-c1a3b7d8cdce"
+  },
+  "test_cases": {
+    "TC-3.4.3-01_teacher_list_draft": {
+      "http_status": 200,
+      "contains_lp1a_lp1b_lp2a": true,
+      "pass": true
+    },
+    "TC-3.4.3-02_teacher_edit_and_concurrency": {
+      "edit_ok_status": 200,
+      "edit_ok_source": "TEACHER_EDITED",
+      "edit_ok_row_version": 2,
+      "stale_edit_status": 409,
+      "pass": true
+    },
+    "TC-3.4.3-03_publish_and_supersede": {
+      "pub1a_status": 200,
+      "stu1_sees_1a": "1188a467-accc-4f96-8685-31923ff98c86",
+      "pub1b_status": 200,
+      "stu1_sees_1b": "7804ffc9-53ae-4ee3-8976-a199764144d0",
+      "lp1a_db_status_after_1b": "SUPERSEDED",
+      "lp1b_db_status": "PUBLISHED",
+      "pass": true
+    },
+    "TC-3.4.3-04_double_publish_behavior": {
+      "second_publish_http_status": 200,
+      "published_count_after": 1,
+      "observation": "PublishLearningPathAsync is idempotent on already-PUBLISHED path (200 OK without duplicating or self-superseding).",
+      "pass": true
+    },
+    "TC-3.4.3-05_reject_and_publish_rejected_check": {
+      "reject_status": 200,
+      "status_after_reject": "REJECTED",
+      "stu2_view_when_no_published": {
+        "path": null,
+        "items": []
+      },
+      "publish_rejected_http_status": 200,
+      "status_after_publish_rejected": "PUBLISHED",
+      "defect_detected": true,
+      "pass": true
+    },
+    "TC-3.4.3-06_wrong_teacher_and_403_vs_404": {
+      "teacher_b_list": 403,
+      "teacher_b_edit": 403,
+      "teacher_b_publish": 403,
+      "teacher_b_reject": 403,
+      "teacher_nonexistent_path_status": 403,
+      "admin_nonexistent_path_status": 404,
+      "pass": true
+    },
+    "TC-3.4.3-07_draft_not_visible_to_student": {
+      "http_status": 200,
+      "body": {
+        "path": null,
+        "items": []
+      },
+      "pass": true
+    },
+    "TC-3.4.3-08_student_own_published_actions": {
+      "item_status_update_http": 200,
+      "item_status_value": "IN_PROGRESS",
+      "practice_start_http": 200,
+      "practice_mode": "PRACTICE",
+      "pass": true
+    },
+    "TC-3.4.3-09_cross_student_idor": {
+      "stu2_update_stu1_item": 403,
+      "stu2_practice_stu1_item": 403,
+      "pass": true
+    },
+    "TC-3.4.3-10_student_calls_teacher_endpoints": {
+      "list": 403,
+      "edit": 403,
+      "publish": 403,
+      "reject": 403,
+      "pass": true
+    },
+    "TC-3.4.3-11_outsider_and_query_tampering": {
+      "outsider_my_lp": 403,
+      "outsider_my_progress": 403,
+      "outsider_teacher_list": 403,
+      "query_param_tamper_status": 200,
+      "query_param_tamper_path": null,
+      "pass": true
+    },
+    "TC-3.4.3-12_anonymous_requests": {
+      "anon_my_lp": 401,
+      "anon_teacher_list": 401,
+      "anon_publish": 401,
+      "anon_item_status": 401,
+      "pass": true
+    }
+  },
+  "isolation_after": {
+    "containers": [
+      {
+        "name": "aiclassroom-ai-service",
+        "service": "ai-service",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-ai-worker",
+        "service": "ai-worker",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-api",
+        "service": "api",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-postgres",
+        "service": "postgres",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-redis",
+        "service": "redis",
+        "state": "running",
+        "health": "healthy"
+      }
+    ],
+    "all_healthy": true,
+    "api_health": {
+      "status_code": 200,
+      "body": {
+        "status": "Healthy",
+        "totalDurationMs": 0.9215,
+        "checks": [
+          {
+            "name": "postgresql",
+            "status": "Healthy",
+            "durationMs": 0.4454,
+            "error": null
+          },
+          {
+            "name": "redis",
+            "status": "Healthy",
+            "durationMs": 0.8213,
+            "error": null
+          }
+        ]
+      }
+    },
+    "ai_health": {
+      "status_code": 200,
+      "body": {
+        "status": "ok",
+        "service": "ai-service"
+      }
+    },
+    "celery_ping_ok": true,
+    "celery_has_analyze_task": true,
+    "ai_service_current_db": "aiclassroom_phase6_test",
+    "ai_worker_current_db": "aiclassroom_phase6_test",
+    "pg_stat_activity_summary": [
+      {
+        "datname": "aiclassroom_phase6_test",
+        "state": "idle",
+        "cnt": 5
+      }
+    ],
+    "redis_db_keys": {
+      "db_0": 90,
+      "db_1": 3,
+      "db_2": 28,
+      "db_3": 16,
+      "db_4": 3,
+      "db_5": 33
+    },
+    "old_db": {
+      "ai_jobs_by_status": [
+        {
+          "status": "CANCELLED",
+          "cnt": 6
+        },
+        {
+          "status": "PENDING",
+          "cnt": 22
+        }
+      ],
+      "learning_paths_count": 9,
+      "phase6_leak_count": 0
+    },
+    "bkt_runtime": {
+      "p_l0": 0.25,
+      "p_t": 0.15,
+      "p_g": 0.25,
+      "p_s": 0.1,
+      "p_f": 0.03,
+      "correct_threshold": 0.7
+    },
+    "bkt_matches_baseline": true,
+    "gemini": {
+      "live_status": "BLOCKED / NOT RUN",
+      "key_set": false,
+      "model": "gemini-2.5-flash"
+    }
+  },
+  "all_pass": true
+}

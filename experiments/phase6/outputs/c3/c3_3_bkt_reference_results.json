@@ -1,0 +1,611 @@
+{
+  "checkpoint": "C3.3-independent-bkt-reference",
+  "timestamp_utc": "2026-12-09T04:29:45.254899+00:00",
+  "runtime_parameters": {
+    "p_l0": 0.25,
+    "p_t": 0.15,
+    "p_g": 0.25,
+    "p_s": 0.1,
+    "p_f": 0.03,
+    "correct_threshold": 0.7
+  },
+  "tolerance": 1e-06,
+  "rounding_note": "Production replay rounds per-batch stored mastery_score and confidence_level to 3 decimal places while preserving full float64 precision internally across steps.",
+  "comparisons": [
+    {
+      "student_label": "P6_C33_Student_A",
+      "student_id": "a6897fc2-abf0-462a-91fc-e8d7eec09d71",
+      "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+      "source_ids": [
+        "bbfeb186-7c27-4da6-aa60-afaaa22f007b",
+        "8f982c21-38a3-4ece-bb48-53af02953582",
+        "1860368b-a406-4c0f-895a-55901712b516"
+      ],
+      "raw_observations": [
+        {
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 0.0,
+          "submitted_at_utc": "2026-12-09T04:29:03.934544+00:00"
+        },
+        {
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 1.8e-05,
+          "submitted_at_utc": "2026-12-09T04:29:05.476504+00:00"
+        },
+        {
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 1.8e-05,
+          "submitted_at_utc": "2026-12-09T04:29:07.013206+00:00"
+        }
+      ],
+      "step_traces": [
+        {
+          "source_id": "bbfeb186-7c27-4da6-aa60-afaaa22f007b",
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 0.0,
+          "p_before": 0.25,
+          "p_after_forget": 0.25,
+          "p_posterior": 0.54545455,
+          "p_after_learn": 0.61363636
+        },
+        {
+          "source_id": "8f982c21-38a3-4ece-bb48-53af02953582",
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 1.8e-05,
+          "p_before": 0.61363636,
+          "p_after_forget": 0.61363603,
+          "p_posterior": 0.85113817,
+          "p_after_learn": 0.87346745
+        },
+        {
+          "source_id": "1860368b-a406-4c0f-895a-55901712b516",
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 1.8e-05,
+          "p_before": 0.87346745,
+          "p_after_forget": 0.87346697,
+          "p_posterior": 0.96131688,
+          "p_after_learn": 0.96711935
+        }
+      ],
+      "expected_mastery_unrounded": 0.96711935,
+      "expected_mastery_rounded_3": 0.967,
+      "actual_mastery": 0.967,
+      "abs_error_mastery": 0.0,
+      "expected_prev_mastery": 0.873,
+      "actual_prev_mastery": 0.873,
+      "expected_confidence": 0.333,
+      "actual_confidence": 0.333,
+      "abs_error_confidence": 0.0,
+      "expected_attempts": 3,
+      "actual_attempts": 3,
+      "expected_correct_count": 3,
+      "actual_correct_count": 3,
+      "latest_submitted_at_utc": "2026-12-09T04:29:07.013206+00:00",
+      "actual_db_last_assessed_at": "2026-12-09T04:29:07.024159+00:00",
+      "verdict": "PASS"
+    },
+    {
+      "student_label": "P6_C33_Student_A",
+      "student_id": "a6897fc2-abf0-462a-91fc-e8d7eec09d71",
+      "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+      "source_ids": [
+        "fdf08e02-57e9-4193-833e-165ca2ea0169",
+        "a3517916-dc4d-41d6-9e92-e3e8714568f0",
+        "f6ac8970-e355-472f-bd53-cc5776b7c42c"
+      ],
+      "raw_observations": [
+        {
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 0.0,
+          "submitted_at_utc": "2026-12-09T04:29:03.934544+00:00"
+        },
+        {
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 1.8e-05,
+          "submitted_at_utc": "2026-12-09T04:29:05.476504+00:00"
+        },
+        {
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 1.8e-05,
+          "submitted_at_utc": "2026-12-09T04:29:07.013206+00:00"
+        }
+      ],
+      "step_traces": [
+        {
+          "source_id": "fdf08e02-57e9-4193-833e-165ca2ea0169",
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 0.0,
+          "p_before": 0.25,
+          "p_after_forget": 0.25,
+          "p_posterior": 0.04255319,
+          "p_after_learn": 0.18617021
+        },
+        {
+          "source_id": "a3517916-dc4d-41d6-9e92-e3e8714568f0",
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 1.8e-05,
+          "p_before": 0.18617021,
+          "p_after_forget": 0.18617011,
+          "p_posterior": 0.02959829,
+          "p_after_learn": 0.17515855
+        },
+        {
+          "source_id": "f6ac8970-e355-472f-bd53-cc5776b7c42c",
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 1.8e-05,
+          "p_before": 0.17515855,
+          "p_after_forget": 0.17515845,
+          "p_posterior": 0.02753427,
+          "p_after_learn": 0.17340413
+        }
+      ],
+      "expected_mastery_unrounded": 0.17340413,
+      "expected_mastery_rounded_3": 0.173,
+      "actual_mastery": 0.173,
+      "abs_error_mastery": 0.0,
+      "expected_prev_mastery": 0.175,
+      "actual_prev_mastery": 0.175,
+      "expected_confidence": 0.333,
+      "actual_confidence": 0.333,
+      "abs_error_confidence": 0.0,
+      "expected_attempts": 3,
+      "actual_attempts": 3,
+      "expected_correct_count": 0,
+      "actual_correct_count": 0,
+      "latest_submitted_at_utc": "2026-12-09T04:29:07.013206+00:00",
+      "actual_db_last_assessed_at": "2026-12-09T04:29:07.024159+00:00",
+      "verdict": "PASS"
+    },
+    {
+      "student_label": "P6_C33_Student_A",
+      "student_id": "a6897fc2-abf0-462a-91fc-e8d7eec09d71",
+      "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+      "source_ids": [
+        "e6ec15e6-03cb-453e-98dc-195037e10f50",
+        "6e4797ff-347f-42d1-a66e-5fca17c9e2ea",
+        "42f14f21-0c20-49df-9f33-b4449e92530b"
+      ],
+      "raw_observations": [
+        {
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 0.0,
+          "submitted_at_utc": "2026-12-09T04:29:03.934544+00:00"
+        },
+        {
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 1.8e-05,
+          "submitted_at_utc": "2026-12-09T04:29:05.476504+00:00"
+        },
+        {
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 1.8e-05,
+          "submitted_at_utc": "2026-12-09T04:29:07.013206+00:00"
+        }
+      ],
+      "step_traces": [
+        {
+          "source_id": "e6ec15e6-03cb-453e-98dc-195037e10f50",
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 0.0,
+          "p_before": 0.25,
+          "p_after_forget": 0.25,
+          "p_posterior": 0.04255319,
+          "p_after_learn": 0.18617021
+        },
+        {
+          "source_id": "6e4797ff-347f-42d1-a66e-5fca17c9e2ea",
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 1.8e-05,
+          "p_before": 0.18617021,
+          "p_after_forget": 0.18617011,
+          "p_posterior": 0.45161274,
+          "p_after_learn": 0.53387083
+        },
+        {
+          "source_id": "42f14f21-0c20-49df-9f33-b4449e92530b",
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 1.8e-05,
+          "p_before": 0.53387083,
+          "p_after_forget": 0.53387053,
+          "p_posterior": 0.80480859,
+          "p_after_learn": 0.8340873
+        }
+      ],
+      "expected_mastery_unrounded": 0.8340873,
+      "expected_mastery_rounded_3": 0.834,
+      "actual_mastery": 0.834,
+      "abs_error_mastery": 0.0,
+      "expected_prev_mastery": 0.534,
+      "actual_prev_mastery": 0.534,
+      "expected_confidence": 0.098,
+      "actual_confidence": 0.098,
+      "abs_error_confidence": 0.0,
+      "expected_attempts": 3,
+      "actual_attempts": 3,
+      "expected_correct_count": 2,
+      "actual_correct_count": 2,
+      "latest_submitted_at_utc": "2026-12-09T04:29:07.013206+00:00",
+      "actual_db_last_assessed_at": "2026-12-09T04:29:07.024159+00:00",
+      "verdict": "PASS"
+    },
+    {
+      "student_label": "P6_C33_Student_B",
+      "student_id": "516c26b9-e27e-4a46-bc9d-09b4a062f8e2",
+      "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+      "source_ids": [
+        "8bdedad3-6f19-465f-902e-d2a8018b7ab1",
+        "f859c188-7d1c-4c80-87d6-80dc5190a43c",
+        "292f19ee-3b63-486d-b9c9-15a96cffd9a7"
+      ],
+      "raw_observations": [
+        {
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 0.0,
+          "submitted_at_utc": "2026-12-09T04:29:07.443274+00:00"
+        },
+        {
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 5e-06,
+          "submitted_at_utc": "2026-12-09T04:29:07.884998+00:00"
+        },
+        {
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 5e-06,
+          "submitted_at_utc": "2026-12-09T04:29:08.301147+00:00"
+        }
+      ],
+      "step_traces": [
+        {
+          "source_id": "8bdedad3-6f19-465f-902e-d2a8018b7ab1",
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 0.0,
+          "p_before": 0.25,
+          "p_after_forget": 0.25,
+          "p_posterior": 0.04255319,
+          "p_after_learn": 0.18617021
+        },
+        {
+          "source_id": "f859c188-7d1c-4c80-87d6-80dc5190a43c",
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 5e-06,
+          "p_before": 0.18617021,
+          "p_after_forget": 0.18617018,
+          "p_posterior": 0.45161286,
+          "p_after_learn": 0.53387093
+        },
+        {
+          "source_id": "292f19ee-3b63-486d-b9c9-15a96cffd9a7",
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 5e-06,
+          "p_before": 0.53387093,
+          "p_after_forget": 0.53387085,
+          "p_posterior": 0.13247943,
+          "p_after_learn": 0.26260752
+        }
+      ],
+      "expected_mastery_unrounded": 0.26260752,
+      "expected_mastery_rounded_3": 0.263,
+      "actual_mastery": 0.263,
+      "abs_error_mastery": 0.0,
+      "expected_prev_mastery": 0.534,
+      "actual_prev_mastery": 0.534,
+      "expected_confidence": 0.098,
+      "actual_confidence": 0.098,
+      "abs_error_confidence": 0.0,
+      "expected_attempts": 3,
+      "actual_attempts": 3,
+      "expected_correct_count": 1,
+      "actual_correct_count": 1,
+      "latest_submitted_at_utc": "2026-12-09T04:29:08.301147+00:00",
+      "actual_db_last_assessed_at": "2026-12-09T04:29:08.313486+00:00",
+      "verdict": "PASS"
+    },
+    {
+      "student_label": "P6_C33_Student_B",
+      "student_id": "516c26b9-e27e-4a46-bc9d-09b4a062f8e2",
+      "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+      "source_ids": [
+        "cfb71e32-68af-46a4-812f-611663867e9f",
+        "994cb728-4001-4a26-8931-f6665b77c1be",
+        "fae2362c-b7a6-48af-b5e7-bb19b1e13fb9"
+      ],
+      "raw_observations": [
+        {
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 0.0,
+          "submitted_at_utc": "2026-12-09T04:29:07.443274+00:00"
+        },
+        {
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 5e-06,
+          "submitted_at_utc": "2026-12-09T04:29:07.884998+00:00"
+        },
+        {
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 5e-06,
+          "submitted_at_utc": "2026-12-09T04:29:08.301147+00:00"
+        }
+      ],
+      "step_traces": [
+        {
+          "source_id": "cfb71e32-68af-46a4-812f-611663867e9f",
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 0.0,
+          "p_before": 0.25,
+          "p_after_forget": 0.25,
+          "p_posterior": 0.54545455,
+          "p_after_learn": 0.61363636
+        },
+        {
+          "source_id": "994cb728-4001-4a26-8931-f6665b77c1be",
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 5e-06,
+          "p_before": 0.61363636,
+          "p_after_forget": 0.61363627,
+          "p_posterior": 0.8511383,
+          "p_after_learn": 0.87346756
+        },
+        {
+          "source_id": "fae2362c-b7a6-48af-b5e7-bb19b1e13fb9",
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 5e-06,
+          "p_before": 0.87346756,
+          "p_after_forget": 0.87346743,
+          "p_posterior": 0.96131703,
+          "p_after_learn": 0.96711948
+        }
+      ],
+      "expected_mastery_unrounded": 0.96711948,
+      "expected_mastery_rounded_3": 0.967,
+      "actual_mastery": 0.967,
+      "abs_error_mastery": 0.0,
+      "expected_prev_mastery": 0.873,
+      "actual_prev_mastery": 0.873,
+      "expected_confidence": 0.333,
+      "actual_confidence": 0.333,
+      "abs_error_confidence": 0.0,
+      "expected_attempts": 3,
+      "actual_attempts": 3,
+      "expected_correct_count": 3,
+      "actual_correct_count": 3,
+      "latest_submitted_at_utc": "2026-12-09T04:29:08.301147+00:00",
+      "actual_db_last_assessed_at": "2026-12-09T04:29:08.313486+00:00",
+      "verdict": "PASS"
+    },
+    {
+      "student_label": "P6_C33_Student_B",
+      "student_id": "516c26b9-e27e-4a46-bc9d-09b4a062f8e2",
+      "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+      "source_ids": [
+        "de86044e-92b1-4d6a-9af4-20d6a4706097",
+        "f4959566-c9a7-40ff-b2a2-0faace9c695d",
+        "f209b593-a539-4348-b658-98aba2fc8f5f"
+      ],
+      "raw_observations": [
+        {
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 0.0,
+          "submitted_at_utc": "2026-12-09T04:29:07.443274+00:00"
+        },
+        {
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 5e-06,
+          "submitted_at_utc": "2026-12-09T04:29:07.884998+00:00"
+        },
+        {
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 5e-06,
+          "submitted_at_utc": "2026-12-09T04:29:08.301147+00:00"
+        }
+      ],
+      "step_traces": [
+        {
+          "source_id": "de86044e-92b1-4d6a-9af4-20d6a4706097",
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 0.0,
+          "p_before": 0.25,
+          "p_after_forget": 0.25,
+          "p_posterior": 0.54545455,
+          "p_after_learn": 0.61363636
+        },
+        {
+          "source_id": "f4959566-c9a7-40ff-b2a2-0faace9c695d",
+          "raw_score": 0.0,
+          "correct": 0,
+          "delta_days": 5e-06,
+          "p_before": 0.61363636,
+          "p_after_forget": 0.61363627,
+          "p_posterior": 0.17475722,
+          "p_after_learn": 0.29854364
+        },
+        {
+          "source_id": "f209b593-a539-4348-b658-98aba2fc8f5f",
+          "raw_score": 1.0,
+          "correct": 1,
+          "delta_days": 5e-06,
+          "p_before": 0.29854364,
+          "p_after_forget": 0.2985436,
+          "p_posterior": 0.60508325,
+          "p_after_learn": 0.66432076
+        }
+      ],
+      "expected_mastery_unrounded": 0.66432076,
+      "expected_mastery_rounded_3": 0.664,
+      "actual_mastery": 0.664,
+      "abs_error_mastery": 0.0,
+      "expected_prev_mastery": 0.299,
+      "actual_prev_mastery": 0.299,
+      "expected_confidence": 0.098,
+      "actual_confidence": 0.098,
+      "abs_error_confidence": 0.0,
+      "expected_attempts": 3,
+      "actual_attempts": 3,
+      "expected_correct_count": 2,
+      "actual_correct_count": 2,
+      "latest_submitted_at_utc": "2026-12-09T04:29:08.301147+00:00",
+      "actual_db_last_assessed_at": "2026-12-09T04:29:08.313486+00:00",
+      "verdict": "PASS"
+    },
+    {
+      "student_label": "P6_C33_Student_C",
+      "student_id": "04398174-566d-4ec9-8dac-911373365c79",
+      "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+      "source_ids": [],
+      "raw_observations": [],
+      "step_traces": [],
+      "expected_mastery_unrounded": 0.25,
+      "expected_mastery_rounded_3": 0.25,
+      "actual_mastery": 0.25,
+      "abs_error_mastery": 0.0,
+      "expected_prev_mastery": null,
+      "actual_prev_mastery": null,
+      "expected_confidence": 0.0,
+      "actual_confidence": 0.0,
+      "abs_error_confidence": 0.0,
+      "expected_attempts": 0,
+      "actual_attempts": 0,
+      "expected_correct_count": 0,
+      "actual_correct_count": 0,
+      "latest_submitted_at_utc": null,
+      "actual_db_last_assessed_at": "2026-12-09T04:29:11.252146+00:00",
+      "verdict": "PASS"
+    },
+    {
+      "student_label": "P6_C33_Student_C",
+      "student_id": "04398174-566d-4ec9-8dac-911373365c79",
+      "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+      "source_ids": [],
+      "raw_observations": [],
+      "step_traces": [],
+      "expected_mastery_unrounded": 0.25,
+      "expected_mastery_rounded_3": 0.25,
+      "actual_mastery": 0.25,
+      "abs_error_mastery": 0.0,
+      "expected_prev_mastery": null,
+      "actual_prev_mastery": null,
+      "expected_confidence": 0.0,
+      "actual_confidence": 0.0,
+      "abs_error_confidence": 0.0,
+      "expected_attempts": 0,
+      "actual_attempts": 0,
+      "expected_correct_count": 0,
+      "actual_correct_count": 0,
+      "latest_submitted_at_utc": null,
+      "actual_db_last_assessed_at": "2026-12-09T04:29:11.252146+00:00",
+      "verdict": "PASS"
+    },
+    {
+      "student_label": "P6_C33_Student_C",
+      "student_id": "04398174-566d-4ec9-8dac-911373365c79",
+      "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+      "source_ids": [
+        "8ea98a48-e3bd-48e1-b7b7-1ff1fb2ef589",
+        "92275ee1-983d-406e-aa6d-c70acd4ade6d",
+        "5f827366-6834-4ab9-9a2a-b0e97f0da525"
+      ],
+      "raw_observations": [
+        {
+          "raw_score": 0.69,
+          "correct": 0,
+          "delta_days": 0.0,
+          "submitted_at_utc": "2026-12-09T04:29:08.734987+00:00"
+        },
+        {
+          "raw_score": 0.7,
+          "correct": 1,
+          "delta_days": 6e-06,
+          "submitted_at_utc": "2026-12-09T04:29:09.236507+00:00"
+        },
+        {
+          "raw_score": 0.71,
+          "correct": 1,
+          "delta_days": 6e-06,
+          "submitted_at_utc": "2026-12-09T04:29:09.735594+00:00"
+        }
+      ],
+      "step_traces": [
+        {
+          "source_id": "8ea98a48-e3bd-48e1-b7b7-1ff1fb2ef589",
+          "raw_score": 0.69,
+          "correct": 0,
+          "delta_days": 0.0,
+          "p_before": 0.25,
+          "p_after_forget": 0.25,
+          "p_posterior": 0.04255319,
+          "p_after_learn": 0.18617021
+        },
+        {
+          "source_id": "92275ee1-983d-406e-aa6d-c70acd4ade6d",
+          "raw_score": 0.7,
+          "correct": 1,
+          "delta_days": 6e-06,
+          "p_before": 0.18617021,
+          "p_after_forget": 0.18617018,
+          "p_posterior": 0.45161285,
+          "p_after_learn": 0.53387092
+        },
+        {
+          "source_id": "5f827366-6834-4ab9-9a2a-b0e97f0da525",
+          "raw_score": 0.71,
+          "correct": 1,
+          "delta_days": 6e-06,
+          "p_before": 0.53387092,
+          "p_after_forget": 0.53387082,
+          "p_posterior": 0.80480877,
+          "p_after_learn": 0.83408745
+        }
+      ],
+      "expected_mastery_unrounded": 0.83408745,
+      "expected_mastery_rounded_3": 0.834,
+      "actual_mastery": 0.834,
+      "abs_error_mastery": 0.0,
+      "expected_prev_mastery": 0.534,
+      "actual_prev_mastery": 0.534,
+      "expected_confidence": 0.329,
+      "actual_confidence": 0.329,
+      "abs_error_confidence": 0.0,
+      "expected_attempts": 3,
+      "actual_attempts": 3,
+      "expected_correct_count": 2,
+      "actual_correct_count": 2,
+      "latest_submitted_at_utc": "2026-12-09T04:29:09.735594+00:00",
+      "actual_db_last_assessed_at": "2026-12-09T04:29:11.252146+00:00",
+      "verdict": "PASS"
+    }
+  ],
+  "all_pass": true
+}

@@ -1,0 +1,449 @@
+{
+  "checkpoint": "C3.4.1-dag-root-gap",
+  "timestamp_utc": "2026-12-09T04:38:14.173127+00:00",
+  "backend_api_guards": {
+    "edges_before_count": 2,
+    "edges_after_count": 2,
+    "edges_unchanged": true,
+    "cycle_reject_http_status": 422,
+    "cycle_reject_body": {
+      "statusCode": 422,
+      "errorCode": "CYCLIC_PREREQUISITE",
+      "message": "Adding this prerequisite would create a cycle or cross-subject dependency in topic DAG.",
+      "requestId": "00-48768ccf079cb1263d7a13a134d30be6-4286d17ea985df2a-00"
+    },
+    "self_loop_reject_http_status": 422,
+    "self_loop_reject_body": {
+      "statusCode": 422,
+      "errorCode": "CYCLIC_PREREQUISITE",
+      "message": "Adding this prerequisite would create a cycle or cross-subject dependency in topic DAG.",
+      "requestId": "00-dde9d77d0b2ad8d97995094e6aca3991-7c7f46c8f184dc00-00"
+    },
+    "pass": true
+  },
+  "worker_dag_tests": {
+    "live_db_dag": {
+      "status": "VALID",
+      "is_valid": true,
+      "node_ids": [
+        "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "d39a4816-0f32-40f1-bd07-bd803b5381d0"
+      ],
+      "edges": [
+        [
+          "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+          "2f2e77b3-ee3c-470b-b43e-cd11498e92aa"
+        ],
+        [
+          "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+          "1c6e954e-ea63-40c9-a78f-1459bb34d0cd"
+        ]
+      ],
+      "topological_order": [
+        "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "2f2e77b3-ee3c-470b-b43e-cd11498e92aa"
+      ]
+    },
+    "graph_semantics": {
+      "GS-01_linear_chain": {
+        "root_gaps": [
+          "T1"
+        ],
+        "downstream_gaps": [
+          "T2",
+          "T3"
+        ],
+        "recommended_order": [
+          "T1",
+          "T2",
+          "T3"
+        ],
+        "pass": true
+      },
+      "GS-02_multiple_root_gaps": {
+        "root_gaps": [
+          "T1",
+          "T2"
+        ],
+        "downstream_gaps": [],
+        "shaky_topics": [
+          "T3"
+        ],
+        "recommended_order": [
+          "T1",
+          "T2",
+          "T3"
+        ],
+        "pass": true
+      },
+      "GS-03_root_downstream_plus_strong": {
+        "root_gaps": [
+          "T1"
+        ],
+        "downstream_gaps": [
+          "T2"
+        ],
+        "strong_topics": [
+          "T3"
+        ],
+        "recommended_order": [
+          "T1",
+          "T2"
+        ],
+        "pass": true
+      },
+      "GS-04_shaky_prerequisite": {
+        "root_gaps": [
+          "T2"
+        ],
+        "shaky_topics": [
+          "T1"
+        ],
+        "recommended_order": [
+          "T1",
+          "T2"
+        ],
+        "pass": true
+      },
+      "GS-05_insufficient_data_prereq": {
+        "root_gaps": [
+          "T2"
+        ],
+        "insufficient_data_topics": [
+          "T1"
+        ],
+        "recommended_order": [
+          "T2"
+        ],
+        "reason": "Chủ đề T2 đạt GAP với bằng chứng đủ tin cậy (mastery=0.20, confidence=0.50, có tiên quyết nhưng chủ đề tiên quyết chưa đủ dữ liệu quan sát).",
+        "pass": true
+      },
+      "GS-06_mastered_prereq": {
+        "root_gaps": [
+          "T2"
+        ],
+        "strong_topics": [
+          "T1"
+        ],
+        "recommended_order": [
+          "T2"
+        ],
+        "pass": true
+      },
+      "GS-07_no_prerequisites": {
+        "root_gaps": [
+          "T0"
+        ],
+        "has_configured_prerequisites": false,
+        "prerequisite_path": [
+          [
+            "T0"
+          ]
+        ],
+        "pass": true
+      },
+      "GS-08_multi_prereq_partial_weak": {
+        "root_gaps": [
+          "T2"
+        ],
+        "downstream_gaps": [
+          "T3"
+        ],
+        "weak_prereqs_T3": [
+          "T2"
+        ],
+        "path_T3": [
+          [
+            "T2",
+            "T3"
+          ]
+        ],
+        "recommended_order": [
+          "T2",
+          "T3"
+        ],
+        "pass": true
+      },
+      "GS-09_low_confidence": {
+        "root_gaps": [],
+        "insufficient_data_topics": [
+          "T0"
+        ],
+        "pass": true
+      }
+    },
+    "graph_validation": {
+      "GV-01_cycle": {
+        "status": "INVALID_CYCLE",
+        "is_valid": false,
+        "issue_codes": [
+          "INVALID_CYCLE"
+        ],
+        "topological_order": [],
+        "isolated_topics": [],
+        "gap_analyzer_status": "INVALID_CYCLE",
+        "pipeline_crashed": false,
+        "pass": true
+      },
+      "GV-02_self_loop": {
+        "status": "INVALID_SELF_LOOP",
+        "is_valid": false,
+        "issue_codes": [
+          "INVALID_SELF_LOOP"
+        ],
+        "topological_order": [],
+        "isolated_topics": [
+          "T1",
+          "T2"
+        ],
+        "gap_analyzer_status": "INVALID_SELF_LOOP",
+        "pipeline_crashed": false,
+        "pass": true
+      },
+      "GV-03_duplicate_edge": {
+        "status": "INVALID_DUPLICATE_EDGE",
+        "is_valid": false,
+        "issue_codes": [
+          "INVALID_DUPLICATE_EDGE"
+        ],
+        "topological_order": [],
+        "isolated_topics": [],
+        "gap_analyzer_status": "INVALID_DUPLICATE_EDGE",
+        "pipeline_crashed": false,
+        "pass": true
+      },
+      "GV-04_missing_node": {
+        "status": "INVALID_MISSING_NODE",
+        "is_valid": false,
+        "issue_codes": [
+          "INVALID_MISSING_NODE"
+        ],
+        "topological_order": [],
+        "isolated_topics": [
+          "T1",
+          "T2"
+        ],
+        "gap_analyzer_status": "INVALID_MISSING_NODE",
+        "pipeline_crashed": false,
+        "pass": true
+      },
+      "GV-05_inactive_node": {
+        "status": "INVALID_MISSING_NODE",
+        "is_valid": false,
+        "issue_codes": [
+          "INVALID_MISSING_NODE"
+        ],
+        "topological_order": [],
+        "isolated_topics": [
+          "T1"
+        ],
+        "gap_analyzer_status": "INVALID_MISSING_NODE",
+        "pipeline_crashed": false,
+        "pass": true
+      },
+      "GV-06_cross_subject": {
+        "status": "INVALID_CROSS_SUBJECT",
+        "is_valid": false,
+        "issue_codes": [
+          "INVALID_CROSS_SUBJECT",
+          "INVALID_MISSING_NODE"
+        ],
+        "topological_order": [],
+        "isolated_topics": [
+          "T1"
+        ],
+        "gap_analyzer_status": "INVALID_CROSS_SUBJECT",
+        "pipeline_crashed": false,
+        "pass": true
+      },
+      "GV-07_invalid_empty_id": {
+        "status": "INVALID_MISSING_NODE",
+        "is_valid": false,
+        "issue_codes": [
+          "INVALID_NODE_ID",
+          "INVALID_MISSING_NODE"
+        ],
+        "topological_order": [],
+        "isolated_topics": [
+          "T1"
+        ],
+        "gap_analyzer_status": "INVALID_MISSING_NODE",
+        "pipeline_crashed": false,
+        "pass": true
+      },
+      "GV-08_empty_graph": {
+        "status": "EMPTY",
+        "is_valid": true,
+        "issue_codes": [],
+        "topological_order": [],
+        "isolated_topics": [],
+        "gap_analyzer_status": "EMPTY",
+        "pipeline_crashed": false,
+        "pass": true
+      },
+      "GV-09_no_edges": {
+        "status": "VALID",
+        "is_valid": true,
+        "issue_codes": [],
+        "topological_order": [
+          "T1",
+          "T2",
+          "T3"
+        ],
+        "isolated_topics": [
+          "T1",
+          "T2",
+          "T3"
+        ],
+        "gap_analyzer_status": "VALID",
+        "pipeline_crashed": false,
+        "pass": true
+      },
+      "GV-10_disconnected_components": {
+        "status": "VALID",
+        "is_valid": true,
+        "issue_codes": [],
+        "topological_order": [
+          "A1",
+          "A2",
+          "B1",
+          "B2"
+        ],
+        "isolated_topics": [],
+        "gap_analyzer_status": "VALID",
+        "pipeline_crashed": false,
+        "pass": true
+      }
+    },
+    "TO-01_deterministic_ordering": {
+      "orders_5_runs": [
+        [
+          "T1",
+          "T2",
+          "T3",
+          "T4"
+        ],
+        [
+          "T1",
+          "T2",
+          "T3",
+          "T4"
+        ],
+        [
+          "T1",
+          "T2",
+          "T3",
+          "T4"
+        ],
+        [
+          "T1",
+          "T2",
+          "T3",
+          "T4"
+        ],
+        [
+          "T1",
+          "T2",
+          "T3",
+          "T4"
+        ]
+      ],
+      "all_identical": true,
+      "prereq_precedence_preserved": true,
+      "no_duplicates": true,
+      "all_in_whitelist": true,
+      "pass": true
+    },
+    "PV-01_post_validation_mock": {
+      "reverse_drop_source": "AI",
+      "reverse_drop_order": [
+        "T1",
+        "T2",
+        "T3"
+      ],
+      "reverse_drop_notes": [
+        "INJECTED_ROOT_GAP:T1",
+        "DAG_ORDER_CORRECTED"
+      ],
+      "hallucinated_source": "RULE_BASED",
+      "hallucinated_fallback_used": true,
+      "hallucinated_order": [
+        "T1",
+        "T2",
+        "T3"
+      ],
+      "hallucinated_notes": [
+        "ATTEMPT_1_ERR:ValueError",
+        "ATTEMPT_2_ERR:ValueError",
+        "ATTEMPT_3_ERR:ValueError",
+        "FALLBACK_AFTER_RETRIES"
+      ],
+      "pass": true
+    },
+    "FB-01_rule_based_fallback": {
+      "source": "RULE_BASED",
+      "fallback_used": true,
+      "topic_ids": [
+        "T1",
+        "T2",
+        "T3"
+      ],
+      "path_orders": [
+        1,
+        2,
+        3
+      ],
+      "summary": "Lộ trình học tập cá nhân hóa ưu tiên khắc phục 1 lỗ hổng gốc rễ và củng cố 2 chủ đề kế tiếp theo thứ tự tiên quyết.",
+      "notes": [
+        "FALLBACK_PRE_GUARD"
+      ],
+      "pass": true
+    }
+  },
+  "summary": {
+    "live_db_dag_valid": true,
+    "backend_guards_pass": true,
+    "graph_semantics_pass_count": 9,
+    "graph_semantics_total": 9,
+    "graph_validation_pass_count": 10,
+    "graph_validation_total": 10,
+    "TO-01_pass": true,
+    "PV-01_pass": true,
+    "FB-01_pass": true
+  },
+  "isolation_after": {
+    "bkt_matches_baseline": true,
+    "old_db": {
+      "ai_jobs_by_status": [
+        {
+          "status": "CANCELLED",
+          "cnt": 6
+        },
+        {
+          "status": "PENDING",
+          "cnt": 22
+        }
+      ],
+      "learning_paths_count": 9,
+      "phase6_leak_count": 0
+    },
+    "redis_db_keys": {
+      "db_0": 90,
+      "db_1": 3,
+      "db_2": 28,
+      "db_3": 7,
+      "db_4": 3,
+      "db_5": 20
+    },
+    "pg_stat_activity_summary": [
+      {
+        "datname": "aiclassroom_phase6_test",
+        "state": "idle",
+        "cnt": 5
+      }
+    ]
+  },
+  "all_pass": true
+}

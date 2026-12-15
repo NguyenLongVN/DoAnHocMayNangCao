@@ -1,0 +1,97 @@
+{
+  "api_health": {
+    "status": "Healthy",
+    "totalDurationMs": 4.445,
+    "checks": [
+      {
+        "name": "postgresql",
+        "status": "Healthy",
+        "durationMs": 1.4196,
+        "error": null
+      },
+      {
+        "name": "redis",
+        "status": "Healthy",
+        "durationMs": 4.1911,
+        "error": null
+      }
+    ]
+  },
+  "ai_health": {
+    "status": "ok",
+    "service": "ai-service"
+  },
+  "accounts": {
+    "admin_id": "10f99986-c94c-410a-967b-92a55ed4b4c5",
+    "teacher_id": "5a8c4881-4854-4dd4-a8dd-eff567d88dca",
+    "student1_id": "9ef8988c-9956-4dfb-9444-a3d3387f46b5",
+    "student2_id": "bb5375c4-68bc-4e16-85a2-0740332775b1"
+  },
+  "class": {
+    "id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+    "name": "Phase6 Test Class",
+    "status": "ACTIVE"
+  },
+  "topics": {
+    "T1": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+    "T2": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+    "T3": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa"
+  },
+  "dag_edges": [
+    {
+      "prerequisite": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+      "topic": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd"
+    },
+    {
+      "prerequisite": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+      "topic": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa"
+    }
+  ],
+  "questions": [],
+  "quiz": {
+    "id": "64a0325a-e98d-41e9-a795-9463cfdce711",
+    "status": "PUBLISHED",
+    "maxScore": 30.0
+  },
+  "student1_submission": {
+    "attempt_id": "8fac9ad8-6a05-44e9-9922-0231427f2669",
+    "status": "SUBMITTED",
+    "final_score": 10.0
+  },
+  "student2_submission": {
+    "attempt_id": "76f4e217-40aa-4e0a-843f-3a6772a24713",
+    "status": "SUBMITTED",
+    "final_score": 20.0
+  },
+  "smoke_checks": {
+    "users_me_status": 200,
+    "subjects_count": 2,
+    "class_read_status": 200,
+    "topics_read_count": 3,
+    "quizzes_read_count": 1,
+    "phase6_test_db_ai_jobs": [
+      {
+        "job_id": "3979727b-9ff4-4ed5-8070-21e1b769ac34",
+        "student_id": "9ef8988c-9956-4dfb-9444-a3d3387f46b5",
+        "attempt_id": "8fac9ad8-6a05-44e9-9922-0231427f2669",
+        "status": "FALLBACK",
+        "lp_source": "RULE_BASED",
+        "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+        "fallback_used": "true",
+        "root_gaps_cnt": "0",
+        "lp_items_cnt": "3"
+      },
+      {
+        "job_id": "20c14636-55d5-4951-906b-2b91285dde6b",
+        "student_id": "bb5375c4-68bc-4e16-85a2-0740332775b1",
+        "attempt_id": "76f4e217-40aa-4e0a-843f-3a6772a24713",
+        "status": "FALLBACK",
+        "lp_source": "RULE_BASED",
+        "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+        "fallback_used": "true",
+        "root_gaps_cnt": "0",
+        "lp_items_cnt": "3"
+      }
+    ]
+  }
+}

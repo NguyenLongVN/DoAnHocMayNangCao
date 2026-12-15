@@ -1,0 +1,20 @@
+{
+  "pytest_returncode": 0,
+  "pytest_summary": [
+    "  C:\\Users\\129lo\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\starlette\\testclient.py:36: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.",
+    "    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]",
+    "",
+    "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html",
+    "================== 72 passed, 1 skipped, 1 warning in 2.31s ==================="
+  ],
+  "dotnet_build_returncode": 0,
+  "dotnet_build_tail": [
+    "",
+    "Build succeeded.",
+    "    0 Warning(s)",
+    "    0 Error(s)",
+    "",
+    "Time Elapsed 00:00:03.18"
+  ],
+  "gemini_e2e_pass": true
+}

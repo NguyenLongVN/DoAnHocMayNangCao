@@ -1,0 +1,117 @@
+{
+  "valid_run_count": 5,
+  "degenerate_run_count": 0,
+  "converged_run_count": 5,
+  "runs": [
+    {
+      "init_index": 0,
+      "init_params": {
+        "p_l0": 0.3,
+        "p_t": 0.2,
+        "p_g": 0.2,
+        "p_s": 0.1
+      },
+      "final_params": {
+        "p_l0": 0.24053980516447526,
+        "p_t": 0.15351919074595763,
+        "p_g": 0.21739718855532086,
+        "p_s": 0.09936822763370834
+      },
+      "converged": true,
+      "iterations_run": 15,
+      "final_log_likelihood": -5770.84922251918,
+      "ll_monotonic_violations": 0,
+      "is_valid_constraint": true,
+      "is_degenerate": false,
+      "boundary_warnings": []
+    },
+    {
+      "init_index": 1,
+      "init_params": {
+        "p_l0": 0.5211549476768992,
+        "p_t": 0.24749529788842356,
+        "p_g": 0.3333373135707562,
+        "p_s": 0.2531577692989964
+      },
+      "final_params": {
+        "p_l0": 0.24053942638316717,
+        "p_t": 0.15351916999221646,
+        "p_g": 0.2173974264556926,
+        "p_s": 0.09936815558640327
+      },
+      "converged": true,
+      "iterations_run": 18,
+      "final_log_likelihood": -5770.849222493461,
+      "ll_monotonic_violations": 0,
+      "is_valid_constraint": true,
+      "is_degenerate": false,
+      "boundary_warnings": []
+    },
+    {
+      "init_index": 2,
+      "init_params": {
+        "p_l0": 0.13368108829596023,
+        "p_t": 0.48903005823654017,
+        "p_g": 0.30117610165681646,
+        "p_s": 0.28154057768862517
+      },
+      "final_params": {
+        "p_l0": 0.24054040201549612,
+        "p_t": 0.1535192474013651,
+        "p_g": 0.21739676253923887,
+        "p_s": 0.09936835566924651
+      },
+      "converged": true,
+      "iterations_run": 17,
+      "final_log_likelihood": -5770.8492225660675,
+      "ll_monotonic_violations": 0,
+      "is_valid_constraint": true,
+      "is_degenerate": false,
+      "boundary_warnings": []
+    },
+    {
+      "init_index": 3,
+      "init_params": {
+        "p_l0": 0.15302477062506115,
+        "p_t": 0.2526736720530052,
+        "p_g": 0.17236334799675182,
+        "p_s": 0.32656479643155256
+      },
+      "final_params": {
+        "p_l0": 0.24053907126595206,
+        "p_t": 0.15351916641739277,
+        "p_g": 0.2173976155743505,
+        "p_s": 0.09936809765987409
+      },
+      "converged": true,
+      "iterations_run": 18,
+      "final_log_likelihood": -5770.849222472788,
+      "ll_monotonic_violations": 0,
+      "is_valid_constraint": true,
+      "is_degenerate": false,
+      "boundary_warnings": []
+    },
+    {
+      "init_index": 4,
+      "init_params": {
+        "p_l0": 0.44700311844597884,
+        "p_t": 0.4202427259718735,
+        "p_g": 0.1963266856130193,
+        "p_s": 0.10271639097112858
+      },
+      "final_params": {
+        "p_l0": 0.240541295590698,
+        "p_t": 0.1535192310082941,
+        "p_g": 0.21739634088469253,
+        "p_s": 0.0993684860524707
+      },
+      "converged": true,
+      "iterations_run": 17,
+      "final_log_likelihood": -5770.849222622296,
+      "ll_monotonic_violations": 0,
+      "is_valid_constraint": true,
+      "is_degenerate": false,
+      "boundary_warnings": []
+    }
+  ]
+}

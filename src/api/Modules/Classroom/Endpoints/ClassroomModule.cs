@@ -1,0 +1,258 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Modules.Classroom.Application;
+using Modules.Classroom.Infrastructure;
+using Shared.Kernel.Authorization;
+using Shared.Kernel.Concurrency;
+using Shared.Kernel.Contracts;
+
+namespace Modules.Classroom;
+
+public static class ClassroomModule
+{
+    public static IServiceCollection AddClassroomModule(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddDbContext<ClassroomDbContext>((sp, options) =>
+        {
+            options.UseNpgsql(configuration.GetConnectionString("DefaultConnection"))
+                   .UseSnakeCaseNamingConvention();
+            options.AddInterceptors(sp.GetRequiredService<ConcurrencySaveChangesInterceptor>());
+        });
+
+        services.AddScoped<IClassMembershipChecker, ClassMembershipChecker>();
+        services.AddSingleton<LocalPresignedObjectStorageService>();
+        services.AddSingleton<IObjectStorageService>(sp => sp.GetRequiredService<LocalPresignedObjectStorageService>());
+        services.AddScoped<MagicBytesScanJob>();
+        services.AddScoped<ClassService>();
+        services.AddScoped<MaterialAndAssignmentService>();
+
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapClassroomEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var classGroup = endpoints.MapGroup("/api/v1/classes")
+            .WithTags("Classroom")
+            .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>();
+
+        classGroup.MapPost("/", async (CreateClassRequest req, HttpContext http, ClassService svc, CancellationToken ct) =>
+        {
+            var created = await svc.CreateClassAsync(http.User.GetUserId(), req, ct);
+            return Results.Created($"/api/v1/classes/{created.Id}", created);
+        }).RequireAuthorization(PolicyNames.RequireUser);
+
+        classGroup.MapGet("/", async (HttpContext http, ClassService svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetMyClassesAsync(http.User.GetUserId(), ct)))
+            .RequireAuthorization(PolicyNames.RequireUser);
+
+        classGroup.MapGet("/{classId:guid}", async (Guid classId, ClassroomDbContext db, CancellationToken ct) =>
+        {
+            var cls = await db.Classes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == classId, ct);
+            return cls is null ? Results.NotFound() : Results.Ok(cls);
+        }).RequireAuthorization(PolicyNames.RequireClassMember);
+
+        classGroup.MapPatch("/{classId:guid}", async (Guid classId, UpdateClassRequest req, ClassService svc, CancellationToken ct) =>
+            Results.Ok(await svc.UpdateClassAsync(classId, req, ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        classGroup.MapPost("/{classId:guid}/join-code/rotate", async (Guid classId, ClassService svc, CancellationToken ct) =>
+            Results.Ok(await svc.RotateJoinCodeAsync(classId, ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        classGroup.MapPost("/join", async (JoinClassRequest req, HttpContext http, ClassService svc, CancellationToken ct) =>
+            Results.Ok(await svc.JoinByCodeAsync(http.User.GetUserId(), req.JoinCode, ct)))
+            .RequireAuthorization(PolicyNames.RequireUser);
+
+        classGroup.MapGet("/{classId:guid}/members", async (Guid classId, HttpContext http, ClassService svc, CancellationToken ct) =>
+        {
+            var isAdmin = string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase);
+            return Results.Ok(await svc.GetMembersAsync(classId, http.User.GetUserId(), isAdmin, ct));
+        }).RequireAuthorization(PolicyNames.RequireClassMember);
+
+        classGroup.MapPatch("/{classId:guid}/members/{memberId:guid}", async (
+            Guid classId,
+            Guid memberId,
+            UpdateMemberRequest req,
+            HttpContext http,
+            ClassService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.UpdateMemberAsync(classId, memberId, http.User.GetUserId(), req.Action, ct)))
+            .RequireAuthorization(PolicyNames.RequireClassMember);
+
+        // Materials within Class
+        classGroup.MapPost("/{classId:guid}/materials", async (
+            Guid classId,
+            CreateMaterialRequest req,
+            HttpContext http,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+        {
+            var created = await svc.CreateMaterialAsync(classId, http.User.GetUserId(), req, ct);
+            return Results.Created($"/api/v1/materials/{created.Id}", created);
+        }).RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        classGroup.MapGet("/{classId:guid}/materials", async (Guid classId, ClassroomDbContext db, CancellationToken ct) =>
+            Results.Ok(await db.Materials.AsNoTracking()
+                .Where(m => m.ClassId == classId && m.IsActive)
+                .OrderByDescending(m => m.CreatedAt)
+                .ToListAsync(ct)))
+            .RequireAuthorization(PolicyNames.RequireClassMember);
+
+        classGroup.MapPost("/{classId:guid}/materials/suggest-topics", async (
+            Guid classId,
+            SuggestMaterialTopicsRequest req,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.SuggestMaterialTopicsAsync(classId, req, ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        // Assignments within Class
+        classGroup.MapPost("/{classId:guid}/assignments", async (
+            Guid classId,
+            CreateAssignmentRequest req,
+            HttpContext http,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+        {
+            var created = await svc.CreateAssignmentAsync(classId, http.User.GetUserId(), req, ct);
+            return Results.Created($"/api/v1/assignments/{created.Id}", created);
+        }).RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        classGroup.MapGet("/{classId:guid}/assignments", async (Guid classId, ClassroomDbContext db, CancellationToken ct) =>
+            Results.Ok(await db.Assignments.AsNoTracking()
+                .Where(a => a.ClassId == classId && a.IsActive)
+                .OrderByDescending(a => a.CreatedAt)
+                .ToListAsync(ct)))
+            .RequireAuthorization(PolicyNames.RequireClassMember);
+
+        // Uploads (Presign + Local S3-compatible presigned handler)
+        var uploadsGroup = endpoints.MapGroup("/api/v1/uploads").WithTags("Uploads");
+
+        uploadsGroup.MapPost("/presign", async (
+            PresignUploadRequest req,
+            HttpContext http,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+        {
+            var isAdmin = string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase);
+            return Results.Ok(await svc.PresignUploadAsync(http.User.GetUserId(), isAdmin, req, ct));
+        }).RequireAuthorization(PolicyNames.RequireUser);
+
+        uploadsGroup.MapPut("/object/{*objectKey}", async (
+            string objectKey,
+            long exp,
+            long max,
+            string sig,
+            HttpRequest request,
+            LocalPresignedObjectStorageService localStorage,
+            CancellationToken ct) =>
+        {
+            var decodedKey = Uri.UnescapeDataString(objectKey);
+            if (!localStorage.VerifySignature("PUT", decodedKey, exp, max, sig))
+                return Results.Unauthorized();
+
+            using var ms = new MemoryStream();
+            await request.Body.CopyToAsync(ms, ct);
+            if (ms.Length > max)
+                return Results.BadRequest(new { error = "Payload exceeds presigned max size." });
+
+            await localStorage.PutRawBytesAsync(decodedKey, ms.ToArray(), request.ContentType ?? "application/octet-stream", ct);
+            return Results.Ok(new { objectKey = decodedKey, size = ms.Length });
+        });
+
+        uploadsGroup.MapGet("/object/{*objectKey}", (
+            string objectKey,
+            long exp,
+            string sig,
+            LocalPresignedObjectStorageService localStorage) =>
+        {
+            var decodedKey = Uri.UnescapeDataString(objectKey);
+            if (!localStorage.VerifySignature("GET", decodedKey, exp, null, sig))
+                return Results.Unauthorized();
+
+            return localStorage.TryGetRawBytes(decodedKey, out var data, out var contentType)
+                ? Results.File(data, contentType)
+                : Results.NotFound();
+        });
+
+        // Materials download (anti-IDOR)
+        endpoints.MapGet("/api/v1/materials/{materialId:guid}/download", async (
+            Guid materialId,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.GetMaterialDownloadUrlAsync(materialId, ct)))
+            .WithTags("Classroom")
+            .RequireAuthorization(PolicyNames.RequireClassMember);
+
+        // Assignments & Submissions (anti-IDOR)
+        var assignGroup = endpoints.MapGroup("/api/v1/assignments")
+            .WithTags("Assignments")
+            .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>();
+
+        assignGroup.MapPatch("/{assignmentId:guid}", async (
+            Guid assignmentId,
+            UpdateAssignmentRequest req,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.UpdateAssignmentAsync(assignmentId, req, ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        assignGroup.MapDelete("/{assignmentId:guid}", async (
+            Guid assignmentId,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+        {
+            await svc.DeleteAssignmentAsync(assignmentId, ct);
+            return Results.NoContent();
+        }).RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        assignGroup.MapPost("/{assignmentId:guid}/submissions", async (
+            Guid assignmentId,
+            SubmitAssignmentRequest req,
+            HttpContext http,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+        {
+            var created = await svc.SubmitAssignmentAsync(assignmentId, http.User.GetUserId(), req, ct);
+            return Results.Created($"/api/v1/submissions/{created.Id}", created);
+        }).RequireAuthorization(PolicyNames.RequireClassMember);
+
+        assignGroup.MapGet("/{assignmentId:guid}/submissions", async (
+            Guid assignmentId,
+            HttpContext http,
+            ClassroomDbContext db,
+            CancellationToken ct) =>
+        {
+            var userId = http.User.GetUserId();
+            var isTeacher = await (
+                from a in db.Assignments.AsNoTracking()
+                join cm in db.ClassMembers.AsNoTracking() on a.ClassId equals cm.ClassId
+                where a.Id == assignmentId && cm.UserId == userId && cm.Status == "ACTIVE" && cm.Role == "TEACHER"
+                select cm.Id
+            ).AnyAsync(ct);
+
+            var query = db.Submissions.AsNoTracking().Where(s => s.AssignmentId == assignmentId);
+            if (!isTeacher)
+                query = query.Where(s => s.StudentId == userId);
+
+            return Results.Ok(await query.OrderByDescending(s => s.Version).ToListAsync(ct));
+        }).RequireAuthorization(PolicyNames.RequireClassMember);
+
+        endpoints.MapPut("/api/v1/submissions/{submissionId:guid}/grade", async (
+            Guid submissionId,
+            GradeSubmissionRequest req,
+            HttpContext http,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.GradeSubmissionAsync(submissionId, http.User.GetUserId(), req, ct)))
+            .WithTags("Assignments")
+            .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>()
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        return endpoints;
+    }
+}

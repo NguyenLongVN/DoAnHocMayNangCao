@@ -1,0 +1,283 @@
+{
+  "case": "Case A",
+  "title": "AI Service Unavailable",
+  "started_utc": "2026-12-09T05:39:07Z",
+  "ended_utc": "2026-12-09T05:42:31Z",
+  "ai_down_utc": "2026-12-09T05:39:11Z",
+  "ai_up_utc": "2026-12-09T05:39:26Z",
+  "student_id": "32d7bb6f-f511-418e-8109-4609628c3592",
+  "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+  "attempt_id": "4ff85198-09c3-4ba6-8155-b26bdbbd89ac",
+  "job_id": "1be6c51c-44e7-4b5d-abc9-9bdaddd24e88",
+  "submit": {
+    "attempt_id": "4ff85198-09c3-4ba6-8155-b26bdbbd89ac",
+    "submit_http_status": 200,
+    "submit_elapsed_s": 0.018,
+    "submit_body": {
+      "attemptId": "4ff85198-09c3-4ba6-8155-b26bdbbd89ac",
+      "status": "SUBMITTED",
+      "submitReason": "MANUAL",
+      "finalScore": 60.0,
+      "needsManualGrading": false,
+      "submittedAt": "2026-12-09T05:39:11.1113197+00:00"
+    },
+    "job_id": "1be6c51c-44e7-4b5d-abc9-9bdaddd24e88",
+    "job_after_submit": {
+      "id": "1be6c51c-44e7-4b5d-abc9-9bdaddd24e88",
+      "student_id": "32d7bb6f-f511-418e-8109-4609628c3592",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "attempt_id": "4ff85198-09c3-4ba6-8155-b26bdbbd89ac",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "PENDING",
+      "retry_count": 0,
+      "fingerprint": null,
+      "error_message": null,
+      "locked_at": null,
+      "completed_at": null,
+      "created_at": "2026-12-09T05:39:11.10829+00:00",
+      "updated_at": "2026-12-09T05:39:11.10829+00:00",
+      "result_summary": null
+    }
+  },
+  "job_still_pending_after_8s": {
+    "id": "1be6c51c-44e7-4b5d-abc9-9bdaddd24e88",
+    "student_id": "32d7bb6f-f511-418e-8109-4609628c3592",
+    "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "attempt_id": "4ff85198-09c3-4ba6-8155-b26bdbbd89ac",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "PENDING",
+    "retry_count": 0,
+    "fingerprint": null,
+    "error_message": null,
+    "locked_at": null,
+    "completed_at": null,
+    "created_at": "2026-12-09T05:39:11.10829+00:00",
+    "updated_at": "2026-12-09T05:39:11.10829+00:00",
+    "result_summary": null
+  },
+  "job_recovered": {
+    "id": "1be6c51c-44e7-4b5d-abc9-9bdaddd24e88",
+    "student_id": "32d7bb6f-f511-418e-8109-4609628c3592",
+    "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "attempt_id": "4ff85198-09c3-4ba6-8155-b26bdbbd89ac",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "FALLBACK",
+    "retry_count": 0,
+    "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+    "error_message": null,
+    "locked_at": "2026-12-09T05:42:13.771318+00:00",
+    "completed_at": "2026-12-09T05:42:13.777051+00:00",
+    "created_at": "2026-12-09T05:39:11.10829+00:00",
+    "updated_at": "2026-12-09T05:42:13.777051+00:00",
+    "result_summary": {
+      "source": "RULE_BASED",
+      "llm_status": "FALLBACK_RULE_BASED",
+      "items_count": 3,
+      "fallback_used": true,
+      "root_gaps_count": 1,
+      "learning_path_id": "fec5ce08-f1bd-4b89-8a92-c526275d37ac",
+      "validation_notes": [
+        "FALLBACK_PRE_GUARD"
+      ],
+      "shaky_topics_count": 0,
+      "recommendation_types": [
+        "REMEDIAL_GAP",
+        "MAINTENANCE",
+        "MAINTENANCE"
+      ],
+      "dag_validation_status": "VALID",
+      "downstream_gaps_count": 0,
+      "insufficient_data_count": 0
+    }
+  },
+  "snapshot_before": {
+    "timestamp_utc": "2026-12-09T05:39:08Z",
+    "job": null,
+    "mastery": [],
+    "mastery_count": 0,
+    "learning_paths": [],
+    "learning_paths_count": 0,
+    "learning_path_items": [],
+    "learning_path_items_count": 0
+  },
+  "snapshot_after": {
+    "timestamp_utc": "2026-12-09T05:42:15Z",
+    "job": {
+      "id": "1be6c51c-44e7-4b5d-abc9-9bdaddd24e88",
+      "student_id": "32d7bb6f-f511-418e-8109-4609628c3592",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "attempt_id": "4ff85198-09c3-4ba6-8155-b26bdbbd89ac",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "FALLBACK",
+      "retry_count": 0,
+      "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+      "error_message": null,
+      "locked_at": "2026-12-09T05:42:13.771318+00:00",
+      "completed_at": "2026-12-09T05:42:13.777051+00:00",
+      "created_at": "2026-12-09T05:39:11.10829+00:00",
+      "updated_at": "2026-12-09T05:42:13.777051+00:00",
+      "result_summary": {
+        "source": "RULE_BASED",
+        "llm_status": "FALLBACK_RULE_BASED",
+        "items_count": 3,
+        "fallback_used": true,
+        "root_gaps_count": 1,
+        "learning_path_id": "fec5ce08-f1bd-4b89-8a92-c526275d37ac",
+        "validation_notes": [
+          "FALLBACK_PRE_GUARD"
+        ],
+        "shaky_topics_count": 0,
+        "recommendation_types": [
+          "REMEDIAL_GAP",
+          "MAINTENANCE",
+          "MAINTENANCE"
+        ],
+        "dag_validation_status": "VALID",
+        "downstream_gaps_count": 0,
+        "insufficient_data_count": 0
+      }
+    },
+    "mastery": [
+      {
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T05:42:13.777051+00:00"
+      },
+      {
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T05:42:13.777051+00:00"
+      },
+      {
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.173,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T05:42:13.777051+00:00"
+      }
+    ],
+    "mastery_count": 3,
+    "learning_paths": [
+      {
+        "id": "fec5ce08-f1bd-4b89-8a92-c526275d37ac",
+        "student_id": "32d7bb6f-f511-418e-8109-4609628c3592",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "generated_by_job_id": "1be6c51c-44e7-4b5d-abc9-9bdaddd24e88",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "created_at": "2026-12-09T05:42:13.777051+00:00"
+      }
+    ],
+    "learning_paths_count": 1,
+    "learning_path_items": [
+      {
+        "learning_path_id": "fec5ce08-f1bd-4b89-8a92-c526275d37ac",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "REVIEW_MATERIAL",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "fec5ce08-f1bd-4b89-8a92-c526275d37ac",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "fec5ce08-f1bd-4b89-8a92-c526275d37ac",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      }
+    ],
+    "learning_path_items_count": 3
+  },
+  "api_deferred_logs": [
+    "[05:39:15 WRN] Deferred AI job dispatch for JobId=1be6c51c-44e7-4b5d-abc9-9bdaddd24e88; sweeper will retry.",
+    "   at Modules.LearningPath.Application.AiAnalysisDispatcher.DispatchJobToAiServiceAsync(Guid jobId, CancellationToken ct) in /src/Modules/LearningPath/Application/AiAnalysisDispatcher.cs:line 56"
+  ],
+  "logs_tail": {
+    "api": [
+      "   at System.Net.Http.HttpConnectionPool.AddHttp11ConnectionAsync(QueueItem queueItem)",
+      "   at System.Threading.Tasks.TaskCompletionSourceWithCancellation`1.WaitWithCancellationAsync(CancellationToken cancellationToken)",
+      "   at System.Net.Http.HttpConnectionPool.SendWithVersionDetectionAndRetryAsync(HttpRequestMessage request, Boolean async, Boolean doRequestAuth, CancellationToken cancellationToken)",
+      "   at System.Net.Http.DiagnosticsHandler.SendAsyncCore(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)",
+      "   at System.Net.Http.RedirectHandler.SendAsync(HttpRequestMessage request, Boolean async, CancellationToken cancellationToken)",
+      "   at Microsoft.Extensions.Http.Logging.LoggingHttpMessageHandler.<SendCoreAsync>g__Core|5_0(HttpRequestMessage request, Boolean useAsync, CancellationToken cancellationToken)",
+      "   at Microsoft.Extensions.Http.Logging.LoggingScopeHttpMessageHandler.<SendCoreAsync>g__Core|5_0(HttpRequestMessage request, Boolean useAsync, CancellationToken cancellationToken)",
+      "   at System.Net.Http.HttpClient.<SendAsync>g__Core|83_0(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationTokenSource cts, Boolean disposeCts, CancellationTokenSource pendingRequestsCts, CancellationToken originalCancellationToken)",
+      "   at Modules.LearningPath.Application.AiAnalysisDispatcher.DispatchJobToAiServiceAsync(Guid jobId, CancellationToken ct) in /src/Modules/LearningPath/Application/AiAnalysisDispatcher.cs:line 56",
+      "[05:39:15 INF] HTTP GET /health responded 200 in 1.2773 ms",
+      "[05:39:30 INF] HTTP GET /health responded 200 in 1.3327 ms",
+      "[05:39:45 INF] HTTP GET /health responded 200 in 0.9748 ms",
+      "[05:40:00 INF] HTTP GET /health responded 200 in 1.4328 ms",
+      "[05:40:15 INF] HTTP GET /health responded 200 in 1.1221 ms",
+      "[05:40:30 INF] HTTP GET /health responded 200 in 1.1583 ms",
+      "[05:40:45 INF] HTTP GET /health responded 200 in 1.1974 ms",
+      "[05:41:00 INF] HTTP GET /health responded 200 in 1.7747 ms",
+      "[05:41:15 INF] HTTP GET /health responded 200 in 2.0876 ms",
+      "[05:41:30 INF] HTTP GET /health responded 200 in 1.6305 ms",
+      "[05:41:45 INF] HTTP GET /health responded 200 in 1.1610 ms",
+      "[05:42:00 INF] HTTP GET /health responded 200 in 1.3071 ms",
+      "[05:42:13 INF] Start processing HTTP request POST http://ai-service:8000/internal/jobs/analyze",
+      "[05:42:13 INF] Sending HTTP request POST http://ai-service:8000/internal/jobs/analyze",
+      "[05:42:13 INF] Received HTTP response headers after 45.5955ms - 202",
+      "[05:42:13 INF] End processing HTTP request after 45.8332ms - 202"
+    ],
+    "ai_service": [
+      "INFO:     172.20.0.1:40804 - \"GET /health HTTP/1.1\" 200 OK",
+      "INFO:     127.0.0.1:54644 - \"GET /health HTTP/1.1\" 200 OK",
+      "INFO:     127.0.0.1:60088 - \"GET /health HTTP/1.1\" 200 OK",
+      "INFO:     127.0.0.1:36048 - \"GET /health HTTP/1.1\" 200 OK",
+      "INFO:     127.0.0.1:47406 - \"GET /health HTTP/1.1\" 200 OK",
+      "INFO:     127.0.0.1:35208 - \"GET /health HTTP/1.1\" 200 OK",
+      "INFO:     127.0.0.1:51274 - \"GET /health HTTP/1.1\" 200 OK",
+      "INFO:     127.0.0.1:55592 - \"GET /health HTTP/1.1\" 200 OK",
+      "INFO:     127.0.0.1:42624 - \"GET /health HTTP/1.1\" 200 OK",
+      "INFO:     127.0.0.1:39466 - \"GET /health HTTP/1.1\" 200 OK",
+      "INFO:     127.0.0.1:40588 - \"GET /health HTTP/1.1\" 200 OK",
+      "INFO:     127.0.0.1:56946 - \"GET /health HTTP/1.1\" 200 OK",
+      "INFO:     172.20.0.3:53458 - \"POST /internal/jobs/analyze HTTP/1.1\" 202 Accepted"
+    ],
+    "ai_worker": [
+      "[2026-12-09 05:42:13,756: INFO/MainProcess] Task ai.analyze_attempt[3f4eb758-3822-44cf-a7a3-b6b6e7b90df1] received",
+      "[2026-12-09 05:42:13,811: INFO/ForkPoolWorker-2] AI job completed: job_id=1be6c51c-44e7-4b5d-abc9-9bdaddd24e88 student_ref=stu_cb7d2b22de76 subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']",
+      "[2026-12-09 05:42:13,814: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[3f4eb758-3822-44cf-a7a3-b6b6e7b90df1] succeeded in 0.053322920999562484s: {'status': 'FALLBACK', 'learning_path_id': 'fec5ce08-f1bd-4b89-8a92-c526275d37ac', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}"
+    ]
+  },
+  "pre_totals": {
+    "users": 27,
+    "classes": 4,
+    "quizzes": 10,
+    "quiz_attempts": 38,
+    "ai_analysis_jobs": 41,
+    "student_topic_mastery": 63,
+    "learning_paths": 37,
+    "learning_path_items": 111
+  },
+  "post_totals": {
+    "users": 28,
+    "classes": 4,
+    "quizzes": 10,
+    "quiz_attempts": 39,
+    "ai_analysis_jobs": 42,
+    "student_topic_mastery": 66,
+    "learning_paths": 38,
+    "learning_path_items": 114
+  },
+  "limitations": [
+    "AiAnalysisDispatcher.DispatchJobToAiServiceAsync does not increment retry_count or inspect non-2xx HTTP status; relies on OutboxSweeperJob (PENDING > 2 minutes).",
+    "OutboxSweeperJob successfully swept and recovered the PENDING job naturally without DB timestamp edits."
+  ],
+  "verdict": "PASS"
+}

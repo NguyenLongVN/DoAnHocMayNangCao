@@ -1,0 +1,136 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aiclassroom-postgres
+    restart: unless-stopped
+    command: ["postgres", "-c", "max_connections=300"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aiclassroom}
+      POSTGRES_USER: ${POSTGRES_USER:-aiclassroom}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aiclassroom_dev_pwd}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - aiclassroom_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aiclassroom} -d ${POSTGRES_DB:-aiclassroom}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: aiclassroom-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-redis_dev_pwd}"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - aiclassroom_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD:-redis_dev_pwd} ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./src/api
+      dockerfile: Api.Host/Dockerfile
+    container_name: aiclassroom-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-aiclassroom};Username=${POSTGRES_USER:-aiclassroom};Password=${POSTGRES_PASSWORD:-aiclassroom_dev_pwd}"
+      ConnectionStrings__Redis: "redis:6379,password=${REDIS_PASSWORD:-redis_dev_pwd},abortConnect=false"
+      Auth__EnableDevAuth: ${AUTH_ENABLE_DEV_AUTH:-true}
+      Auth__Jwt__Issuer: ${JWT_ISSUER:-AiClassroom}
+      Auth__Jwt__Audience: ${JWT_AUDIENCE:-AiClassroom.Clients}
+      Auth__Jwt__SigningKey: ${JWT_SIGNING_KEY:-CHANGE_ME_DEV_ONLY_SUPER_SECRET_KEY_AT_LEAST_32_CHARS}
+      Auth__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Auth__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Cors__AllowedOrigins__0: ${CORS_ORIGIN_1:-http://localhost:5173}
+      Cors__AllowedOrigins__1: ${CORS_ORIGIN_2:-http://127.0.0.1:5173}
+      Sentry__Dsn: ${SENTRY_DSN:-}
+      AiService__BaseUrl: "http://ai-service:8000"
+      AiService__InternalToken: ${AI_INTERNAL_API_KEY:-dev_internal_ai_key}
+    ports:
+      - "${API_PORT:-5000}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  ai-service:
+    build:
+      context: ./src/ai-service
+      dockerfile: Dockerfile
+    container_name: aiclassroom-ai-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-aiclassroom}:${POSTGRES_PASSWORD:-aiclassroom_dev_pwd}@postgres:5432/${POSTGRES_DB:-aiclassroom}"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:-redis_dev_pwd}@redis:6379/0"
+      CELERY_BROKER_URL: "redis://:${REDIS_PASSWORD:-redis_dev_pwd}@redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD:-redis_dev_pwd}@redis:6379/2"
+      AI_INTERNAL_API_KEY: ${AI_INTERNAL_API_KEY:-dev_internal_ai_key}
+      AI_ANON_SALT: ${AI_ANON_SALT:-aiclassroom_dev_anon_salt}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+    ports:
+      - "${AI_SERVICE_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health').read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  ai-worker:
+    build:
+      context: ./src/ai-service
+      dockerfile: Dockerfile
+    container_name: aiclassroom-ai-worker
+    restart: unless-stopped
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "--loglevel=info", "--concurrency=2"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-aiclassroom}:${POSTGRES_PASSWORD:-aiclassroom_dev_pwd}@postgres:5432/${POSTGRES_DB:-aiclassroom}"
+      REDIS_URL: "redis://:${REDIS_PASSWORD:-redis_dev_pwd}@redis:6379/0"
+      CELERY_BROKER_URL: "redis://:${REDIS_PASSWORD:-redis_dev_pwd}@redis:6379/1"
+      CELERY_RESULT_BACKEND: "redis://:${REDIS_PASSWORD:-redis_dev_pwd}@redis:6379/2"
+      AI_INTERNAL_API_KEY: ${AI_INTERNAL_API_KEY:-dev_internal_ai_key}
+      AI_ANON_SALT: ${AI_ANON_SALT:-aiclassroom_dev_anon_salt}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.worker.celery_app inspect ping --timeout 5 | grep -q OK"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  aiclassroom_postgres_data:
+    name: aiclassroom_postgres_data
+  aiclassroom_redis_data:
+    name: aiclassroom_redis_data

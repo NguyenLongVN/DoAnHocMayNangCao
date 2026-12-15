@@ -1,0 +1,193 @@
+{
+  "test": "D2_transient_error_recovery",
+  "started_utc": "2026-12-09T15:00:36Z",
+  "ended_utc": "2026-12-09T15:04:29Z",
+  "student_id": "d478de72-563a-42e3-b318-aca2125f138d",
+  "job_id": "19c3c5d4-9b63-4c23-8d98-630d6b042c93",
+  "job_after_transient_error": {
+    "id": "19c3c5d4-9b63-4c23-8d98-630d6b042c93",
+    "student_id": "d478de72-563a-42e3-b318-aca2125f138d",
+    "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "attempt_id": "ca80565c-54cf-4361-991d-5c4748651b75",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "PENDING",
+    "retry_count": 1,
+    "fingerprint": null,
+    "error_message": "[RETRYABLE 1/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request\n[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]\n[parameters: {'student_id': 'd478de72-563a-42e3-b318-aca2125f138d', 'class_id': '94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e'}]\n(Background on this error at: [URL_REDACTED]",
+    "locked_at": null,
+    "completed_at": null,
+    "created_at": "2026-12-09T15:00:37.538446+00:00",
+    "updated_at": "2026-12-09T15:00:38.177648+00:00",
+    "result_summary": null
+  },
+  "snapshot_while_pending_retry": {
+    "timestamp_utc": "2026-12-09T15:00:38Z",
+    "job": {
+      "id": "19c3c5d4-9b63-4c23-8d98-630d6b042c93",
+      "student_id": "d478de72-563a-42e3-b318-aca2125f138d",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "attempt_id": "ca80565c-54cf-4361-991d-5c4748651b75",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "PENDING",
+      "retry_count": 1,
+      "fingerprint": null,
+      "error_message": "[RETRYABLE 1/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request\n[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]\n[parameters: {'student_id': 'd478de72-563a-42e3-b318-aca2125f138d', 'class_id': '94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e'}]\n(Background on this error at: [URL_REDACTED]",
+      "locked_at": null,
+      "completed_at": null,
+      "created_at": "2026-12-09T15:00:37.538446+00:00",
+      "updated_at": "2026-12-09T15:00:38.177648+00:00",
+      "result_summary": null
+    },
+    "mastery": [],
+    "mastery_count": 0,
+    "learning_paths": [],
+    "learning_paths_count": 0,
+    "learning_path_items": [],
+    "learning_path_items_count": 0
+  },
+  "job_final_after_recovery": {
+    "id": "19c3c5d4-9b63-4c23-8d98-630d6b042c93",
+    "student_id": "d478de72-563a-42e3-b318-aca2125f138d",
+    "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "attempt_id": "ca80565c-54cf-4361-991d-5c4748651b75",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "FALLBACK",
+    "retry_count": 1,
+    "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+    "error_message": null,
+    "locked_at": null,
+    "completed_at": "2026-12-09T15:04:13.297134+00:00",
+    "created_at": "2026-12-09T15:00:37.538446+00:00",
+    "updated_at": "2026-12-09T15:04:13.297134+00:00",
+    "result_summary": {
+      "source": "RULE_BASED",
+      "llm_status": "FALLBACK_RULE_BASED",
+      "items_count": 3,
+      "fallback_used": true,
+      "root_gaps_count": 1,
+      "learning_path_id": "f6b9fc03-de04-4d57-989f-1cb4355b0caf",
+      "validation_notes": [
+        "FALLBACK_PRE_GUARD"
+      ],
+      "shaky_topics_count": 0,
+      "recommendation_types": [
+        "REMEDIAL_GAP",
+        "MAINTENANCE",
+        "MAINTENANCE"
+      ],
+      "dag_validation_status": "VALID",
+      "downstream_gaps_count": 0,
+      "insufficient_data_count": 0
+    }
+  },
+  "snapshot_final": {
+    "timestamp_utc": "2026-12-09T15:04:14Z",
+    "job": {
+      "id": "19c3c5d4-9b63-4c23-8d98-630d6b042c93",
+      "student_id": "d478de72-563a-42e3-b318-aca2125f138d",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "attempt_id": "ca80565c-54cf-4361-991d-5c4748651b75",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "FALLBACK",
+      "retry_count": 1,
+      "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+      "error_message": null,
+      "locked_at": null,
+      "completed_at": "2026-12-09T15:04:13.297134+00:00",
+      "created_at": "2026-12-09T15:00:37.538446+00:00",
+      "updated_at": "2026-12-09T15:04:13.297134+00:00",
+      "result_summary": {
+        "source": "RULE_BASED",
+        "llm_status": "FALLBACK_RULE_BASED",
+        "items_count": 3,
+        "fallback_used": true,
+        "root_gaps_count": 1,
+        "learning_path_id": "f6b9fc03-de04-4d57-989f-1cb4355b0caf",
+        "validation_notes": [
+          "FALLBACK_PRE_GUARD"
+        ],
+        "shaky_topics_count": 0,
+        "recommendation_types": [
+          "REMEDIAL_GAP",
+          "MAINTENANCE",
+          "MAINTENANCE"
+        ],
+        "dag_validation_status": "VALID",
+        "downstream_gaps_count": 0,
+        "insufficient_data_count": 0
+      }
+    },
+    "mastery": [
+      {
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T15:04:13.297134+00:00"
+      },
+      {
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 0.967,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 3,
+        "last_assessed_at": "2026-12-09T15:04:13.297134+00:00"
+      },
+      {
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.173,
+        "confidence_level": 0.5,
+        "total_attempts": 3,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T15:04:13.297134+00:00"
+      }
+    ],
+    "mastery_count": 3,
+    "learning_paths": [
+      {
+        "id": "f6b9fc03-de04-4d57-989f-1cb4355b0caf",
+        "student_id": "d478de72-563a-42e3-b318-aca2125f138d",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "generated_by_job_id": "19c3c5d4-9b63-4c23-8d98-630d6b042c93",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "created_at": "2026-12-09T15:04:13.297134+00:00"
+      }
+    ],
+    "learning_paths_count": 1,
+    "learning_path_items": [
+      {
+        "learning_path_id": "f6b9fc03-de04-4d57-989f-1cb4355b0caf",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "REVIEW_MATERIAL",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "f6b9fc03-de04-4d57-989f-1cb4355b0caf",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "f6b9fc03-de04-4d57-989f-1cb4355b0caf",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      }
+    ],
+    "learning_path_items_count": 3
+  },
+  "worker_logs": [
+    "[2026-12-09 15:00:38,183: ERROR/ForkPoolWorker-2] AI job failed with retryable error; returned to PENDING: job_id=19c3c5d4-9b63-4c23-8d98-630d6b042c93 retry_count=1/3",
+    "psycopg.errors.QueryCanceled: canceling statement due to user request",
+    "sqlalchemy.exc.OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request",
+    "[2026-12-09 15:00:38,195: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[aed70ce9-2be3-46ab-9acc-78425fb4e3b1] succeeded in 0.6246171380007581s: {'status': 'PENDING', 'retry_count': 1, 'error_category': 'RETRYABLE', 'error_message': '[RETRYABLE 1/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request",
+    "[2026-12-09 15:04:13,374: INFO/ForkPoolWorker-2] AI job completed: job_id=19c3c5d4-9b63-4c23-8d98-630d6b042c93 student_ref=stu_d57dc12c3ada subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']"
+  ],
+  "verdict": "PASS"
+}

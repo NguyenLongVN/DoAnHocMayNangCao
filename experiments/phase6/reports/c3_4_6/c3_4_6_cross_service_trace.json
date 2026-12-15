@@ -1,0 +1,140 @@
+{
+  "c346_7_8_rbac_isolation": {
+    "cross_class_isolation": {
+      "student_id": "ada70e5a-561f-4dff-84f1-77f727eb4ca3",
+      "math_mastery_count": 3,
+      "cs_mastery_count": 0,
+      "cs_lp_count": 0,
+      "pass": true
+    },
+    "rbac_and_visibility": {
+      "draft_invisible_to_student": 200,
+      "rejected_invisible_to_student": 200,
+      "other_teacher_class_lp_status": 403,
+      "other_student_item_patch_status": 403,
+      "pass": true
+    },
+    "f10_rejected_to_published_recheck": {
+      "http_status": 200,
+      "db_status_after": "PUBLISHED",
+      "f10_still_open": true
+    },
+    "verdict": "PASS WITH LIMITATIONS"
+  },
+  "c346_9_e2e_traces": {
+    "Flow_A_DONE": {
+      "trace_id": "trace-flow-a-ec0ef3fe",
+      "student_id": "f43a2842-7288-4fb0-b1d0-72592dbabe54",
+      "attempt_id": "a1732753-0374-4971-a0ed-45e84c54f790",
+      "job": {
+        "id": "ec0ef3fe-2307-4617-b337-c252ebd215f5",
+        "student_id": "f43a2842-7288-4fb0-b1d0-72592dbabe54",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "attempt_id": "a1732753-0374-4971-a0ed-45e84c54f790",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "DONE",
+        "retry_count": 0,
+        "fingerprint": "b8f9ad48d0ad1b53d86f2410e365541a53f5b7fa05e6e2caede7c1540e3628c6",
+        "error_message": null,
+        "locked_at": null,
+        "completed_at": "2026-12-09T15:58:40.589712+00:00",
+        "created_at": "2026-12-09T15:58:40.574546+00:00",
+        "updated_at": "2026-12-09T15:58:40.589712+00:00",
+        "result_summary": {
+          "source": "RULE_BASED",
+          "llm_status": "SKIPPED_ALL_STRONG",
+          "items_count": 3,
+          "fallback_used": false,
+          "root_gaps_count": 0,
+          "learning_path_id": "8781c216-056b-4c6a-bb33-3846ebfe45e0",
+          "validation_notes": [],
+          "shaky_topics_count": 0,
+          "recommendation_types": [
+            "MAINTENANCE",
+            "MAINTENANCE",
+            "MAINTENANCE"
+          ],
+          "dag_validation_status": "VALID",
+          "downstream_gaps_count": 0,
+          "insufficient_data_count": 0
+        }
+      },
+      "lp_id": "8781c216-056b-4c6a-bb33-3846ebfe45e0",
+      "student_visible_after_publish": true,
+      "item_completed_status": "COMPLETED",
+      "pass": true
+    },
+    "Flow_B_FALLBACK": {
+      "trace_id": "trace-flow-b-bab56e78",
+      "student_id": "804bfd01-e489-47bb-b837-95526295023f",
+      "attempt_id": "5caff881-6a84-4bed-96de-3cf49b39dcc8",
+      "job": {
+        "id": "bab56e78-e9e3-4601-92ad-31c714eea448",
+        "student_id": "804bfd01-e489-47bb-b837-95526295023f",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "attempt_id": "5caff881-6a84-4bed-96de-3cf49b39dcc8",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "FALLBACK",
+        "retry_count": 0,
+        "fingerprint": "e8a3acbc822260f2350e5461c8cfcfe583727e08924dad81866358849f51678b",
+        "error_message": null,
+        "locked_at": null,
+        "completed_at": "2026-12-09T15:58:41.594346+00:00",
+        "created_at": "2026-12-09T15:58:41.575642+00:00",
+        "updated_at": "2026-12-09T15:58:41.594346+00:00",
+        "result_summary": {
+          "source": "RULE_BASED",
+          "llm_status": "FALLBACK_RULE_BASED",
+          "items_count": 3,
+          "fallback_used": true,
+          "root_gaps_count": 1,
+          "learning_path_id": "6e346edd-f309-404b-a727-e1a29212ed17",
+          "validation_notes": [
+            "FALLBACK_PRE_GUARD"
+          ],
+          "shaky_topics_count": 0,
+          "recommendation_types": [
+            "REMEDIAL_GAP",
+            "MAINTENANCE",
+            "MAINTENANCE"
+          ],
+          "dag_validation_status": "VALID",
+          "downstream_gaps_count": 0,
+          "insufficient_data_count": 0
+        }
+      },
+      "lp": {
+        "id": "6e346edd-f309-404b-a727-e1a29212ed17",
+        "status": "DRAFT",
+        "source": "RULE_BASED"
+      },
+      "mastery_count": 3,
+      "pass": true
+    },
+    "Flow_C_FAILED": {
+      "trace_id": "trace-flow-c-2a213f1a",
+      "student_id": "2512d882-016d-46b4-9dcf-a7b2f5f895ef",
+      "attempt_id": "56d808bc-cc1d-4866-b976-b4c2e8244539",
+      "job": {
+        "id": "2a213f1a-ab7c-44d0-afca-ff7ded0d4fce",
+        "student_id": "2512d882-016d-46b4-9dcf-a7b2f5f895ef",
+        "class_id": "fbde358c-21fc-4ec3-88b1-23d6bba73298",
+        "attempt_id": "56d808bc-cc1d-4866-b976-b4c2e8244539",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "FAILED",
+        "retry_count": 1,
+        "fingerprint": null,
+        "error_message": "[NON_RETRYABLE retry=1] ValueError: invalid literal for int() with base 10: 'POISON_NOT_INT'",
+        "locked_at": null,
+        "completed_at": "2026-12-09T15:58:48.160032+00:00",
+        "created_at": "2026-12-09T15:58:45.391463+00:00",
+        "updated_at": "2026-12-09T15:58:48.160032+00:00",
+        "result_summary": null
+      },
+      "mastery_count": 0,
+      "lp_count": 0,
+      "pass": true
+    },
+    "all_pass": true
+  }
+}

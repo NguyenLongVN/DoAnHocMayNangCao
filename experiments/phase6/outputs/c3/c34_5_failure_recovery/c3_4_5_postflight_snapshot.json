@@ -1,0 +1,163 @@
+{
+  "env": {
+    "containers": [
+      {
+        "name": "aiclassroom-ai-service",
+        "service": "ai-service",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-ai-worker",
+        "service": "ai-worker",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-api",
+        "service": "api",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-postgres",
+        "service": "postgres",
+        "state": "running",
+        "health": "healthy"
+      },
+      {
+        "name": "aiclassroom-redis",
+        "service": "redis",
+        "state": "running",
+        "health": "healthy"
+      }
+    ],
+    "all_healthy": true,
+    "api_health": {
+      "status_code": 200,
+      "body": {
+        "status": "Healthy",
+        "totalDurationMs": 0.7593,
+        "checks": [
+          {
+            "name": "postgresql",
+            "status": "Healthy",
+            "durationMs": 0.3114,
+            "error": null
+          },
+          {
+            "name": "redis",
+            "status": "Healthy",
+            "durationMs": 0.7115,
+            "error": null
+          }
+        ]
+      }
+    },
+    "ai_health": {
+      "status_code": 200,
+      "body": {
+        "status": "ok",
+        "service": "ai-service"
+      }
+    },
+    "celery_ping_ok": true,
+    "celery_has_analyze_task": true,
+    "ai_service_current_db": "aiclassroom_phase6_test",
+    "ai_worker_current_db": "aiclassroom_phase6_test",
+    "pg_stat_activity_summary": [
+      {
+        "datname": "aiclassroom_phase6_test",
+        "state": "idle",
+        "cnt": 4
+      }
+    ],
+    "redis_db_keys": {
+      "db_0": 90,
+      "db_1": 3,
+      "db_2": 28,
+      "db_3": 29,
+      "db_4": 4,
+      "db_5": 72
+    },
+    "old_db": {
+      "ai_jobs_by_status": [
+        {
+          "status": "CANCELLED",
+          "cnt": 6
+        },
+        {
+          "status": "PENDING",
+          "cnt": 22
+        }
+      ],
+      "learning_paths_count": 9,
+      "phase6_leak_count": 0
+    },
+    "bkt_runtime": {
+      "p_l0": 0.25,
+      "p_t": 0.15,
+      "p_g": 0.25,
+      "p_s": 0.1,
+      "p_f": 0.03,
+      "correct_threshold": 0.7
+    },
+    "bkt_matches_baseline": true,
+    "gemini": {
+      "live_status": "BLOCKED / NOT RUN",
+      "key_set": false,
+      "model": "gemini-2.5-flash"
+    }
+  },
+  "db_snapshot": {
+    "timestamp_utc": "2026-12-09T06:24:40Z",
+    "test_jobs_by_status": [
+      {
+        "status": "CANCELLED",
+        "cnt": 2
+      },
+      {
+        "status": "DONE",
+        "cnt": 2
+      },
+      {
+        "status": "FALLBACK",
+        "cnt": 43
+      },
+      {
+        "status": "WAITING_MANUAL_GRADING",
+        "cnt": 3
+      }
+    ],
+    "pending_running_jobs": [],
+    "test_totals": {
+      "users": 34,
+      "classes": 5,
+      "quizzes": 11,
+      "quiz_attempts": 46,
+      "ai_analysis_jobs": 50,
+      "student_topic_mastery": 84,
+      "learning_paths": 45,
+      "learning_path_items": 135
+    },
+    "old_db_aiclassroom": {
+      "pending_jobs": 22,
+      "cancelled_jobs": 6,
+      "learning_paths": 9,
+      "phase6_users": 0
+    },
+    "baseline_p6_c34_5": {
+      "job": {
+        "id": "c349907a-43eb-407b-b85c-c969e35f308c",
+        "status": "FALLBACK",
+        "retry_count": 0,
+        "completed_at": "2026-12-09T05:09:31.115423+00:00"
+      },
+      "lp": {
+        "id": "c5ffa7fa-0225-4614-b947-5d060935c8cd",
+        "status": "DRAFT",
+        "row_version": 1
+      }
+    }
+  }
+}

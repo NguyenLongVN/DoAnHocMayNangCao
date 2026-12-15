@@ -1,0 +1,22 @@
+{
+  "test": "D8_bkt_regression_and_unit_suite",
+  "timestamp_utc": "2026-12-09T15:32:52Z",
+  "bkt_runtime": {
+    "p_l0": 0.25,
+    "p_t": 0.15,
+    "p_g": 0.25,
+    "p_s": 0.1,
+    "p_f": 0.03,
+    "correct_threshold": 0.7
+  },
+  "bkt_matches_baseline": true,
+  "pytest_returncode": 0,
+  "pytest_summary": [
+    "  C:\\Users\\129lo\\AppData\\Local\\Programs\\Python\\Python310\\lib\\site-packages\\starlette\\testclient.py:36: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.",
+    "    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]",
+    "",
+    "-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html",
+    "================== 72 passed, 1 skipped, 1 warning in 2.16s ==================="
+  ],
+  "verdict": "PASS"
+}

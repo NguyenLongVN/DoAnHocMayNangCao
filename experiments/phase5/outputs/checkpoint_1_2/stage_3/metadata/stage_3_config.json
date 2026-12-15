@@ -1,0 +1,14 @@
+{
+  "stage": "checkpoint_1_2_stage_3",
+  "model": "4-param BKT (L0, T, G, S), P(F) excluded",
+  "missing_label_modes": [
+    "learn",
+    "no_learn"
+  ],
+  "eps": 1e-06,
+  "tolerance": 1e-06,
+  "max_iterations": 150,
+  "n_initializations": 5,
+  "random_seed": 42,
+  "official_assistments_training_executed": false
+}

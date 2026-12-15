@@ -1,0 +1,61 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - run: dotnet restore src/api/Api.Host/Api.Host.csproj
+      - run: dotnet build src/api/Api.Host/Api.Host.csproj --no-restore
+      - run: dotnet build tests/Api.IntegrationTests/Api.IntegrationTests.csproj
+
+  ai-service-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r src/ai-service/requirements.txt pytest
+      - run: pytest src/ai-service/tests -k "not test_docker_container_e2e_api_redis_worker_postgres" -q
+
+  frontend-build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - working-directory: src/web
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm test -- --run
+          npm run build
+
+  compose-validation:
+    runs-on: ubuntu-latest
+    needs: [backend-build-test, ai-service-test, frontend-build-test]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          POSTGRES_PASSWORD=ci_pg_pwd REDIS_PASSWORD=ci_redis_pwd JWT_SIGNING_KEY=ci_jwt_signing_key_at_least_32_characters_long AI_INTERNAL_API_KEY=ci_internal_key \
+          docker compose -f docker-compose.production.yml config --quiet
+
+  production-deploy:
+    runs-on: ubuntu-latest
+    needs: [compose-validation]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment:
+      name: production # Requires manual reviewer approval in GitHub Environments
+    steps:
+      - run: echo "Manual approval required before actual server deployment."

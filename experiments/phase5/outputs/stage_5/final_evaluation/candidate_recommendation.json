@@ -1,0 +1,19 @@
+{
+  "offline_research_winner_assistments": {
+    "configuration": "Experiment B1 (Timeline B + missing_label_transition='learn')",
+    "parameters": {
+      "p_l0": 0.6821089852571777,
+      "p_t": 0.14886438692754092,
+      "p_g": 0.384325580125291,
+      "p_s": 0.13302961200689756,
+      "p_f_offline_fixed": 0.0
+    },
+    "closest_counterpart": "Experiment B2 (Timeline B + missing_label_transition='no_learn')",
+    "caution": "B1 outperforms B2 slightly on NLL/Brier/AUC/F1 while B2 has slightly lower ECE; both dominate Experiment A (forced threshold >= 0.70). Neither dataset has timestamps, so P(F) was fixed at 0.0 and ASSISTments parameters cannot be copied blindly to production."
+  },
+  "synthetic_forget_conclusion": {
+    "algorithm_validity": "VERIFIED on controlled scenarios with heterogeneous gaps and post-gap observations",
+    "production_p_f_status": "RETAIN_AT_0.03_FOR_PRODUCTION_UNTIL_PLATFORM_TIMESTAMPED_DATA_EXISTS"
+  },
+  "production_action": "NO_CHANGE_IN_STAGE_5"
+}

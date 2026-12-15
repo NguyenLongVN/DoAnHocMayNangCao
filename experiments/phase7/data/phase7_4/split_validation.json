@@ -1,0 +1,7 @@
+{
+  "train_val_disjoint": true,
+  "train_test_disjoint": true,
+  "val_test_disjoint": true,
+  "total_students_preserved": true,
+  "total_observations_preserved": true
+}

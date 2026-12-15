@@ -1,0 +1,456 @@
+{
+  "checkpoint": "C3.2-integration",
+  "timestamp_utc": "2026-12-09T04:12:06.771549+00:00",
+  "database": "aiclassroom_phase6_test",
+  "fixture": {
+    "teacher_id": "5a8c4881-4854-4dd4-a8dd-eff567d88dca",
+    "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+    "student_id": "ab798220-ed72-4580-8a5c-1fc61725f2b1",
+    "student_email": "phase6_c32_student_test@gmail.com",
+    "quiz_id": "4e68c1bb-48f7-494c-b006-fc1cc2d49ae7",
+    "quiz_title": "[C3.2] Backend AI Worker Integration Quiz",
+    "topic_ids": {
+      "T1": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+      "T2": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+      "T3": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa"
+    },
+    "question_ids": [
+      "1449eec8-8e68-4da3-ba33-5647673a6ac0",
+      "5be065a1-fb9b-4c66-a599-0cdb52bc775d",
+      "07ee3dd7-8381-4cc8-a7ef-6de3a698798f"
+    ],
+    "attempt_id": "c75ca5d4-3025-454d-bf03-62ac8c1ffe79",
+    "job_id": "df0039ee-1984-41b0-8a2b-52c7ef04c488"
+  },
+  "test_cases": {
+    "TC-3.2-01": {
+      "description": "Submission creates AI Job and matches DB record",
+      "http_status": 200,
+      "http_response": {
+        "attemptId": "c75ca5d4-3025-454d-bf03-62ac8c1ffe79",
+        "status": "SUBMITTED",
+        "submitReason": "MANUAL",
+        "finalScore": 20.0,
+        "needsManualGrading": false,
+        "submittedAt": "2026-12-09T04:12:07.982071+00:00"
+      },
+      "attempt_db": {
+        "id": "c75ca5d4-3025-454d-bf03-62ac8c1ffe79",
+        "quiz_id": "4e68c1bb-48f7-494c-b006-fc1cc2d49ae7",
+        "student_id": "ab798220-ed72-4580-8a5c-1fc61725f2b1",
+        "attempt_number": 1,
+        "attempt_mode": "GRADED",
+        "status": "SUBMITTED",
+        "final_score": 20.0,
+        "needs_manual_grading": false,
+        "submitted_at": "2026-12-09T04:12:07.982071+00:00"
+      },
+      "ai_job_db": {
+        "id": "df0039ee-1984-41b0-8a2b-52c7ef04c488",
+        "student_id": "ab798220-ed72-4580-8a5c-1fc61725f2b1",
+        "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+        "attempt_id": "c75ca5d4-3025-454d-bf03-62ac8c1ffe79",
+        "submission_id": null,
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "FALLBACK",
+        "retry_count": 0,
+        "fingerprint": "87faf318473aed2a53c7e97198e309c2b704d51c2c2e2fe088e4a3997eeb9660",
+        "result_summary": {
+          "source": "RULE_BASED",
+          "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+          "items_count": 3,
+          "fallback_used": true,
+          "root_gaps_count": 0,
+          "learning_path_id": "168e9ef8-f7ed-4f33-8bdc-d33551a66aed",
+          "validation_notes": [],
+          "shaky_topics_count": 0,
+          "recommendation_types": [
+            "DIAGNOSTIC_ASSESSMENT",
+            "DIAGNOSTIC_ASSESSMENT",
+            "DIAGNOSTIC_ASSESSMENT"
+          ],
+          "dag_validation_status": "VALID",
+          "downstream_gaps_count": 0,
+          "insufficient_data_count": 3
+        },
+        "error_message": null,
+        "locked_at": "2026-12-09T04:12:08.010197+00:00",
+        "completed_at": "2026-12-09T04:12:08.014443+00:00",
+        "created_at": "2026-12-09T04:12:07.979884+00:00",
+        "updated_at": "2026-12-09T04:12:08.014443+00:00"
+      },
+      "verdict": "PASS"
+    },
+    "TC-3.2-02": {
+      "description": "Job source consistency across attempt, student, class, and non-C2 isolation",
+      "source_match": true,
+      "jobs_for_attempt_count": 1,
+      "verdict": "PASS"
+    },
+    "TC-3.2-03": {
+      "description": "Backend immediate dispatch + Hangfire outbox sweeper verification",
+      "dispatch_mode": "Eager fire-and-forget POST /internal/jobs/analyze after DB commit + Hangfire OutboxSweeperJob (*/2 * * * *)",
+      "hangfire_outbox_sweeper_hash": [
+        {
+          "key": "recurring-job:learning-path-outbox-sweeper",
+          "field": "CreatedAt",
+          "value": "1796788626725"
+        },
+        {
+          "key": "recurring-job:learning-path-outbox-sweeper",
+          "field": "Cron",
+          "value": "*/2 * * * *"
+        },
+        {
+          "key": "recurring-job:learning-path-outbox-sweeper",
+          "field": "Job",
+          "value": "{\"t\":\"Modules.LearningPath.Application.OutboxSweeperJob, Modules.LearningPath\",\"m\":\"SweepAsync\"}"
+        },
+        {
+          "key": "recurring-job:learning-path-outbox-sweeper",
+          "field": "LastExecution",
+          "value": "1796789528425"
+        },
+        {
+          "key": "recurring-job:learning-path-outbox-sweeper",
+          "field": "LastJobId",
+          "value": "25"
+        },
+        {
+          "key": "recurring-job:learning-path-outbox-sweeper",
+          "field": "NextExecution",
+          "value": "1796789640000"
+        },
+        {
+          "key": "recurring-job:learning-path-outbox-sweeper",
+          "field": "Queue",
+          "value": "default"
+        },
+        {
+          "key": "recurring-job:learning-path-outbox-sweeper",
+          "field": "TimeZoneId",
+          "value": "UTC"
+        },
+        {
+          "key": "recurring-job:learning-path-outbox-sweeper",
+          "field": "V",
+          "value": "2"
+        }
+      ],
+      "hangfire_job_states": [
+        {
+          "statename": "Scheduled",
+          "cnt": 3
+        },
+        {
+          "statename": "Succeeded",
+          "cnt": 23
+        }
+      ],
+      "api_logs_matching_submit": [
+        "[04:12:07 INF] HTTP PATCH /api/v1/attempts/c75ca5d4-3025-454d-bf03-62ac8c1ffe79/answers responded 200 in 54.9297 ms",
+        "[04:12:07 INF] HTTP POST /api/v1/attempts/c75ca5d4-3025-454d-bf03-62ac8c1ffe79/submit responded 200 in 15.7744 ms"
+      ],
+      "ai_logs_matching_enqueue": [
+        "INFO:     172.20.0.3:46936 - \"POST /internal/jobs/analyze HTTP/1.1\" 202 Accepted"
+      ],
+      "verdict": "PASS"
+    },
+    "TC-3.2-09": {
+      "description": "Celery Broker enqueue on Redis DB 4 and Worker pickup",
+      "redis_before": {
+        "db_0": 90,
+        "db_1": 3,
+        "db_2": 28,
+        "db_3": 2,
+        "db_4": 3,
+        "db_5": 2
+      },
+      "redis_after": {
+        "db_0": 90,
+        "db_1": 3,
+        "db_2": 28,
+        "db_3": 3,
+        "db_4": 3,
+        "db_5": 3
+      },
+      "db_1_unchanged": true,
+      "worker_logs_matching_job": [
+        "[2026-12-09 04:12:08,002: INFO/MainProcess] Task ai.analyze_attempt[432049dc-eea9-481f-acde-c10d6e49d089] received",
+        "[2026-12-09 04:12:08,036: INFO/ForkPoolWorker-2] AI job completed: job_id=df0039ee-1984-41b0-8a2b-52c7ef04c488 student_ref=stu_aef9f335e878 subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=SKIPPED_NO_ACTIONABLE_DATA fallback_used=True validation_notes=[]",
+        "[2026-12-09 04:12:08,039: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[432049dc-eea9-481f-acde-c10d6e49d089] succeeded in 0.033488906000002316s: {'status': 'FALLBACK', 'learning_path_id': '168e9ef8-f7ed-4f33-8bdc-d33551a66aed', 'source': 'RULE_BASED', 'llm_status': 'SKIPPED_NO_ACTIONABLE_DATA', 'fallback_used': True, 'recommendation_types': ['DIAGNOSTIC_ASSESSMENT', 'DIAGNOSTIC_ASSESSMENT', 'DIAGNOSTIC_ASSESSMENT'], 'dag_validation_status': 'VALID'}"
+      ],
+      "celery_result_meta_sample": [
+        {
+          "status": "SUCCESS",
+          "result": {
+            "status": "FALLBACK",
+            "learning_path_id": "168e9ef8-f7ed-4f33-8bdc-d33551a66aed",
+            "source": "RULE_BASED",
+            "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+            "fallback_used": true,
+            "recommendation_types": [
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT"
+            ],
+            "dag_validation_status": "VALID"
+          },
+          "traceback": null,
+          "children": [],
+          "date_done": "2026-12-09T04:12:08.037305+00:00",
+          "task_id": "432049dc-eea9-481f-acde-c10d6e49d089"
+        },
+        {
+          "status": "SUCCESS",
+          "result": {
+            "status": "FALLBACK",
+            "learning_path_id": "8f203873-906a-425f-b98e-d89bfff72591",
+            "source": "RULE_BASED",
+            "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+            "fallback_used": true,
+            "recommendation_types": [
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT",
+              "DIAGNOSTIC_ASSESSMENT"
+            ],
+            "dag_validation_status": "VALID"
+          },
+          "traceback": null,
+          "children": [],
+          "date_done": "2026-12-09T03:59:38.525196+00:00",
+          "task_id": "c880f89e-61e9-44a4-8e2c-b56a34d60af0"
+        }
+      ],
+      "verdict": "PASS"
+    },
+    "TC-3.2-10": {
+      "description": "Correlated execution logs across API -> AI Service -> Celery Worker",
+      "correlated_job_id": "df0039ee-1984-41b0-8a2b-52c7ef04c488",
+      "api_logs_count": 20,
+      "ai_service_202_logs": [
+        "INFO:     172.20.0.3:46936 - \"POST /internal/jobs/analyze HTTP/1.1\" 202 Accepted"
+      ],
+      "worker_job_completion_logs": [
+        "[2026-12-09 04:12:08,036: INFO/ForkPoolWorker-2] AI job completed: job_id=df0039ee-1984-41b0-8a2b-52c7ef04c488 student_ref=stu_aef9f335e878 subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=SKIPPED_NO_ACTIONABLE_DATA fallback_used=True validation_notes=[]",
+        "[2026-12-09 04:12:08,039: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[432049dc-eea9-481f-acde-c10d6e49d089] succeeded in 0.033488906000002316s: {'status': 'FALLBACK', 'learning_path_id': '168e9ef8-f7ed-4f33-8bdc-d33551a66aed', 'source': 'RULE_BASED', 'llm_status': 'SKIPPED_NO_ACTIONABLE_DATA', 'fallback_used': True, 'recommendation_types': ['DIAGNOSTIC_ASSESSMENT', 'DIAGNOSTIC_ASSESSMENT', 'DIAGNOSTIC_ASSESSMENT'], 'dag_validation_status': 'VALID'}"
+      ],
+      "verdict": "PASS"
+    },
+    "TC-3.2-11": {
+      "description": "Job status lifecycle fields populated",
+      "status": "FALLBACK",
+      "retry_count": 0,
+      "locked_at": "2026-12-09T04:12:08.010197+00:00",
+      "completed_at": "2026-12-09T04:12:08.014443+00:00",
+      "error_message": null,
+      "fingerprint": "87faf318473aed2a53c7e97198e309c2b704d51c2c2e2fe088e4a3997eeb9660",
+      "result_summary": {
+        "source": "RULE_BASED",
+        "llm_status": "SKIPPED_NO_ACTIONABLE_DATA",
+        "items_count": 3,
+        "fallback_used": true,
+        "root_gaps_count": 0,
+        "learning_path_id": "168e9ef8-f7ed-4f33-8bdc-d33551a66aed",
+        "validation_notes": [],
+        "shaky_topics_count": 0,
+        "recommendation_types": [
+          "DIAGNOSTIC_ASSESSMENT",
+          "DIAGNOSTIC_ASSESSMENT",
+          "DIAGNOSTIC_ASSESSMENT"
+        ],
+        "dag_validation_status": "VALID",
+        "downstream_gaps_count": 0,
+        "insufficient_data_count": 3
+      },
+      "verdict": "PASS"
+    },
+    "TC-3.2-12": {
+      "description": "Worker result persistence (mastery + learning path + items) & fallback distinction",
+      "mastery_rows": [
+        {
+          "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+          "mastery_score": 0.614,
+          "previous_mastery_score": null,
+          "trend": 0.0,
+          "confidence_level": 0.104,
+          "total_attempts": 1,
+          "correct_count": 1
+        },
+        {
+          "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+          "mastery_score": 0.614,
+          "previous_mastery_score": null,
+          "trend": 0.0,
+          "confidence_level": 0.104,
+          "total_attempts": 1,
+          "correct_count": 1
+        },
+        {
+          "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+          "mastery_score": 0.186,
+          "previous_mastery_score": null,
+          "trend": 0.0,
+          "confidence_level": 0.104,
+          "total_attempts": 1,
+          "correct_count": 0
+        }
+      ],
+      "learning_paths": [
+        {
+          "id": "168e9ef8-f7ed-4f33-8bdc-d33551a66aed",
+          "student_id": "ab798220-ed72-4580-8a5c-1fc61725f2b1",
+          "class_id": "98f05047-5e70-4dd9-8359-45afdaffa796",
+          "generated_by_job_id": "df0039ee-1984-41b0-8a2b-52c7ef04c488",
+          "status": "DRAFT",
+          "source": "RULE_BASED",
+          "row_version": 1,
+          "fingerprint": "87faf318473aed2a53c7e97198e309c2b704d51c2c2e2fe088e4a3997eeb9660",
+          "mastery_snapshot": {
+            "1c6e954e-ea63-40c9-a78f-1459bb34d0cd": 0.614,
+            "2f2e77b3-ee3c-470b-b43e-cd11498e92aa": 0.614,
+            "d39a4816-0f32-40f1-bd07-bd803b5381d0": 0.186
+          }
+        }
+      ],
+      "learning_path_items": [
+        {
+          "id": "c4cba319-a89c-4c3a-8a7a-1f4be6281dc4",
+          "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+          "item_type": "PRACTICE_QUIZ",
+          "priority_order": 1,
+          "status": "TODO"
+        },
+        {
+          "id": "e1cb6963-22e6-4ef0-af70-3f608443a186",
+          "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+          "item_type": "PRACTICE_QUIZ",
+          "priority_order": 2,
+          "status": "TODO"
+        },
+        {
+          "id": "0c046b56-2e8e-4828-a71f-049484bf659d",
+          "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+          "item_type": "PRACTICE_QUIZ",
+          "priority_order": 3,
+          "status": "TODO"
+        }
+      ],
+      "technical_worker_success": true,
+      "gemini_live": "BLOCKED / NOT RUN",
+      "verdict": "PASS"
+    },
+    "TC-3.2-05": {
+      "description": "Missing X-Service-Token rejected cleanly without side effects",
+      "http_status": 401,
+      "body": {
+        "detail": "Invalid X-Service-Token"
+      },
+      "redis_unchanged": true,
+      "worker_logs_count_during_neg": 0,
+      "verdict": "PASS"
+    },
+    "TC-3.2-06": {
+      "description": "Wrong X-Service-Token rejected without leaking secret",
+      "http_status": 401,
+      "body": {
+        "detail": "Invalid X-Service-Token"
+      },
+      "secret_leaked": false,
+      "verdict": "PASS"
+    },
+    "TC-3.2-08": {
+      "description": "Invalid request schema returns 422 and does not enqueue task",
+      "empty_body_status": 422,
+      "empty_body_response": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "job_id"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      },
+      "wrong_type_status": 422,
+      "wrong_type_response": {
+        "detail": [
+          {
+            "type": "string_type",
+            "loc": [
+              "body",
+              "job_id"
+            ],
+            "msg": "Input should be a valid string",
+            "input": 12345
+          }
+        ]
+      },
+      "worker_logs_count_during_neg": 0,
+      "verdict": "PASS"
+    },
+    "TC-3.2-07": {
+      "description": "Valid UUID not present in test DB handled safely",
+      "tested_uuid": "5c56a8af-aaba-4984-be2b-fd0106a1404c",
+      "ai_service_http_status": 202,
+      "ai_service_body": {
+        "status": "accepted",
+        "job_id": "5c56a8af-aaba-4984-be2b-fd0106a1404c"
+      },
+      "worker_logs": [
+        "[2026-12-09 04:12:10,184: INFO/MainProcess] Task ai.analyze_attempt[4ae59eb6-6277-43f6-be81-b96fd0992303] received",
+        "[2026-12-09 04:12:10,200: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[4ae59eb6-6277-43f6-be81-b96fd0992303] succeeded in 0.013762229999883857s: {'status': 'NOT_FOUND'}"
+      ],
+      "latest_celery_result": {
+        "status": "SUCCESS",
+        "result": {
+          "status": "NOT_FOUND"
+        },
+        "traceback": null,
+        "children": [],
+        "date_done": "2026-12-09T04:12:10.196388+00:00",
+        "task_id": "4ae59eb6-6277-43f6-be81-b96fd0992303"
+      },
+      "db_rows_created": 0,
+      "ai_service_healthy_after": true,
+      "observation": "AI Service does not look up PostgreSQL at enqueue time (returns 202), Worker returns NOT_FOUND cleanly without crash or DB writes.",
+      "verdict": "PASS"
+    },
+    "TC-3.2-04": {
+      "description": "Valid X-Service-Token + valid Job ID returns 202 and dispatches to Celery",
+      "http_status": 202,
+      "body": {
+        "status": "accepted",
+        "job_id": "df0039ee-1984-41b0-8a2b-52c7ef04c488"
+      },
+      "ai_logs": [
+        "INFO:     172.20.0.1:59222 - \"POST /internal/jobs/analyze HTTP/1.1\" 202 Accepted"
+      ],
+      "worker_logs": [
+        "[2026-12-09 04:12:13,132: INFO/MainProcess] Task ai.analyze_attempt[5d14b69d-9c8b-412c-a5e9-60f94b00ea8a] received",
+        "[2026-12-09 04:12:13,145: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[5d14b69d-9c8b-412c-a5e9-60f94b00ea8a] succeeded in 0.011224453000068024s: {'status': 'FALLBACK'}"
+      ],
+      "latest_celery_result": {
+        "status": "SUCCESS",
+        "result": {
+          "status": "FALLBACK"
+        },
+        "traceback": null,
+        "children": [],
+        "date_done": "2026-12-09T04:12:13.141248+00:00",
+        "task_id": "5d14b69d-9c8b-412c-a5e9-60f94b00ea8a"
+      },
+      "verdict": "PASS"
+    },
+    "TC-3.2-16": {
+      "description": "Internal authentication summary (valid / missing / wrong)",
+      "valid_status": 202,
+      "missing_status": 401,
+      "wrong_status": 401,
+      "verdict": "PASS"
+    }
+  }
+}

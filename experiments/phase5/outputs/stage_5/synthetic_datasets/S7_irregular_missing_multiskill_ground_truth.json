@@ -1,0 +1,30 @@
+{
+  "spec": {
+    "name": "S7_irregular_missing_multiskill",
+    "label": "S7 — Irregular Gaps + 25% Unlabeled + 3 Skills",
+    "p_l0": 0.25,
+    "p_t": 0.15,
+    "p_g": 0.25,
+    "p_s": 0.1,
+    "p_f": 0.03,
+    "n_students": 500,
+    "seq_len": 16,
+    "n_skills": 3,
+    "gap_profile": "irregular_wide",
+    "missing_rate": 0.25,
+    "missing_transition": "learn",
+    "heterogeneous_pt_range": null
+  },
+  "data_seed": 1102,
+  "total_rows": 24000,
+  "observed_rows": 18041,
+  "unlabeled_rows": 5959,
+  "positive_gap_steps": 14633,
+  "observed_after_positive_gap": 11023,
+  "delta_days_stats": {
+    "mean": 9.518066488888888,
+    "median": 7.4425,
+    "max": 27.999,
+    "pct_zero": 34.96444444444444
+  }
+}

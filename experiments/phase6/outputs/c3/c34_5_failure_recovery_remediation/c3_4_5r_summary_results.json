@@ -1,0 +1,18 @@
+{
+  "checkpoint": "C3.4.5R",
+  "defect": "F-11",
+  "defect_status": "VERIFIED",
+  "timestamp_utc": "2026-12-09T15:32:53Z",
+  "verdicts": {
+    "D1": "PASS",
+    "D2": "PASS",
+    "D3": "PASS",
+    "D4": "PASS",
+    "D5": "PASS",
+    "D6": "PASS",
+    "D7": "PASS",
+    "D8": "PASS"
+  },
+  "overall_verdict": "PASS",
+  "integrity_ok": true
+}

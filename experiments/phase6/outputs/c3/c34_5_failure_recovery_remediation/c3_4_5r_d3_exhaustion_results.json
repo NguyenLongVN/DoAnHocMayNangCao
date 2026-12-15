@@ -1,0 +1,141 @@
+{
+  "test": "D3_retry_exhaustion",
+  "started_utc": "2026-12-09T15:25:33Z",
+  "ended_utc": "2026-12-09T15:32:33Z",
+  "student_id": "e6f0262d-11b5-41c7-b2f0-b2957e91d4e0",
+  "job_id": "fc8b17d8-22f7-4cc8-a957-45f52583339c",
+  "timeline": [
+    {
+      "attempt": 0,
+      "timestamp_utc": "2026-12-09T15:25:34Z",
+      "job": {
+        "id": "fc8b17d8-22f7-4cc8-a957-45f52583339c",
+        "student_id": "e6f0262d-11b5-41c7-b2f0-b2957e91d4e0",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "attempt_id": "35598100-a0b6-4adb-b9a6-83ee1514930e",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "PENDING",
+        "retry_count": 1,
+        "fingerprint": null,
+        "error_message": "[RETRYABLE 1/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request\n[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]\n[parameters: {'student_id': 'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0', 'class_id': '94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e'}]\n(Background on this error at: [URL_REDACTED]",
+        "locked_at": null,
+        "completed_at": null,
+        "created_at": "2026-12-09T15:25:34.199617+00:00",
+        "updated_at": "2026-12-09T15:25:34.816505+00:00",
+        "result_summary": null
+      }
+    },
+    {
+      "attempt": 1,
+      "timestamp_utc": "2026-12-09T15:26:15Z",
+      "job": {
+        "id": "fc8b17d8-22f7-4cc8-a957-45f52583339c",
+        "student_id": "e6f0262d-11b5-41c7-b2f0-b2957e91d4e0",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "attempt_id": "35598100-a0b6-4adb-b9a6-83ee1514930e",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "PENDING",
+        "retry_count": 2,
+        "fingerprint": null,
+        "error_message": "[RETRYABLE 2/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request\n[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]\n[parameters: {'student_id': 'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0', 'class_id': '94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e'}]\n(Background on this error at: [URL_REDACTED]",
+        "locked_at": null,
+        "completed_at": null,
+        "created_at": "2026-12-09T15:25:34.199617+00:00",
+        "updated_at": "2026-12-09T15:26:15.288962+00:00",
+        "result_summary": null
+      }
+    },
+    {
+      "attempt": 2,
+      "timestamp_utc": "2026-12-09T15:28:15Z",
+      "job": {
+        "id": "fc8b17d8-22f7-4cc8-a957-45f52583339c",
+        "student_id": "e6f0262d-11b5-41c7-b2f0-b2957e91d4e0",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "attempt_id": "35598100-a0b6-4adb-b9a6-83ee1514930e",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "PENDING",
+        "retry_count": 3,
+        "fingerprint": null,
+        "error_message": "[RETRYABLE 3/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request\n[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]\n[parameters: {'student_id': 'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0', 'class_id': '94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e'}]\n(Background on this error at: [URL_REDACTED]",
+        "locked_at": null,
+        "completed_at": null,
+        "created_at": "2026-12-09T15:25:34.199617+00:00",
+        "updated_at": "2026-12-09T15:28:15.515847+00:00",
+        "result_summary": null
+      }
+    },
+    {
+      "attempt": 3,
+      "timestamp_utc": "2026-12-09T15:30:00Z",
+      "job": {
+        "id": "fc8b17d8-22f7-4cc8-a957-45f52583339c",
+        "student_id": "e6f0262d-11b5-41c7-b2f0-b2957e91d4e0",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "attempt_id": "35598100-a0b6-4adb-b9a6-83ee1514930e",
+        "job_type": "PATH_RECOMMENDATION",
+        "status": "FAILED",
+        "retry_count": 3,
+        "fingerprint": null,
+        "error_message": "[RETRY_EXHAUSTED 3/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request\n[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]\n[parameters: {'student_id': 'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0', 'class_id': '94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e'}]\n(Background on this error at: [URL_REDACTED]",
+        "locked_at": null,
+        "completed_at": "2026-12-09T15:30:00.401398+00:00",
+        "created_at": "2026-12-09T15:25:34.199617+00:00",
+        "updated_at": "2026-12-09T15:30:00.401398+00:00",
+        "result_summary": null
+      }
+    }
+  ],
+  "snapshot_at_exhaustion": {
+    "timestamp_utc": "2026-12-09T15:30:00Z",
+    "job": {
+      "id": "fc8b17d8-22f7-4cc8-a957-45f52583339c",
+      "student_id": "e6f0262d-11b5-41c7-b2f0-b2957e91d4e0",
+      "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+      "attempt_id": "35598100-a0b6-4adb-b9a6-83ee1514930e",
+      "job_type": "PATH_RECOMMENDATION",
+      "status": "FAILED",
+      "retry_count": 3,
+      "fingerprint": null,
+      "error_message": "[RETRY_EXHAUSTED 3/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request\n[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]\n[parameters: {'student_id': 'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0', 'class_id': '94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e'}]\n(Background on this error at: [URL_REDACTED]",
+      "locked_at": null,
+      "completed_at": "2026-12-09T15:30:00.401398+00:00",
+      "created_at": "2026-12-09T15:25:34.199617+00:00",
+      "updated_at": "2026-12-09T15:30:00.401398+00:00",
+      "result_summary": null
+    },
+    "mastery": [],
+    "mastery_count": 0,
+    "learning_paths": [],
+    "learning_paths_count": 0,
+    "learning_path_items": [],
+    "learning_path_items_count": 0
+  },
+  "job_after_hangfire_tick": {
+    "id": "fc8b17d8-22f7-4cc8-a957-45f52583339c",
+    "student_id": "e6f0262d-11b5-41c7-b2f0-b2957e91d4e0",
+    "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "attempt_id": "35598100-a0b6-4adb-b9a6-83ee1514930e",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "FAILED",
+    "retry_count": 3,
+    "fingerprint": null,
+    "error_message": "[RETRY_EXHAUSTED 3/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request\n[SQL: SELECT pg_advisory_xact_lock(hashtext('bkt:' || %(student_id)s || ':' || %(class_id)s))]\n[parameters: {'student_id': 'e6f0262d-11b5-41c7-b2f0-b2957e91d4e0', 'class_id': '94e561b[PHONE_REDACTED]d-9d56-baaa8ad4400e'}]\n(Background on this error at: [URL_REDACTED]",
+    "locked_at": null,
+    "completed_at": "2026-12-09T15:30:00.401398+00:00",
+    "created_at": "2026-12-09T15:25:34.199617+00:00",
+    "updated_at": "2026-12-09T15:30:00.401398+00:00",
+    "result_summary": null
+  },
+  "worker_logs_after_exhaustion": [],
+  "worker_logs": [
+    "[2026-12-09 15:25:34,838: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[69e1639a-e0eb-4d65-a66c-0cd2ebd921da] succeeded in 0.6192161250000936s: {'status': 'PENDING', 'retry_count': 1, 'error_category': 'RETRYABLE', 'error_message': '[RETRYABLE 1/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request",
+    "[2026-12-09 15:26:15,293: ERROR/ForkPoolWorker-2] AI job failed with retryable error; returned to PENDING: job_id=fc8b17d8-22f7-4cc8-a957-45f52583339c retry_count=2/3",
+    "[2026-12-09 15:26:15,296: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[f69ffa1b-7116-4702-8edc-cc4885be5f91] succeeded in 0.44292189500083623s: {'status': 'PENDING', 'retry_count': 2, 'error_category': 'RETRYABLE', 'error_message': '[RETRYABLE 2/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request",
+    "[2026-12-09 15:28:15,530: ERROR/ForkPoolWorker-2] AI job failed with retryable error; returned to PENDING: job_id=fc8b17d8-22f7-4cc8-a957-45f52583339c retry_count=3/3",
+    "[2026-12-09 15:28:15,533: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[abfcef8d-3dcb-4317-91f5-2e4c2609c53e] succeeded in 0.5655669549996674s: {'status': 'PENDING', 'retry_count': 3, 'error_category': 'RETRYABLE', 'error_message': '[RETRYABLE 3/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request",
+    "[2026-12-09 15:30:00,405: ERROR/ForkPoolWorker-2] AI job failed permanently (retry exhausted): job_id=fc8b17d8-22f7-4cc8-a957-45f52583339c retry_count=3",
+    "[2026-12-09 15:30:00,408: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[792fcc05-5ad9-4acc-8e3a-e88ffc61d650] succeeded in 0.3366632139986905s: {'status': 'FAILED', 'retry_count': 3, 'error_category': 'RETRY_EXHAUSTED', 'error_message': '[RETRY_EXHAUSTED 3/3] OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to user request"
+  ],
+  "verdict": "PASS"
+}

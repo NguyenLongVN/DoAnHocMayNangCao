@@ -1,0 +1,98 @@
+{
+  "checkpoint": "C3.3-final-integrity-audit",
+  "timestamp_utc": "2026-12-09T04:30:19.313549+00:00",
+  "test_db_counts": {
+    "users": 9,
+    "classes": 1,
+    "quizzes": 5,
+    "quiz_attempts": 16,
+    "ai_analysis_jobs": 16,
+    "student_topic_mastery": 18,
+    "learning_paths": 14,
+    "learning_path_items": 42
+  },
+  "c33_student_ids": {
+    "student_a": "a6897fc2-abf0-462a-91fc-e8d7eec09d71",
+    "student_b": "516c26b9-e27e-4a46-bc9d-09b4a062f8e2",
+    "student_c": "04398174-566d-4ec9-8dac-911373365c79"
+  },
+  "job_and_mastery_consistency": {
+    "orphan_jobs_count": 0,
+    "stuck_running_jobs_count": 0,
+    "duplicate_lps_by_job": [],
+    "missing_mastery_fk_count": 0,
+    "last_assessed_vs_submitted_sample": [
+      {
+        "student_label": "P6_C33_Student_A",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "latest_submitted_at_utc": "2026-12-09T04:29:07.013206+00:00",
+        "actual_db_last_assessed_at": "2026-12-09T04:29:07.024159+00:00"
+      },
+      {
+        "student_label": "P6_C33_Student_A",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "latest_submitted_at_utc": "2026-12-09T04:29:07.013206+00:00",
+        "actual_db_last_assessed_at": "2026-12-09T04:29:07.024159+00:00"
+      },
+      {
+        "student_label": "P6_C33_Student_A",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "latest_submitted_at_utc": "2026-12-09T04:29:07.013206+00:00",
+        "actual_db_last_assessed_at": "2026-12-09T04:29:07.024159+00:00"
+      }
+    ]
+  },
+  "c2_preserved": true,
+  "c32_preserved": true,
+  "old_db_verification": {
+    "ok": true,
+    "details": {
+      "ai_jobs_by_status": [
+        {
+          "status": "CANCELLED",
+          "cnt": 6
+        },
+        {
+          "status": "PENDING",
+          "cnt": 22
+        }
+      ],
+      "learning_paths_count": 9,
+      "phase6_leak_count": 0
+    }
+  },
+  "redis_db_keys": {
+    "ok_012": true,
+    "counts": {
+      "db_0": 90,
+      "db_1": 3,
+      "db_2": 28,
+      "db_3": 7,
+      "db_4": 4,
+      "db_5": 20
+    }
+  },
+  "db_isolation_ok": true,
+  "bkt_baseline": {
+    "matches": true,
+    "runtime": {
+      "p_l0": 0.25,
+      "p_t": 0.15,
+      "p_g": 0.25,
+      "p_s": 0.1,
+      "p_f": 0.03,
+      "correct_threshold": 0.7
+    }
+  },
+  "gemini": {
+    "live_status": "BLOCKED / NOT RUN",
+    "key_set": false,
+    "model": "gemini-2.5-flash"
+  },
+  "phase5_isolation_test": {
+    "returncode": 0,
+    "output": "..                                                                       [100%]\n2 passed in 1.56s"
+  },
+  "git_diff_stat": "",
+  "overall_integrity_pass": true
+}

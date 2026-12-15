@@ -1,0 +1,11 @@
+{
+  "missing_label_transition": "learn",
+  "max_iterations": 150,
+  "tolerance": 1e-06,
+  "random_seed": 42,
+  "n_initializations": 5,
+  "eps": 1e-06,
+  "boundary_warning_threshold": 0.0001,
+  "min_denom": 1e-12,
+  "ll_drop_tolerance": 1e-07
+}

@@ -1,0 +1,130 @@
+{
+  "scenario_full_0pct_missing": {
+    "ground_truth": {
+      "p_l0": 0.25,
+      "p_t": 0.15,
+      "p_g": 0.2,
+      "p_s": 0.1
+    },
+    "estimated": {
+      "p_l0": 0.24053907126595206,
+      "p_t": 0.15351916641739277,
+      "p_g": 0.2173976155743505,
+      "p_s": 0.09936809765987409
+    },
+    "absolute_error": {
+      "p_l0": 0.009460928734047941,
+      "p_t": 0.0035191664173927772,
+      "p_g": 0.01739761557435049,
+      "p_s": 0.0006319023401259172
+    },
+    "max_abs_error": 0.01739761557435049,
+    "n_students": 800,
+    "seq_len": 15,
+    "missing_rate": 0.0,
+    "missing_transition_mode": "learn",
+    "converged_runs": 5,
+    "valid_runs": 5,
+    "degenerate_runs": 0,
+    "best_log_likelihood": -5770.849222472788,
+    "best_iterations": 18,
+    "ll_monotonic_violations": 0,
+    "boundary_warnings": []
+  },
+  "scenario_20pct_missing_learn": {
+    "ground_truth": {
+      "p_l0": 0.25,
+      "p_t": 0.15,
+      "p_g": 0.2,
+      "p_s": 0.1
+    },
+    "estimated": {
+      "p_l0": 0.26202035388437045,
+      "p_t": 0.15831278509340377,
+      "p_g": 0.20637794042103944,
+      "p_s": 0.09843065051764097
+    },
+    "absolute_error": {
+      "p_l0": 0.01202035388437045,
+      "p_t": 0.008312785093403774,
+      "p_g": 0.006377940421039424,
+      "p_s": 0.0015693494823590393
+    },
+    "max_abs_error": 0.01202035388437045,
+    "n_students": 800,
+    "seq_len": 15,
+    "missing_rate": 0.2,
+    "missing_transition_mode": "learn",
+    "converged_runs": 5,
+    "valid_runs": 5,
+    "degenerate_runs": 0,
+    "best_log_likelihood": -4637.226364872244,
+    "best_iterations": 20,
+    "ll_monotonic_violations": 0,
+    "boundary_warnings": []
+  },
+  "scenario_20pct_missing_no_learn": {
+    "ground_truth": {
+      "p_l0": 0.25,
+      "p_t": 0.15,
+      "p_g": 0.2,
+      "p_s": 0.1
+    },
+    "estimated": {
+      "p_l0": 0.2639680798558697,
+      "p_t": 0.13479695313755968,
+      "p_g": 0.20858627893855924,
+      "p_s": 0.10532717170462291
+    },
+    "absolute_error": {
+      "p_l0": 0.013968079855869675,
+      "p_t": 0.015203046862440311,
+      "p_g": 0.008586278938559233,
+      "p_s": 0.005327171704622907
+    },
+    "max_abs_error": 0.015203046862440311,
+    "n_students": 800,
+    "seq_len": 15,
+    "missing_rate": 0.2,
+    "missing_transition_mode": "no_learn",
+    "converged_runs": 5,
+    "valid_runs": 5,
+    "degenerate_runs": 0,
+    "best_log_likelihood": -4938.920316994301,
+    "best_iterations": 18,
+    "ll_monotonic_violations": 0,
+    "boundary_warnings": []
+  },
+  "scenario_small_skewed_15pct_missing": {
+    "ground_truth": {
+      "p_l0": 0.8,
+      "p_t": 0.1,
+      "p_g": 0.25,
+      "p_s": 0.05
+    },
+    "estimated": {
+      "p_l0": 0.7659448855313375,
+      "p_t": 0.3186798751536044,
+      "p_g": 0.3216803152457809,
+      "p_s": 0.031022291847253348
+    },
+    "absolute_error": {
+      "p_l0": 0.034055114468662495,
+      "p_t": 0.2186798751536044,
+      "p_g": 0.07168031524578089,
+      "p_s": 0.018977708152746655
+    },
+    "max_abs_error": 0.2186798751536044,
+    "n_students": 50,
+    "seq_len": 5,
+    "missing_rate": 0.15,
+    "missing_transition_mode": "learn",
+    "converged_runs": 5,
+    "valid_runs": 5,
+    "degenerate_runs": 0,
+    "best_log_likelihood": -69.57671643062712,
+    "best_iterations": 22,
+    "ll_monotonic_violations": 0,
+    "boundary_warnings": []
+  }
+}

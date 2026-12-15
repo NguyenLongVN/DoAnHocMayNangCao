@@ -1,0 +1,68 @@
+{
+  "timestamp_utc": "2026-12-09T15:32:53Z",
+  "old_db_aiclassroom": {
+    "ai_jobs_by_status": [
+      {
+        "status": "CANCELLED",
+        "cnt": 6
+      },
+      {
+        "status": "PENDING",
+        "cnt": 22
+      }
+    ],
+    "learning_paths_count": 9,
+    "phase6_leak_count": 0
+  },
+  "redis_db_keys": {
+    "db_0": 92,
+    "db_1": 3,
+    "db_2": 19,
+    "db_3": 7,
+    "db_4": 4,
+    "db_5": 96
+  },
+  "test_totals": {
+    "users": 41,
+    "classes": 5,
+    "quizzes": 11,
+    "quiz_attempts": 54,
+    "ai_analysis_jobs": 59,
+    "student_topic_mastery": 96,
+    "learning_paths": 50,
+    "learning_path_items": 150
+  },
+  "jobs_by_status": [
+    {
+      "status": "CANCELLED",
+      "cnt": 2
+    },
+    {
+      "status": "DONE",
+      "cnt": 2
+    },
+    {
+      "status": "FAILED",
+      "cnt": 3
+    },
+    {
+      "status": "FALLBACK",
+      "cnt": 48
+    },
+    {
+      "status": "WAITING_MANUAL_GRADING",
+      "cnt": 4
+    }
+  ],
+  "pending_or_running_remaining": [],
+  "duplicate_learning_paths_by_job": [],
+  "duplicate_student_topic_mastery": [],
+  "bkt_matches_baseline": true,
+  "gemini": {
+    "live_status": "BLOCKED / NOT RUN",
+    "key_set": false,
+    "model": "gemini-2.5-flash"
+  },
+  "git_diff_stat": "",
+  "git_status_short": "?? .agents/\n?? .env.example\n?? .gitignore\n?? Bao_cao_de_xuat_2_da_cap_nhat.docx\n?? PHASE_1_AUDIT.md\n?? PHASE_1_IMPLEMENTATION_REPORT.md\n?? PHASE_2_REPORT.md\n?? PHASE_3_REPORT.md\n?? PHASE_4_CONTRACT_DESIGN.md\n?? PHASE_4_PRE_IMPLEMENTATION_AUDIT.md\n?? PHASE_4_REPORT.md\n?? docker-compose.yml\n?? experiments/\n?? reports/\n?? skills-lock.json\n?? src/\n?? tests/"
+}

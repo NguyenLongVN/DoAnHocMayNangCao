@@ -1,0 +1,90 @@
+{
+  "gap_ge_1_days": {
+    "threshold_days": 1,
+    "gap_events_count": 385864,
+    "sequences_with_gap": 143710,
+    "students_with_gap": 16383,
+    "immediate_post_gap_obs_count": 385864,
+    "unique_all_post_gap_obs_count": 1285307,
+    "post_gap_obs_per_gapped_seq_stats": {
+      "min": 1.0,
+      "p25": 2.0,
+      "median": 5.0,
+      "mean": 8.943755,
+      "p75": 10.0,
+      "p90": 20.0,
+      "p95": 31.0,
+      "max": 321.0
+    },
+    "pre_gap_correct_mean": 0.752359,
+    "immediate_post_gap_correct_mean": 0.679558,
+    "immediate_post_gap_exact_1": 262205,
+    "immediate_post_gap_exact_0": 123637
+  },
+  "gap_ge_3_days": {
+    "threshold_days": 3,
+    "gap_events_count": 346179,
+    "sequences_with_gap": 134489,
+    "students_with_gap": 15183,
+    "immediate_post_gap_obs_count": 346179,
+    "unique_all_post_gap_obs_count": 1192360,
+    "post_gap_obs_per_gapped_seq_stats": {
+      "min": 1.0,
+      "p25": 2.0,
+      "median": 4.0,
+      "mean": 8.865855,
+      "p75": 10.0,
+      "p90": 20.0,
+      "p95": 31.0,
+      "max": 321.0
+    },
+    "pre_gap_correct_mean": 0.772403,
+    "immediate_post_gap_correct_mean": 0.683245,
+    "immediate_post_gap_exact_1": 236513,
+    "immediate_post_gap_exact_0": 109644
+  },
+  "gap_ge_7_days": {
+    "threshold_days": 7,
+    "gap_events_count": 280648,
+    "sequences_with_gap": 122198,
+    "students_with_gap": 13954,
+    "immediate_post_gap_obs_count": 280648,
+    "unique_all_post_gap_obs_count": 1026237,
+    "post_gap_obs_per_gapped_seq_stats": {
+      "min": 1.0,
+      "p25": 2.0,
+      "median": 4.0,
+      "mean": 8.398149,
+      "p75": 10.0,
+      "p90": 19.0,
+      "p95": 29.0,
+      "max": 321.0
+    },
+    "pre_gap_correct_mean": 0.793985,
+    "immediate_post_gap_correct_mean": 0.68753,
+    "immediate_post_gap_exact_1": 192945,
+    "immediate_post_gap_exact_0": 87686
+  },
+  "gap_ge_14_days": {
+    "threshold_days": 14,
+    "gap_events_count": 199082,
+    "sequences_with_gap": 105339,
+    "students_with_gap": 12143,
+    "immediate_post_gap_obs_count": 199082,
+    "unique_all_post_gap_obs_count": 793299,
+    "post_gap_obs_per_gapped_seq_stats": {
+      "min": 1.0,
+      "p25": 2.0,
+      "median": 4.0,
+      "mean": 7.530914,
+      "p75": 9.0,
+      "p90": 17.0,
+      "p95": 25.0,
+      "max": 267.0
+    },
+    "pre_gap_correct_mean": 0.805158,
+    "immediate_post_gap_correct_mean": 0.69174,
+    "immediate_post_gap_exact_1": 137704,
+    "immediate_post_gap_exact_0": 61361
+  }
+}

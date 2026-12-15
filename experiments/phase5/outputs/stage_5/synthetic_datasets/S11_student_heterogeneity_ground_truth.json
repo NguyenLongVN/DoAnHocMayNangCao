@@ -1,0 +1,33 @@
+{
+  "spec": {
+    "name": "S11_student_heterogeneity",
+    "label": "S11 — Heterogeneous Student Learning P(T_i) in [0.06, 0.30]",
+    "p_l0": 0.25,
+    "p_t": 0.18,
+    "p_g": 0.25,
+    "p_s": 0.1,
+    "p_f": 0.03,
+    "n_students": 600,
+    "seq_len": 16,
+    "n_skills": 1,
+    "gap_profile": "mixed_realistic",
+    "missing_rate": 0.0,
+    "missing_transition": "learn",
+    "heterogeneous_pt_range": [
+      0.06,
+      0.3
+    ]
+  },
+  "data_seed": 1170,
+  "total_rows": 9600,
+  "observed_rows": 9600,
+  "unlabeled_rows": 0,
+  "positive_gap_steps": 7093,
+  "observed_after_positive_gap": 7093,
+  "delta_days_stats": {
+    "mean": 3.5549444444444442,
+    "median": 2.0,
+    "max": 21.0,
+    "pct_zero": 21.188888888888886
+  }
+}

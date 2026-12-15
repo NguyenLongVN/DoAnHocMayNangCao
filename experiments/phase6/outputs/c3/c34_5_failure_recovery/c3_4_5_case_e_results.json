@@ -1,0 +1,279 @@
+{
+  "case": "Case E",
+  "title": "Concurrent Recovery and Duplicate Processing",
+  "started_utc": "2026-12-09T05:56:53Z",
+  "ended_utc": "2026-12-09T05:57:27Z",
+  "student_id": "413d04b6-95f5-4655-bbfd-c0f1c5d04844",
+  "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+  "job1_id": "0ae480ed-d81d-4878-8b14-06350c08ef5a",
+  "job2_id": "c6265fcb-5a40-4ff6-bd7b-dd8f94ff198f",
+  "queued_redis_db4_before_start": 6,
+  "duplicate_dispatch_statuses": [
+    202,
+    202,
+    202,
+    202
+  ],
+  "job1_final": {
+    "id": "0ae480ed-d81d-4878-8b14-06350c08ef5a",
+    "student_id": "413d04b6-95f5-4655-bbfd-c0f1c5d04844",
+    "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "attempt_id": "03eaea3f-cfd9-4147-86ff-dfea5b858b8f",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "FALLBACK",
+    "retry_count": 0,
+    "fingerprint": "b1f7415baeadb4b139a93a107b13b53a170e6bd22dd8021588e3ca35922b5ffa",
+    "error_message": null,
+    "locked_at": "2026-12-09T05:57:00.044069+00:00",
+    "completed_at": "2026-12-09T05:57:00.046582+00:00",
+    "created_at": "2026-12-09T05:56:56.968806+00:00",
+    "updated_at": "2026-12-09T05:57:00.046582+00:00",
+    "result_summary": {
+      "source": "RULE_BASED",
+      "llm_status": "FALLBACK_RULE_BASED",
+      "items_count": 3,
+      "fallback_used": true,
+      "root_gaps_count": 1,
+      "learning_path_id": "6d951971-b1c4-4e88-b980-4f80c9ab51af",
+      "validation_notes": [
+        "FALLBACK_PRE_GUARD"
+      ],
+      "shaky_topics_count": 0,
+      "recommendation_types": [
+        "REMEDIAL_GAP",
+        "MAINTENANCE",
+        "MAINTENANCE"
+      ],
+      "dag_validation_status": "VALID",
+      "downstream_gaps_count": 0,
+      "insufficient_data_count": 0
+    }
+  },
+  "job2_final": {
+    "id": "c6265fcb-5a40-4ff6-bd7b-dd8f94ff198f",
+    "student_id": "413d04b6-95f5-4655-bbfd-c0f1c5d04844",
+    "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+    "attempt_id": "9a260cf9-cb3e-4756-92fa-960f197b4162",
+    "job_type": "PATH_RECOMMENDATION",
+    "status": "FALLBACK",
+    "retry_count": 0,
+    "fingerprint": "b1f7415baeadb4b139a93a107b13b53a170e6bd22dd8021588e3ca35922b5ffa",
+    "error_message": null,
+    "locked_at": "2026-12-09T05:56:59.982453+00:00",
+    "completed_at": "2026-12-09T05:56:59.987958+00:00",
+    "created_at": "2026-12-09T05:56:57.324607+00:00",
+    "updated_at": "2026-12-09T05:56:59.987958+00:00",
+    "result_summary": {
+      "source": "RULE_BASED",
+      "llm_status": "FALLBACK_RULE_BASED",
+      "items_count": 3,
+      "fallback_used": true,
+      "root_gaps_count": 1,
+      "learning_path_id": "4f78804e-b045-40a1-b132-b0209e261169",
+      "validation_notes": [
+        "FALLBACK_PRE_GUARD"
+      ],
+      "shaky_topics_count": 0,
+      "recommendation_types": [
+        "REMEDIAL_GAP",
+        "MAINTENANCE",
+        "MAINTENANCE"
+      ],
+      "dag_validation_status": "VALID",
+      "downstream_gaps_count": 0,
+      "insufficient_data_count": 0
+    }
+  },
+  "lp_by_job_counts": [
+    {
+      "generated_by_job_id": "0ae480ed-d81d-4878-8b14-06350c08ef5a",
+      "cnt": 1
+    },
+    {
+      "generated_by_job_id": "c6265fcb-5a40-4ff6-bd7b-dd8f94ff198f",
+      "cnt": 1
+    }
+  ],
+  "bkt_replay_verify": {
+    "1c6e954e-ea63-40c9-a78f-1459bb34d0cd": {
+      "mastery": 0.988,
+      "attempts": 6,
+      "correct": 5
+    },
+    "2f2e77b3-ee3c-470b-b43e-cd11498e92aa": {
+      "mastery": 1.0,
+      "attempts": 6,
+      "correct": 6
+    },
+    "d39a4816-0f32-40f1-bd07-bd803b5381d0": {
+      "mastery": 0.173,
+      "attempts": 6,
+      "correct": 0
+    }
+  },
+  "mastery_matches_replay": true,
+  "deadlock_or_error_logs": [],
+  "business_note": "Per current design, idempotency is keyed by generated_by_job_id: 2 distinct attempts/jobs generate 2 DRAFT Learning Paths sequentially via pg_advisory_xact_lock('lp:student:class'), 0 deadlock, 0 duplicate LP per job.",
+  "snapshot_before": {
+    "timestamp_utc": "2026-12-09T05:56:54Z",
+    "job": null,
+    "mastery": [],
+    "mastery_count": 0,
+    "learning_paths": [],
+    "learning_paths_count": 0,
+    "learning_path_items": [],
+    "learning_path_items_count": 0
+  },
+  "snapshot_after": {
+    "timestamp_utc": "2026-12-09T05:57:11Z",
+    "job": null,
+    "mastery": [
+      {
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "mastery_score": 0.988,
+        "confidence_level": 0.418,
+        "total_attempts": 6,
+        "correct_count": 5,
+        "last_assessed_at": "2026-12-09T05:57:00.046582+00:00"
+      },
+      {
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "mastery_score": 1.0,
+        "confidence_level": 0.667,
+        "total_attempts": 6,
+        "correct_count": 6,
+        "last_assessed_at": "2026-12-09T05:57:00.046582+00:00"
+      },
+      {
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "mastery_score": 0.173,
+        "confidence_level": 0.667,
+        "total_attempts": 6,
+        "correct_count": 0,
+        "last_assessed_at": "2026-12-09T05:57:00.046582+00:00"
+      }
+    ],
+    "mastery_count": 3,
+    "learning_paths": [
+      {
+        "id": "4f78804e-b045-40a1-b132-b0209e261169",
+        "student_id": "413d04b6-95f5-4655-bbfd-c0f1c5d04844",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "generated_by_job_id": "c6265fcb-5a40-4ff6-bd7b-dd8f94ff198f",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "created_at": "2026-12-09T05:56:59.987958+00:00"
+      },
+      {
+        "id": "6d951971-b1c4-4e88-b980-4f80c9ab51af",
+        "student_id": "413d04b6-95f5-4655-bbfd-c0f1c5d04844",
+        "class_id": "94e561b0-7741-418d-9d56-baaa8ad4400e",
+        "generated_by_job_id": "0ae480ed-d81d-4878-8b14-06350c08ef5a",
+        "status": "DRAFT",
+        "source": "RULE_BASED",
+        "row_version": 1,
+        "created_at": "2026-12-09T05:56:59.993327+00:00"
+      }
+    ],
+    "learning_paths_count": 2,
+    "learning_path_items": [
+      {
+        "learning_path_id": "4f78804e-b045-40a1-b132-b0209e261169",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "REVIEW_MATERIAL",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "4f78804e-b045-40a1-b132-b0209e261169",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "4f78804e-b045-40a1-b132-b0209e261169",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "6d951971-b1c4-4e88-b980-4f80c9ab51af",
+        "topic_id": "d39a4816-0f32-40f1-bd07-bd803b5381d0",
+        "item_type": "REVIEW_MATERIAL",
+        "priority_order": 1,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "6d951971-b1c4-4e88-b980-4f80c9ab51af",
+        "topic_id": "1c6e954e-ea63-40c9-a78f-1459bb34d0cd",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 2,
+        "status": "TODO"
+      },
+      {
+        "learning_path_id": "6d951971-b1c4-4e88-b980-4f80c9ab51af",
+        "topic_id": "2f2e77b3-ee3c-470b-b43e-cd11498e92aa",
+        "item_type": "PRACTICE_QUIZ",
+        "priority_order": 3,
+        "status": "TODO"
+      }
+    ],
+    "learning_path_items_count": 6
+  },
+  "worker_logs_tail": [
+    "  . ai.analyze_attempt",
+    "[2026-12-09 05:56:58,917: WARNING/MainProcess] /usr/local/lib/python3.11/site-packages/celery/worker/consumer/consumer.py:508: CPendingDeprecationWarning: The broker_connection_retry configuration setting will no longer determine",
+    "whether broker connection retries are made during startup in Celery 6.0 and above.",
+    "If you wish to retain the existing behavior for retrying connections on startup,",
+    "you should set broker_connection_retry_on_startup to True.",
+    "  warnings.warn(",
+    "[2026-12-09 05:56:58,928: INFO/MainProcess] Connected to redis://:**@redis:6379/4",
+    "[2026-12-09 05:56:58,929: WARNING/MainProcess] /usr/local/lib/python3.11/site-packages/celery/worker/consumer/consumer.py:508: CPendingDeprecationWarning: The broker_connection_retry configuration setting will no longer determine",
+    "whether broker connection retries are made during startup in Celery 6.0 and above.",
+    "If you wish to retain the existing behavior for retrying connections on startup,",
+    "you should set broker_connection_retry_on_startup to True.",
+    "  warnings.warn(",
+    "[2026-12-09 05:56:58,932: INFO/MainProcess] mingle: searching for neighbors",
+    "[2026-12-09 05:56:59,940: INFO/MainProcess] mingle: all alone",
+    "[2026-12-09 05:56:59,952: INFO/MainProcess] celery@efeff952b646 ready.",
+    "[2026-12-09 05:56:59,955: INFO/MainProcess] Task ai.analyze_attempt[66ad43d7-e147-40c4-8f18-f8f2785b56cc] received",
+    "[2026-12-09 05:56:59,956: INFO/MainProcess] Task ai.analyze_attempt[b04adf20-eb8e-4563-a28b-b8f021b244e4] received",
+    "[2026-12-09 05:56:59,957: INFO/MainProcess] Task ai.analyze_attempt[3cd49755-f6c3-4537-9558-8a85b125ec8f] received",
+    "[2026-12-09 05:56:59,958: INFO/MainProcess] Task ai.analyze_attempt[590fd192-9643-44fd-98c0-7547d2cf5c31] received",
+    "[2026-12-09 05:56:59,959: INFO/MainProcess] Task ai.analyze_attempt[3b4f946f-a7b7-4b78-a63e-ec6320790c3e] received",
+    "[2026-12-09 05:56:59,960: INFO/MainProcess] Task ai.analyze_attempt[6b978f71-7f41-487f-97e3-da040553f36c] received",
+    "[2026-12-09 05:57:00,032: INFO/ForkPoolWorker-1] AI job completed: job_id=c6265fcb-5a40-4ff6-bd7b-dd8f94ff198f student_ref=stu_51522419f79e subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']",
+    "[2026-12-09 05:57:00,035: INFO/ForkPoolWorker-1] Task ai.analyze_attempt[b04adf20-eb8e-4563-a28b-b8f021b244e4] succeeded in 0.07890992300053767s: {'status': 'FALLBACK', 'learning_path_id': '4f78804e-b045-40a1-b132-b0209e261169', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}",
+    "[2026-12-09 05:57:00,039: INFO/ForkPoolWorker-1] Task ai.analyze_attempt[3cd49755-f6c3-4537-9558-8a85b125ec8f] succeeded in 0.0027283879990136484s: {'status': 'FALLBACK'}",
+    "[2026-12-09 05:57:00,042: INFO/ForkPoolWorker-1] Task ai.analyze_attempt[590fd192-9643-44fd-98c0-7547d2cf5c31] succeeded in 0.002448368000841583s: {'status': 'FALLBACK'}",
+    "[2026-12-09 05:57:00,074: INFO/ForkPoolWorker-2] AI job completed: job_id=0ae480ed-d81d-4878-8b14-06350c08ef5a student_ref=stu_51522419f79e subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']",
+    "[2026-12-09 05:57:00,078: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[66ad43d7-e147-40c4-8f18-f8f2785b56cc] succeeded in 0.12265412800115882s: {'status': 'FALLBACK', 'learning_path_id': '6d951971-b1c4-4e88-b980-4f80c9ab51af', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}",
+    "[2026-12-09 05:57:00,082: INFO/ForkPoolWorker-2] Task ai.analyze_attempt[6b978f71-7f41-487f-97e3-da040553f36c] succeeded in 0.0025566759995854227s: {'status': 'FALLBACK'}",
+    "[2026-12-09 05:57:00,092: INFO/ForkPoolWorker-1] AI job completed: job_id=0ae480ed-d81d-4878-8b14-06350c08ef5a student_ref=stu_51522419f79e subject_id=11111111-1111-1111-1111-111111111101 dag_status=VALID llm_status=FALLBACK_RULE_BASED fallback_used=True validation_notes=['FALLBACK_PRE_GUARD']",
+    "[2026-12-09 05:57:00,093: INFO/ForkPoolWorker-1] Task ai.analyze_attempt[3b4f946f-a7b7-4b78-a63e-ec6320790c3e] succeeded in 0.04981202300041332s: {'status': 'FALLBACK', 'learning_path_id': '6d951971-b1c4-4e88-b980-4f80c9ab51af', 'source': 'RULE_BASED', 'llm_status': 'FALLBACK_RULE_BASED', 'fallback_used': True, 'recommendation_types': ['REMEDIAL_GAP', 'MAINTENANCE', 'MAINTENANCE'], 'dag_validation_status': 'VALID'}"
+  ],
+  "pre_totals": {
+    "users": 31,
+    "classes": 4,
+    "quizzes": 10,
+    "quiz_attempts": 42,
+    "ai_analysis_jobs": 45,
+    "student_topic_mastery": 75,
+    "learning_paths": 41,
+    "learning_path_items": 123
+  },
+  "post_totals": {
+    "users": 32,
+    "classes": 4,
+    "quizzes": 10,
+    "quiz_attempts": 44,
+    "ai_analysis_jobs": 47,
+    "student_topic_mastery": 78,
+    "learning_paths": 43,
+    "learning_path_items": 129
+  },
+  "verdict": "PASS"
+}
