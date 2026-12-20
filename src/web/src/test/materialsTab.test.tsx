@@ -1,0 +1,113 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MaterialsTab } from '../components/class/MaterialsTab';
+import * as apiClient from '../lib/api-client';
+import * as uploadLib from '../lib/upload';
+
+function renderTab() {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MaterialsTab classId="c1" subjectId="s1" isTeacher readOnly={false} />
+    </QueryClientProvider>,
+  );
+}
+
+describe('MaterialsTab upload & optional topics', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('allows teacher to upload PDF/DOCX/PPTX/MP4 even when subject has no active topics', async () => {
+    let createdPayload: Record<string, unknown> | null = null;
+    vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === '/api/v1/classes/c1/materials' && (!init?.method || init.method === 'GET')) {
+        return [];
+      }
+      if (path === '/api/v1/subjects/s1/topics') {
+        return [];
+      }
+      if (path === '/api/v1/classes/c1/materials/suggest-topics') {
+        return {
+          status: 'FALLBACK',
+          suggestions: [],
+          fallback_used: true,
+          message: 'Môn học của lớp chưa có chủ đề hoạt động để gợi ý.',
+        };
+      }
+      if (path === '/api/v1/classes/c1/materials' && init?.method === 'POST') {
+        createdPayload = JSON.parse(String(init.body));
+        return {
+          id: 'mat-1',
+          title: 'Bài giảng Chương 1',
+          materialType: 'PDF',
+          storageKey: 'uploads/c1/material/doc.pdf',
+          scanStatus: 'PENDING',
+          createdAt: '2026-12-16T07:00:00Z',
+        };
+      }
+      return {};
+    });
+
+    vi.spyOn(uploadLib, 'presignAndUploadFile').mockResolvedValue({
+      objectKey: 'uploads/c1/material/doc.pdf',
+      mimeType: 'application/pdf',
+    });
+
+    renderTab();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Đăng học liệu/i }));
+    fireEvent.change(screen.getByLabelText(/Tiêu đề học liệu/i), {
+      target: { value: 'Bài giảng Chương 1' },
+    });
+
+    // AI topic suggestion fallback does not block publishing
+    fireEvent.click(screen.getByRole('button', { name: /Gợi ý chủ đề/i }));
+    expect(
+      await screen.findByText('Môn học của lớp chưa có chủ đề hoạt động để gợi ý.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Chủ đề kiến thức là tùy chọn/i),
+    ).toBeInTheDocument();
+
+    const pdf = new File(['%PDF-1.4 content'], 'bai1.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByLabelText(/Chọn tệp học liệu/i), {
+      target: { files: [pdf] },
+    });
+
+    expect(screen.getByText('bai1.pdf')).toBeInTheDocument();
+
+    const submitButtons = screen.getAllByRole('button', { name: /^Đăng học liệu$/i });
+    fireEvent.click(submitButtons[submitButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(createdPayload).toMatchObject({
+        title: 'Bài giảng Chương 1',
+        materialType: 'PDF',
+        storageKey: 'uploads/c1/material/doc.pdf',
+        topicIds: null,
+      });
+    });
+  });
+
+  it('rejects files larger than 50 MB immediately and shows Vietnamese error', async () => {
+    vi.spyOn(apiClient, 'apiFetch').mockResolvedValue([]);
+    renderTab();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Đăng học liệu/i }));
+    const bigFile = new File(['x'], 'video-lon.mp4', { type: 'video/mp4' });
+    Object.defineProperty(bigFile, 'size', { value: 51 * 1024 * 1024 });
+
+    fireEvent.change(screen.getByLabelText(/Chọn tệp học liệu/i), {
+      target: { files: [bigFile] },
+    });
+
+    expect(
+      await screen.findByText('Dung lượng tệp vượt quá giới hạn tối đa 50 MB.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('video-lon.mp4')).toBeNull();
+  });
+});

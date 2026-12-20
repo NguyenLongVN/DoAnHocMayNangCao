@@ -36,10 +36,21 @@ internal sealed class ClassService(
     private const int MaxActiveClassesPerTeacher = 5;
     private const int MaxJoinFailuresPerHour = 10;
 
-    public async Task<ClassroomClass> CreateClassAsync(Guid teacherId, CreateClassRequest req, CancellationToken ct)
+    public async Task<ClassroomClass> CreateClassAsync(Guid teacherId, bool isAdmin, CreateClassRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Name))
             throw new BadRequestException("Class name is required.");
+
+        if (!isAdmin)
+        {
+            var isEnrolledStudentOnly =
+                await db.ClassMembers.AsNoTracking()
+                    .AnyAsync(m => m.UserId == teacherId && m.Status == "ACTIVE" && m.Role == "STUDENT", ct)
+                && !await db.Classes.AsNoTracking().AnyAsync(c => c.OwnerTeacherId == teacherId, ct);
+
+            if (isEnrolledStudentOnly)
+                throw new ForbiddenException("Tài khoản học sinh không có quyền tạo lớp học mới.");
+        }
 
         var subjectExists = await db.Subjects.AnyAsync(s => s.Id == req.SubjectId && s.IsActive, ct);
         if (!subjectExists)

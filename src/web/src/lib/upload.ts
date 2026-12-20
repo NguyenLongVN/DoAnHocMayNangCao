@@ -1,19 +1,73 @@
 import { API_BASE_URL, apiFetch, type Schemas } from './api-client';
+import { useAuthStore } from '../stores/authStore';
 
-const ALLOWED_EXT = new Set(['pdf', 'docx', 'pptx', 'xlsx', 'png', 'jpg', 'jpeg', 'mp4']);
+const ALLOWED_EXT = new Set(['pdf', 'docx', 'pptx', 'xlsx', 'png', 'jpg', 'jpeg', 'webp', 'mp4']);
+const ALLOWED_IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'webp']);
+const ALLOWED_IMAGE_MIME = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
 export const MAX_MATERIAL_BYTES = 50 * 1024 * 1024;
 export const MAX_SUBMISSION_BYTES = 20 * 1024 * 1024;
+export const MAX_QUESTION_IMAGE_BYTES = 5 * 1024 * 1024;
+
+export function validateQuestionImageFile(file: File): string | null {
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+  const mime = (file.type || '').toLowerCase();
+  if (mime === 'image/svg+xml' || mime === 'text/html' || ext === 'svg' || ext === 'html' || ext === 'htm') {
+    return 'Không cho phép tải lên tệp SVG hoặc HTML. Chỉ hỗ trợ PNG, JPG/JPEG, WebP.';
+  }
+  if (!ALLOWED_IMAGE_EXT.has(ext) && !ALLOWED_IMAGE_MIME.has(mime)) {
+    return 'Định dạng ảnh không hỗ trợ. Chỉ chấp nhận PNG, JPG/JPEG, WebP.';
+  }
+  if (mime && !ALLOWED_IMAGE_MIME.has(mime)) {
+    return 'Loại MIME ảnh không hợp lệ. Chỉ chấp nhận image/png, image/jpeg, image/webp.';
+  }
+  if (file.size <= 0 || file.size > MAX_QUESTION_IMAGE_BYTES) {
+    return 'Dung lượng mỗi ảnh tối đa 5 MB.';
+  }
+  return null;
+}
+
+export async function uploadQuestionImage(
+  classId: string,
+  file: File,
+): Promise<{ objectKey: string; mimeType: string; sizeBytes: number }> {
+  const err = validateQuestionImageFile(file);
+  if (err) throw new Error(err);
+
+  const form = new FormData();
+  form.append('file', file);
+
+  const token = useAuthStore.getState().accessToken;
+  const headers = new Headers();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/classes/${classId}/question-images`, {
+    method: 'POST',
+    headers,
+    body: form,
+    credentials: 'include',
+  });
+
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message || `Tải ảnh lên thất bại (HTTP ${res.status}).`);
+  }
+
+  return (await res.json()) as { objectKey: string; mimeType: string; sizeBytes: number };
+}
 
 export function validateUploadFile(file: File, purpose: 'MATERIAL' | 'SUBMISSION'): string | null {
+  if (file.size <= 0) {
+    return 'Tệp rỗng, không thể tải lên.';
+  }
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
   if (!ALLOWED_EXT.has(ext)) {
-    return 'Định dạng không hỗ trợ. Chỉ chấp nhận PDF, DOCX, PPTX, XLSX, PNG, JPG, MP4.';
+    return 'Định dạng không hỗ trợ. Chỉ chấp nhận PDF, DOCX, PPTX, XLSX, PNG, JPG, WebP, MP4.';
   }
   const limit = purpose === 'MATERIAL' ? MAX_MATERIAL_BYTES : MAX_SUBMISSION_BYTES;
-  if (file.size <= 0 || file.size > limit) {
+  if (file.size > limit) {
     return purpose === 'MATERIAL'
-      ? 'Dung lượng học liệu tối đa 50 MB.'
-      : 'Dung lượng bài nộp tối đa 20 MB.';
+      ? 'Dung lượng tệp vượt quá giới hạn tối đa 50 MB.'
+      : 'Dung lượng bài nộp vượt quá giới hạn tối đa 20 MB.';
   }
   return null;
 }
@@ -35,10 +89,23 @@ export async function presignAndUploadFile(
     fileSizeBytes: file.size,
   };
 
-  const presign = await apiFetch<{ objectKey: string; uploadUrl: string }>('/api/v1/uploads/presign', {
-    method: 'POST',
-    body: JSON.stringify(req),
-  });
+  const controller = new AbortController();
+  const presignTimer = window.setTimeout(() => controller.abort(), 15_000);
+  let presign: { objectKey: string; uploadUrl: string };
+  try {
+    presign = await apiFetch<{ objectKey: string; uploadUrl: string }>('/api/v1/uploads/presign', {
+      method: 'POST',
+      body: JSON.stringify(req),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Máy chủ không phản hồi yêu cầu cấp quyền tải lên (timeout).');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(presignTimer);
+  }
 
   const targetUrl = presign.uploadUrl.startsWith('http')
     ? presign.uploadUrl
@@ -47,10 +114,12 @@ export async function presignAndUploadFile(
   await new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', targetUrl, true);
+    xhr.timeout = 60_000;
     xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
     xhr.upload.onprogress = (ev) => {
       if (ev.lengthComputable && onProgress) {
-        onProgress(Math.round((ev.loaded / ev.total) * 100));
+        const pct = Math.min(99, Math.round((ev.loaded / ev.total) * 100));
+        onProgress(pct);
       }
     };
     xhr.onload = () => {
@@ -62,6 +131,8 @@ export async function presignAndUploadFile(
       }
     };
     xhr.onerror = () => reject(new Error('Mất kết nối khi tải tệp lên kho lưu trữ.'));
+    xhr.ontimeout = () => reject(new Error('Quá thời gian tải tệp lên máy chủ (timeout).'));
+    xhr.onabort = () => reject(new Error('Đã hủy tải tệp lên.'));
     xhr.send(file);
   });
 

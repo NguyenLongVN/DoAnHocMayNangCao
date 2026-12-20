@@ -40,10 +40,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   });
 
   const allClasses = classesQuery.data ?? [];
+  const isAdmin = user?.sysRole === 'ADMIN';
   const teachingClasses = allClasses.filter((c) => c.ownerTeacherId === user?.id);
-  const activeTeachingClasses = teachingClasses.filter((c) => c.status === 'ACTIVE');
   const learningClasses = allClasses.filter((c) => c.ownerTeacherId !== user?.id);
-  const canAccessQuestionBank = user?.sysRole === 'ADMIN' || activeTeachingClasses.length > 0;
+  const activeTeachingClasses = teachingClasses.filter((c) => c.status === 'ACTIVE');
+  const canAccessQuestionBank = isAdmin || activeTeachingClasses.length > 0;
+  const isTeacherWithClasses = teachingClasses.length > 0;
 
   const handleLogout = async () => {
     await logout();
@@ -51,8 +53,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const navContent = (
-    <div className="flex h-full flex-col justify-between p-4">
-      <div className="space-y-6">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+      <div className="shrink-0 pb-4">
         <Link
           to="/classes"
           className="flex items-center gap-2.5 rounded-lg px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
@@ -62,8 +64,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <span className="text-base font-bold text-[#0F172A]">SmartClass</span>
         </Link>
+      </div>
 
-        <nav aria-label="Điều hướng chính" className="space-y-5">
+      <nav aria-label="Điều hướng chính" className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
           <div className="space-y-1">
             <NavLink
               to="/classes"
@@ -110,57 +113,55 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          <div>
-            <p className="px-3 text-xs font-semibold text-[#64748B]">Lớp tôi dạy ({teachingClasses.length})</p>
-            <div className="mt-1.5 space-y-1">
-              {teachingClasses.length === 0 ? (
-                <p className="px-3 py-1 text-xs text-[#475569]">Chưa tạo lớp nào</p>
-              ) : (
-                teachingClasses.map((c) => (
-                  <NavLink
-                    key={c.id}
-                    to={`/classes/${c.id}`}
-                    onClick={() => setMobileNavOpen(false)}
-                    className={({ isActive }) =>
-                      `block truncate rounded-lg px-3 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
-                        isActive ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]' : 'text-[#334155] hover:bg-[#F1F5F9]'
-                      }`
-                    }
-                  >
-                    {c.name}
-                  </NavLink>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div>
-            <p className="px-3 text-xs font-semibold text-[#64748B]">Lớp tôi học ({learningClasses.length})</p>
-            <div className="mt-1.5 space-y-1">
-              {learningClasses.length === 0 ? (
-                <p className="px-3 py-1 text-xs text-[#475569]">Chưa tham gia lớp nào</p>
-              ) : (
-                learningClasses.map((c) => (
-                  <NavLink
-                    key={c.id}
-                    to={`/classes/${c.id}`}
-                    onClick={() => setMobileNavOpen(false)}
-                    className={({ isActive }) =>
-                      `block truncate rounded-lg px-3 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
-                        isActive ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]' : 'text-[#334155] hover:bg-[#F1F5F9]'
-                      }`
-                    }
-                  >
-                    {c.name}
-                  </NavLink>
-                ))
-              )}
-            </div>
-          </div>
+          {!isAdmin &&
+            (isTeacherWithClasses ? (
+              <div>
+                <p className="px-3 text-xs font-semibold text-[#64748B]">Lớp tôi dạy ({teachingClasses.length})</p>
+                <div className="mt-1.5 space-y-1">
+                  {teachingClasses.map((c) => (
+                    <NavLink
+                      key={c.id}
+                      to={`/classes/${c.id}`}
+                      onClick={() => setMobileNavOpen(false)}
+                      className={({ isActive }) =>
+                        `block truncate rounded-lg px-3 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                          isActive ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]' : 'text-[#334155] hover:bg-[#F1F5F9]'
+                        }`
+                      }
+                    >
+                      {c.name}
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div>
+                <p className="px-3 text-xs font-semibold text-[#64748B]">Lớp tôi đang học ({learningClasses.length})</p>
+                <div className="mt-1.5 space-y-1">
+                  {learningClasses.length === 0 ? (
+                    <p className="px-3 py-1 text-xs text-[#475569]">Chưa tham gia lớp nào</p>
+                  ) : (
+                    learningClasses.map((c) => (
+                      <NavLink
+                        key={c.id}
+                        to={`/classes/${c.id}`}
+                        onClick={() => setMobileNavOpen(false)}
+                        className={({ isActive }) =>
+                          `block truncate rounded-lg px-3 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                            isActive ? 'bg-[#EFF6FF] font-semibold text-[#1D4ED8]' : 'text-[#334155] hover:bg-[#F1F5F9]'
+                          }`
+                        }
+                      >
+                        {c.name}
+                      </NavLink>
+                    ))
+                  )}
+                </div>
+              </div>
+            ))}
         </nav>
-      </div>
 
-      <div className="border-t border-[#E2E8F0] pt-3 space-y-1">
+      <div className="shrink-0 border-t border-[#E2E8F0] bg-white pt-3 space-y-1">
         <NavLink
           to="/profile"
           onClick={() => setMobileNavOpen(false)}
@@ -195,15 +196,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Bỏ qua tới nội dung chính
       </a>
 
-      <aside className="hidden w-64 shrink-0 border-r border-[#E2E8F0] bg-white lg:block">
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:h-dvh lg:w-64 lg:flex-col lg:border-r lg:border-[#E2E8F0] lg:bg-white">
         {navContent}
       </aside>
 
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden overscroll-contain" role="dialog" aria-modal="true" aria-label="Menu điều hướng">
           <div className="fixed inset-0 bg-[#0F172A]/40" onClick={() => setMobileNavOpen(false)} />
-          <aside className="relative z-10 h-full w-72 bg-white shadow-xl">
-            <div className="flex justify-end p-2">
+          <aside className="relative z-10 flex h-dvh w-72 flex-col bg-white shadow-xl">
+            <div className="flex shrink-0 justify-end p-2">
               <button
                 type="button"
                 onClick={() => setMobileNavOpen(false)}
@@ -218,7 +219,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[#E2E8F0] bg-white/95 px-4 backdrop-blur sm:px-6">
           <div className="flex items-center gap-3">
             <button

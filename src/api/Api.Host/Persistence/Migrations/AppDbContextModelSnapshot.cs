@@ -368,6 +368,14 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("allow_late");
 
+                    b.Property<string>("AssignmentType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("HOMEWORK")
+                        .HasColumnName("assignment_type");
+
                     b.Property<Guid>("ClassId")
                         .HasColumnType("uuid")
                         .HasColumnName("class_id");
@@ -385,6 +393,10 @@ namespace Api.Host.Persistence.Migrations
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
 
                     b.Property<DateTimeOffset?>("DueAt")
                         .HasColumnType("timestamptz")
@@ -411,12 +423,26 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("open_at");
 
+                    b.Property<string>("PublishGradesPolicy")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("AFTER_GRADING")
+                        .HasColumnName("publish_grades_policy");
+
                     b.Property<int>("RowVersion")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(1)
                         .HasColumnName("row_version");
+
+                    b.Property<bool>("ShowCorrectAnswers")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("show_correct_answers");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -448,6 +474,110 @@ namespace Api.Host.Persistence.Migrations
                         .HasDatabaseName("ix_assignments_class_id_status");
 
                     b.ToTable("assignments", (string)null);
+                });
+
+            modelBuilder.Entity("Modules.Classroom.Domain.AssignmentQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<string>("AcceptedAnswersJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("accepted_answers_json");
+
+                    b.Property<Guid>("AssignmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assignment_id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Explanation")
+                        .HasColumnType("text")
+                        .HasColumnName("explanation");
+
+                    b.Property<string>("GradingRubricJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("grading_rubric_json");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<decimal>("MaxPoints")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)")
+                        .HasDefaultValue(1.00m)
+                        .HasColumnName("max_points");
+
+                    b.Property<string>("OptionsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("options_json");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("QuestionType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("question_type");
+
+                    b.Property<int>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("row_version");
+
+                    b.Property<Guid?>("SourceQuestionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_question_id");
+
+                    b.Property<Guid?>("TopicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("topic_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_assignment_questions");
+
+                    b.HasIndex("SourceQuestionId")
+                        .HasDatabaseName("ix_assignment_questions_source_question_id");
+
+                    b.HasIndex("TopicId")
+                        .HasDatabaseName("ix_assignment_questions_topic_id");
+
+                    b.HasIndex("AssignmentId", "Position")
+                        .HasDatabaseName("ix_assignment_questions_assignment_id_position");
+
+                    b.ToTable("assignment_questions", (string)null);
                 });
 
             modelBuilder.Entity("Modules.Classroom.Domain.AssignmentTopic", b =>
@@ -857,11 +987,30 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("graded_by");
 
+                    b.Property<bool>("GradesPublished")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("grades_published");
+
                     b.Property<bool>("IsLate")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
                         .HasColumnName("is_late");
+
+                    b.Property<bool>("NeedsManualGrading")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("needs_manual_grading");
+
+                    b.Property<int>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("row_version");
 
                     b.Property<string>("ScanStatus")
                         .IsRequired()
@@ -917,11 +1066,137 @@ namespace Api.Host.Persistence.Migrations
                     b.HasIndex("StudentId")
                         .HasDatabaseName("ix_submissions_student_id");
 
+                    b.HasIndex("AssignmentId", "StudentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_submissions_single_draft_per_student")
+                        .HasFilter("status = 'DRAFT'");
+
                     b.HasIndex("AssignmentId", "StudentId", "Version")
                         .IsUnique()
                         .HasDatabaseName("ix_submissions_assignment_id_student_id_version");
 
                     b.ToTable("submissions", (string)null);
+                });
+
+            modelBuilder.Entity("Modules.Classroom.Domain.SubmissionAnswer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<Guid>("AssignmentQuestionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assignment_question_id");
+
+                    b.Property<string>("AttachmentKey")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("attachment_key");
+
+                    b.Property<string>("AttachmentMime")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("attachment_mime");
+
+                    b.Property<decimal?>("AwardedPoints")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)")
+                        .HasColumnName("awarded_points");
+
+                    b.Property<int>("ClientSeq")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("client_seq");
+
+                    b.Property<string>("ContentSnapshot")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content_snapshot");
+
+                    b.Property<string>("Feedback")
+                        .HasColumnType("text")
+                        .HasColumnName("feedback");
+
+                    b.Property<long?>("FileSizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("file_size_bytes");
+
+                    b.Property<DateTimeOffset?>("GradedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("graded_at");
+
+                    b.Property<Guid?>("GradedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("graded_by");
+
+                    b.Property<string>("GradingStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("PENDING")
+                        .HasColumnName("grading_status");
+
+                    b.Property<bool?>("IsCorrect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_correct");
+
+                    b.Property<decimal>("MaxPointsSnapshot")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)")
+                        .HasColumnName("max_points_snapshot");
+
+                    b.Property<string>("OptionsSnapshot")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("options_snapshot");
+
+                    b.Property<string>("QuestionTypeSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("question_type_snapshot");
+
+                    b.Property<int>("QuestionVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("question_version");
+
+                    b.Property<string>("SelectedOptionIdsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("selected_option_ids_json");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("submission_id");
+
+                    b.Property<string>("TextAnswer")
+                        .HasColumnType("text")
+                        .HasColumnName("text_answer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.HasKey("Id")
+                        .HasName("pk_submission_answers");
+
+                    b.HasIndex("AssignmentQuestionId")
+                        .HasDatabaseName("ix_submission_answers_assignment_question_id");
+
+                    b.HasIndex("GradedBy")
+                        .HasDatabaseName("ix_submission_answers_graded_by");
+
+                    b.HasIndex("SubmissionId", "AssignmentQuestionId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_submission_answers_submission_id_assignment_question_id");
+
+                    b.ToTable("submission_answers", (string)null);
                 });
 
             modelBuilder.Entity("Modules.Exam.Domain.AttemptAnswer", b =>
@@ -2236,6 +2511,28 @@ namespace Api.Host.Persistence.Migrations
                         .HasConstraintName("fk_assignments_users_created_by");
                 });
 
+            modelBuilder.Entity("Modules.Classroom.Domain.AssignmentQuestion", b =>
+                {
+                    b.HasOne("Modules.Classroom.Domain.Assignment", null)
+                        .WithMany()
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_assignment_questions_assignments_assignment_id");
+
+                    b.HasOne("Modules.QuestionBank.Domain.Question", null)
+                        .WithMany()
+                        .HasForeignKey("SourceQuestionId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_assignment_questions_questions_source_question_id");
+
+                    b.HasOne("Modules.QuestionBank.Domain.Topic", null)
+                        .WithMany()
+                        .HasForeignKey("TopicId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_assignment_questions_topics_topic_id");
+                });
+
             modelBuilder.Entity("Modules.Classroom.Domain.AssignmentTopic", b =>
                 {
                     b.HasOne("Modules.Classroom.Domain.Assignment", null)
@@ -2342,6 +2639,29 @@ namespace Api.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_submissions_users_student_id");
+                });
+
+            modelBuilder.Entity("Modules.Classroom.Domain.SubmissionAnswer", b =>
+                {
+                    b.HasOne("Modules.Classroom.Domain.AssignmentQuestion", null)
+                        .WithMany()
+                        .HasForeignKey("AssignmentQuestionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_submission_answers_assignment_questions_assignment_question");
+
+                    b.HasOne("Modules.Auth.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("GradedBy")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_submission_answers_users_graded_by");
+
+                    b.HasOne("Modules.Classroom.Domain.Submission", null)
+                        .WithMany()
+                        .HasForeignKey("SubmissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_submission_answers_submissions_submission_id");
                 });
 
             modelBuilder.Entity("Modules.Exam.Domain.AttemptAnswer", b =>

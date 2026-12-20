@@ -19,18 +19,48 @@ public sealed record SuggestMaterialTopicsRequest(string MaterialTitle, string? 
 public sealed record CreateMaterialRequest(string Title, string? Description, string MaterialType, string? StorageKey, string? ExternalUrl, string? MimeType, List<Guid>? TopicIds);
 
 public sealed record TopicWeightInput(Guid TopicId, decimal Weight);
-public sealed record CreateAssignmentRequest(string Title, string? Instructions, decimal MaxScore, DateTimeOffset? OpenAt, DateTimeOffset? DueAt, DateTimeOffset? CloseAt, bool? AllowLate, List<TopicWeightInput>? Topics);
-public sealed record UpdateAssignmentRequest(string Title, string? Instructions, decimal MaxScore, DateTimeOffset? OpenAt, DateTimeOffset? DueAt, DateTimeOffset? CloseAt, bool? AllowLate, string Status, int RowVersion);
+public sealed record CreateAssignmentRequest(
+    string Title,
+    string? Instructions,
+    decimal MaxScore,
+    DateTimeOffset? OpenAt,
+    DateTimeOffset? DueAt,
+    DateTimeOffset? CloseAt,
+    bool? AllowLate,
+    List<TopicWeightInput>? Topics,
+    string? Description = null,
+    bool? ShowCorrectAnswers = null,
+    string? PublishGradesPolicy = null,
+    string? Status = null,
+    string? AssignmentType = null);
+
+public sealed record UpdateAssignmentRequest(
+    string Title,
+    string? Instructions,
+    decimal MaxScore,
+    DateTimeOffset? OpenAt,
+    DateTimeOffset? DueAt,
+    DateTimeOffset? CloseAt,
+    bool? AllowLate,
+    string Status,
+    int RowVersion,
+    string? Description = null,
+    bool? ShowCorrectAnswers = null,
+    string? PublishGradesPolicy = null,
+    List<TopicWeightInput>? Topics = null,
+    string? AssignmentType = null);
+
 public sealed record SubmitAssignmentRequest(string? TextContent, string? AttachmentKey, string? AttachmentMime);
 public sealed record GradeSubmissionRequest(decimal Score, string? Feedback);
 
-internal sealed class MaterialAndAssignmentService(
+internal sealed partial class MaterialAndAssignmentService(
     ClassroomDbContext db,
     IObjectStorageService storage,
     IClassMembershipChecker membershipChecker,
     IBackgroundJobClient backgroundJobs,
     IAuditLogger auditLogger,
     IAiAnalysisDispatcher aiDispatcher,
+    IQuestionBankSnapshotReader questionBankReader,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
     ILogger<MaterialAndAssignmentService> logger)
@@ -287,10 +317,11 @@ internal sealed class MaterialAndAssignmentService(
 
     public async Task<Assignment> CreateAssignmentAsync(Guid classId, Guid teacherId, CreateAssignmentRequest req, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(req.Title))
+            throw new BadRequestException("title is required.");
         if (req.MaxScore <= 0)
             throw new BadRequestException("max_score must be > 0.");
-        if (req.OpenAt.HasValue && req.CloseAt.HasValue && req.CloseAt <= req.OpenAt)
-            throw new BadRequestException("close_at must be greater than open_at.");
+        ValidateAssignmentDates(req.OpenAt, req.DueAt, req.CloseAt);
 
         if (req.Topics is { Count: > 0 })
         {
@@ -299,18 +330,40 @@ internal sealed class MaterialAndAssignmentService(
                 throw new BusinessRuleException("Sum of assignment_topics weights must equal 1.00.", ErrorCode.InvalidTopicWeights);
         }
 
+        var normalizedStatus = string.IsNullOrWhiteSpace(req.Status)
+            ? "PUBLISHED"
+            : req.Status.Trim().ToUpperInvariant();
+        if (normalizedStatus is not ("DRAFT" or "PUBLISHED"))
+            throw new BadRequestException("status must be DRAFT or PUBLISHED.");
+
+        var policy = string.IsNullOrWhiteSpace(req.PublishGradesPolicy)
+            ? "AFTER_GRADING"
+            : req.PublishGradesPolicy.Trim().ToUpperInvariant();
+        if (policy is not ("AFTER_GRADING" or "MANUAL"))
+            throw new BadRequestException("publish_grades_policy must be AFTER_GRADING or MANUAL.");
+
+        var assignmentType = string.IsNullOrWhiteSpace(req.AssignmentType)
+            ? "HOMEWORK"
+            : req.AssignmentType.Trim().ToUpperInvariant();
+        if (assignmentType is not ("HOMEWORK" or "EXAM"))
+            throw new BadRequestException("assignment_type must be HOMEWORK or EXAM.");
+
         var assignment = new Assignment
         {
             ClassId = classId,
             CreatedBy = teacherId,
             Title = req.Title.Trim(),
+            AssignmentType = assignmentType,
+            Description = req.Description?.Trim(),
             Instructions = req.Instructions?.Trim(),
             MaxScore = req.MaxScore,
             OpenAt = req.OpenAt,
             DueAt = req.DueAt,
             CloseAt = req.CloseAt,
             AllowLate = req.AllowLate,
-            Status = "PUBLISHED",
+            ShowCorrectAnswers = req.ShowCorrectAnswers ?? false,
+            PublishGradesPolicy = policy,
+            Status = normalizedStatus,
             IsActive = true,
             RowVersion = 1
         };
@@ -335,24 +388,86 @@ internal sealed class MaterialAndAssignmentService(
 
     public async Task<Assignment> UpdateAssignmentAsync(Guid assignmentId, UpdateAssignmentRequest req, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(req.Title))
+            throw new BadRequestException("title is required.");
+        if (req.MaxScore <= 0)
+            throw new BadRequestException("max_score must be > 0.");
+
         var assignment = await db.Assignments.FirstOrDefaultAsync(a => a.Id == assignmentId && a.IsActive, ct)
                          ?? throw new NotFoundException("Assignment not found.");
 
         if (req.RowVersion != assignment.RowVersion)
             throw new ConflictException("Concurrency conflict on assignment.", ErrorCode.ConcurrencyConflict);
 
-        if (req.OpenAt.HasValue && req.CloseAt.HasValue && req.CloseAt <= req.OpenAt)
-            throw new BadRequestException("close_at must be greater than open_at.");
+        ValidateAssignmentDates(req.OpenAt, req.DueAt, req.CloseAt);
+
+        var targetStatus = req.Status.Trim().ToUpperInvariant();
+        if (targetStatus is not ("DRAFT" or "PUBLISHED" or "CLOSED"))
+            throw new BadRequestException("status must be DRAFT, PUBLISHED, or CLOSED.");
+
+        var hasSubmitted = await db.Submissions.AnyAsync(
+            s => s.AssignmentId == assignmentId && s.Status != "DRAFT", ct);
+        if (hasSubmitted && req.MaxScore != assignment.MaxScore)
+            throw new ConflictException("Cannot change maxScore after students have submitted.", ErrorCode.AssignmentHasSubmissions);
+
+        if (targetStatus == "PUBLISHED")
+        {
+            await ValidateAssignmentForPublishAsync(assignmentId, req.Title, req.Instructions, req.MaxScore, ct);
+        }
 
         db.Entry(assignment).Property(x => x.RowVersion).OriginalValue = req.RowVersion;
         assignment.Title = req.Title.Trim();
+        if (req.Description is not null)
+            assignment.Description = req.Description.Trim();
         assignment.Instructions = req.Instructions?.Trim();
         assignment.MaxScore = req.MaxScore;
         assignment.OpenAt = req.OpenAt;
         assignment.DueAt = req.DueAt; // Does NOT change is_late on existing submissions
         assignment.CloseAt = req.CloseAt;
         assignment.AllowLate = req.AllowLate;
-        assignment.Status = req.Status.Trim().ToUpperInvariant();
+        if (req.ShowCorrectAnswers.HasValue)
+            assignment.ShowCorrectAnswers = req.ShowCorrectAnswers.Value;
+        if (!string.IsNullOrWhiteSpace(req.PublishGradesPolicy))
+        {
+            var policy = req.PublishGradesPolicy.Trim().ToUpperInvariant();
+            if (policy is not ("AFTER_GRADING" or "MANUAL"))
+                throw new BadRequestException("publish_grades_policy must be AFTER_GRADING or MANUAL.");
+            assignment.PublishGradesPolicy = policy;
+        }
+        assignment.Status = targetStatus;
+        if (!string.IsNullOrWhiteSpace(req.AssignmentType))
+        {
+            var nextType = req.AssignmentType.Trim().ToUpperInvariant();
+            if (nextType is not ("HOMEWORK" or "EXAM"))
+                throw new BadRequestException("assignment_type must be HOMEWORK or EXAM.");
+            assignment.AssignmentType = nextType;
+        }
+        assignment.UpdatedAt = DateTimeOffset.UtcNow;
+
+        if (req.Topics is not null)
+        {
+            if (req.Topics.Count > 0)
+            {
+                var sum = Math.Round(req.Topics.Sum(t => t.Weight), 2);
+                if (sum != 1.00m)
+                    throw new BusinessRuleException("Sum of assignment_topics weights must equal 1.00.", ErrorCode.InvalidTopicWeights);
+            }
+
+            var existingTopics = await db.AssignmentTopics
+                .Where(at => at.AssignmentId == assignmentId)
+                .ToListAsync(ct);
+            db.AssignmentTopics.RemoveRange(existingTopics);
+
+            foreach (var t in req.Topics)
+            {
+                db.AssignmentTopics.Add(new AssignmentTopic
+                {
+                    AssignmentId = assignmentId,
+                    TopicId = t.TopicId,
+                    Weight = Math.Round(t.Weight, 2)
+                });
+            }
+        }
 
         await db.SaveChangesAsync(ct);
         return assignment;
@@ -387,6 +502,32 @@ internal sealed class MaterialAndAssignmentService(
         var isLate = assignment.DueAt.HasValue && now > assignment.DueAt.Value;
         if (isLate && !allowLate)
             throw new ForbiddenException("Late submissions are not allowed for this assignment.");
+
+        var isExam = string.Equals(assignment.AssignmentType, "EXAM", StringComparison.OrdinalIgnoreCase);
+        await using var tx = isExam && db.Database.IsRelational() && db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(ct)
+            : null;
+        if (isExam && db.Database.IsRelational())
+        {
+            var k1 = BitConverter.ToInt32(assignmentId.ToByteArray(), 0);
+            var k2 = BitConverter.ToInt32(studentId.ToByteArray(), 0);
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({k1}, {k2})", ct);
+        }
+
+        if (isExam || string.Equals(assignment.AssignmentType, "HOMEWORK", StringComparison.OrdinalIgnoreCase))
+        {
+            var alreadySubmitted = await db.Submissions.AnyAsync(
+                s => s.AssignmentId == assignmentId &&
+                     s.StudentId == studentId &&
+                     (s.Status == "SUBMITTED" || s.Status == "LATE" || s.Status == "GRADED"),
+                ct);
+            if (alreadySubmitted)
+                throw new ConflictException(
+                    isExam
+                        ? "Bạn đã hoàn thành bài kiểm tra. Bài kiểm tra này chỉ được nộp một lần."
+                        : "Bạn đã nộp bài tập này rồi.",
+                    ErrorCode.AssignmentHasSubmissions);
+        }
 
         long? fileSize = null;
         string? mime = req.AttachmentMime;
@@ -425,6 +566,7 @@ internal sealed class MaterialAndAssignmentService(
         };
         db.Submissions.Add(submission);
         await db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
 
         if (scanStatus == "PENDING")
             backgroundJobs.Enqueue<MagicBytesScanJob>(j => j.ScanSubmissionAsync(submission.Id));

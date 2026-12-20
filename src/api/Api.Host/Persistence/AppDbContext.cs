@@ -28,7 +28,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<MaterialTopic> MaterialTopics => Set<MaterialTopic>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<AssignmentTopic> AssignmentTopics => Set<AssignmentTopic>();
+    public DbSet<AssignmentQuestion> AssignmentQuestions => Set<AssignmentQuestion>();
     public DbSet<Submission> Submissions => Set<Submission>();
+    public DbSet<SubmissionAnswer> SubmissionAnswers => Set<SubmissionAnswer>();
 
     // M3: QuestionBank
     public DbSet<Topic> Topics => Set<Topic>();
@@ -80,8 +82,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.Entity<MaterialTopic>().HasOne<Topic>().WithMany().HasForeignKey(x => x.TopicId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<Assignment>().HasOne<User>().WithMany().HasForeignKey(x => x.CreatedBy).OnDelete(DeleteBehavior.Restrict);
         b.Entity<AssignmentTopic>().HasOne<Topic>().WithMany().HasForeignKey(x => x.TopicId).OnDelete(DeleteBehavior.Cascade);
+        b.Entity<AssignmentQuestion>().HasOne<Question>().WithMany().HasForeignKey(x => x.SourceQuestionId).OnDelete(DeleteBehavior.SetNull);
+        b.Entity<AssignmentQuestion>().HasOne<Topic>().WithMany().HasForeignKey(x => x.TopicId).OnDelete(DeleteBehavior.SetNull);
         b.Entity<Submission>().HasOne<User>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<Submission>().HasOne<User>().WithMany().HasForeignKey(x => x.GradedBy).OnDelete(DeleteBehavior.SetNull);
+        b.Entity<SubmissionAnswer>().HasOne<User>().WithMany().HasForeignKey(x => x.GradedBy).OnDelete(DeleteBehavior.SetNull);
 
         // QuestionBank -> Classroom (Subject) / Auth (User)
         b.Entity<Topic>().HasOne<Subject>().WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Restrict);

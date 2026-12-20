@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, FileText, Sparkles, Upload } from 'lucide-react';
+import { Download, FileText, Sparkles, Trash2, Upload } from 'lucide-react';
 import { API_BASE_URL, apiFetch, isApiError, type Schemas } from '../../lib/api-client';
 import { formatMaterialTypeLabel, formatStatusLabel } from '../../lib/displayLabels';
 import { formatDateTimeVi } from '../../lib/pkce';
-import { presignAndUploadFile } from '../../lib/upload';
+import { presignAndUploadFile, validateUploadFile } from '../../lib/upload';
 import { useToastStore } from '../../stores/toastStore';
 import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../ui/Primitives';
 import { Modal } from '../ui/Modal';
@@ -58,6 +58,7 @@ export function MaterialsTab({
   const [matType, setMatType] = useState<'PDF' | 'LINK' | 'VIDEO'>('PDF');
   const [extUrl, setExtUrl] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
   const [progress, setProgress] = useState(0);
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
   const [aiResult, setAiResult] = useState<MaterialTopicSuggestionResponseDto | null>(null);
@@ -106,15 +107,42 @@ export function MaterialsTab({
     );
   };
 
+  const handleSelectFile = (selected: File | null) => {
+    setErr(null);
+    setProgress(0);
+    if (!selected) {
+      setFile(null);
+      return;
+    }
+    const validationErr = validateUploadFile(selected, 'MATERIAL');
+    if (validationErr) {
+      setFile(null);
+      setErr(validationErr);
+      return;
+    }
+    setFile(selected);
+  };
+
+  const formatFileSizeLabel = (bytes: number) => {
+    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${bytes} B`;
+  };
+
   const createMut = useMutation({
     mutationFn: async () => {
+      if (!title.trim()) throw new Error('Vui lòng nhập tiêu đề học liệu.');
       let storageKey: string | null = null;
       let mimeType: string | null = null;
       if (matType === 'PDF') {
         if (!file) throw new Error('Vui lòng chọn tệp học liệu.');
+        const validationErr = validateUploadFile(file, 'MATERIAL');
+        if (validationErr) throw new Error(validationErr);
         const up = await presignAndUploadFile(classId, 'MATERIAL', file, setProgress);
         storageKey = up.objectKey;
         mimeType = up.mimeType;
+      } else if (!extUrl.trim()) {
+        throw new Error('Vui lòng nhập đường dẫn URL.');
       }
       const body: Schemas['CreateMaterialRequest'] = {
         title: title.trim(),
@@ -202,12 +230,34 @@ export function MaterialsTab({
 
       <Modal
         open={open}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          if (createMut.isPending) return;
+          setErr(null);
+          setOpen(false);
+        }}
         title="Đăng học liệu mới"
         footer={
           <>
-            <Button variant="secondary" onClick={() => setOpen(false)}>Hủy</Button>
-            <Button loading={createMut.isPending} onClick={() => { setErr(null); createMut.mutate(); }}>Đăng học liệu</Button>
+            <Button
+              variant="secondary"
+              disabled={createMut.isPending}
+              onClick={() => {
+                setErr(null);
+                setOpen(false);
+              }}
+            >
+              Hủy
+            </Button>
+            <Button
+              disabled={createMut.isPending}
+              loading={createMut.isPending}
+              onClick={() => {
+                setErr(null);
+                createMut.mutate();
+              }}
+            >
+              Đăng học liệu
+            </Button>
           </>
         }
       >
@@ -225,7 +275,10 @@ export function MaterialsTab({
             <select
               id="mat-type"
               value={matType}
-              onChange={(e) => setMatType(e.target.value as 'PDF' | 'LINK' | 'VIDEO')}
+              onChange={(e) => {
+                setMatType(e.target.value as 'PDF' | 'LINK' | 'VIDEO');
+                setErr(null);
+              }}
               className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
             >
               <option value="PDF">Tệp tải lên (PDF, DOCX, PPTX, MP4 ≤ 50 MB)</option>
@@ -235,11 +288,62 @@ export function MaterialsTab({
           </div>
           {matType === 'PDF' ? (
             <div className="space-y-2">
-              <label htmlFor="mat-file" className="block text-sm font-medium text-[#0F172A]">Chọn tệp</label>
-              <input id="mat-file" type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]" />
+              <label htmlFor="mat-file" className="block text-sm font-medium text-[#0F172A]">
+                Chọn tệp học liệu
+              </label>
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(true);
+                }}
+                onDragLeave={() => setIsDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(false);
+                  handleSelectFile(e.dataTransfer.files?.[0] ?? null);
+                }}
+                className={`rounded-lg border border-dashed p-3 transition-colors ${
+                  isDragOver
+                    ? 'border-[#2563EB] bg-[#EFF6FF]'
+                    : 'border-[#CBD5E1] bg-[#F8FAFC]'
+                }`}
+              >
+                <input
+                  id="mat-file"
+                  type="file"
+                  accept=".pdf,.docx,.pptx,.xlsx,.png,.jpg,.jpeg,.webp,.mp4"
+                  disabled={createMut.isPending}
+                  onChange={(e) => handleSelectFile(e.target.files?.[0] ?? null)}
+                  className="block w-full text-sm text-[#334155] file:mr-3 file:rounded-md file:border-0 file:bg-[#EFF6FF] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#1D4ED8] hover:file:bg-[#DBEAFE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                />
+                <p className="mt-1.5 text-xs text-[#64748B]">
+                  Kéo thả hoặc chọn tệp PDF, DOCX, PPTX, MP4 (tối đa 50 MB).
+                </p>
+              </div>
+              {file && (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-xs text-[#166534]">
+                  <div className="min-w-0 truncate">
+                    <span className="font-semibold">{file.name}</span>{' '}
+                    <span className="text-[#15803D]">({formatFileSizeLabel(file.size)})</span>
+                  </div>
+                  {!createMut.isPending && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectFile(null)}
+                      aria-label="Xóa tệp đã chọn"
+                      className="rounded p-1 text-[#B91C1C] hover:bg-[#FEE2E2]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              )}
               {progress > 0 && (
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
-                  <div className="h-full bg-[#1D4ED8]" style={{ width: `${progress}%` }} />
+                <div className="space-y-1">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                    <div className="h-full bg-[#1D4ED8] transition-all" style={{ width: `${progress}%` }} />
+                  </div>
+                  <p className="text-[11px] text-[#475569]">Đang tải tệp lên: {progress}%</p>
                 </div>
               )}
             </div>
@@ -279,6 +383,11 @@ export function MaterialsTab({
                 }`}
               >
                 <p className="font-medium">{aiResult.message}</p>
+                {aiResult.status !== 'SUGGESTED' && (
+                  <p className="mt-0.5 text-[11px] opacity-90">
+                    Chủ đề kiến thức là tùy chọn — bạn vẫn có thể đăng học liệu ngay.
+                  </p>
+                )}
               </div>
             )}
 
@@ -319,7 +428,11 @@ export function MaterialsTab({
             )}
           </div>
 
-          {err && <p role="alert" className="text-xs font-medium text-[#B91C1C]">{err}</p>}
+          {err && (
+            <div role="alert" className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#B91C1C]">
+              {err}
+            </div>
+          )}
         </div>
       </Modal>
     </div>

@@ -41,7 +41,8 @@ public static class ClassroomModule
 
         classGroup.MapPost("/", async (CreateClassRequest req, HttpContext http, ClassService svc, CancellationToken ct) =>
         {
-            var created = await svc.CreateClassAsync(http.User.GetUserId(), req, ct);
+            var isAdmin = string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase);
+            var created = await svc.CreateClassAsync(http.User.GetUserId(), isAdmin, req, ct);
             return Results.Created($"/api/v1/classes/{created.Id}", created);
         }).RequireAuthorization(PolicyNames.RequireUser);
 
@@ -122,11 +123,13 @@ public static class ClassroomModule
             return Results.Created($"/api/v1/assignments/{created.Id}", created);
         }).RequireAuthorization(PolicyNames.RequireClassTeacher);
 
-        classGroup.MapGet("/{classId:guid}/assignments", async (Guid classId, ClassroomDbContext db, CancellationToken ct) =>
-            Results.Ok(await db.Assignments.AsNoTracking()
-                .Where(a => a.ClassId == classId && a.IsActive)
-                .OrderByDescending(a => a.CreatedAt)
-                .ToListAsync(ct)))
+        classGroup.MapGet("/{classId:guid}/assignments", async (
+            Guid classId,
+            string? assignmentType,
+            HttpContext http,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.ListClassAssignmentsAsync(classId, http.User.GetUserId(), assignmentType, ct)))
             .RequireAuthorization(PolicyNames.RequireClassMember);
 
         // Uploads (Presign + Local S3-compatible presigned handler)
@@ -179,6 +182,81 @@ public static class ClassroomModule
                 : Results.NotFound();
         });
 
+        classGroup.MapPost("/{classId:guid}/question-images", async (
+            Guid classId,
+            IFormFile file,
+            IConfiguration config,
+            LocalPresignedObjectStorageService localStorage,
+            CancellationToken ct) =>
+        {
+            var maxBytes = config.GetValue<long?>("Uploads:MaxQuestionImageBytes") ?? 5L * 1024 * 1024;
+            if (file.Length <= 0 || file.Length > maxBytes)
+                return Results.BadRequest(new { errorCode = "VALIDATION_ERROR", message = $"Dung lượng ảnh phải từ 1 byte đến {maxBytes / (1024 * 1024)} MB." });
+
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms, ct);
+            var bytes = ms.ToArray();
+
+            var detected = MagicBytesScanJob.DetectSafeImageFormat(bytes, file.ContentType);
+            if (detected is null)
+                return Results.BadRequest(new { errorCode = "VALIDATION_ERROR", message = "Chỉ hỗ trợ ảnh PNG, JPG/JPEG hoặc WebP hợp lệ (không hỗ trợ SVG/HTML)." });
+
+            var objectKey = $"uploads/{classId}/question-image/{Guid.NewGuid():N}.{detected.Value.Extension}";
+            await localStorage.PutRawBytesAsync(objectKey, bytes, detected.Value.MimeType, ct);
+
+            return Results.Ok(new
+            {
+                objectKey,
+                mimeType = detected.Value.MimeType,
+                sizeBytes = bytes.LongLength
+            });
+        })
+        .DisableAntiforgery()
+        .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>()
+        .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        classGroup.MapGet("/{classId:guid}/question-images", (
+            Guid classId,
+            string objectKey,
+            HttpContext http,
+            LocalPresignedObjectStorageService localStorage) =>
+        {
+            if (string.IsNullOrWhiteSpace(objectKey) ||
+                !objectKey.StartsWith($"uploads/{classId}/question-image/", StringComparison.Ordinal) ||
+                objectKey.Contains("..", StringComparison.Ordinal))
+            {
+                return Results.Forbid();
+            }
+
+            if (!localStorage.TryGetRawBytes(objectKey, out var data, out var contentType))
+                return Results.NotFound();
+
+            http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            http.Response.Headers["Cache-Control"] = "private, max-age=300";
+            return Results.File(data, contentType);
+        }).RequireAuthorization(PolicyNames.RequireClassMember);
+
+        classGroup.MapGet("/{classId:guid}/files", (
+            Guid classId,
+            string objectKey,
+            HttpContext http,
+            LocalPresignedObjectStorageService localStorage) =>
+        {
+            if (string.IsNullOrWhiteSpace(objectKey) ||
+                !objectKey.StartsWith($"uploads/{classId}/", StringComparison.Ordinal) ||
+                objectKey.Contains("..", StringComparison.Ordinal))
+            {
+                return Results.Forbid();
+            }
+
+            if (!localStorage.TryGetRawBytes(objectKey, out var data, out var contentType))
+                return Results.NotFound();
+
+            http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            http.Response.Headers["Cache-Control"] = "private, max-age=300";
+            return Results.File(data, contentType);
+        }).RequireAuthorization(PolicyNames.RequireClassMember);
+
         // Materials download (anti-IDOR)
         endpoints.MapGet("/api/v1/materials/{materialId:guid}/download", async (
             Guid materialId,
@@ -192,6 +270,55 @@ public static class ClassroomModule
         var assignGroup = endpoints.MapGroup("/api/v1/assignments")
             .WithTags("Assignments")
             .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>();
+
+        assignGroup.MapGet("/{assignmentId:guid}", async (
+            Guid assignmentId,
+            HttpContext http,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.GetAssignmentDetailAsync(assignmentId, http.User.GetUserId(), ct)))
+            .RequireAuthorization(PolicyNames.RequireClassMember);
+
+        assignGroup.MapPut("/{assignmentId:guid}/questions", async (
+            Guid assignmentId,
+            SyncAssignmentQuestionsRequest req,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.SyncAssignmentQuestionsAsync(assignmentId, req, ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        assignGroup.MapGet("/{assignmentId:guid}/my-work", async (
+            Guid assignmentId,
+            HttpContext http,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.GetStudentWorkAsync(assignmentId, http.User.GetUserId(), ct)))
+            .RequireAuthorization(PolicyNames.RequireClassMember);
+
+        assignGroup.MapPut("/{assignmentId:guid}/draft", async (
+            Guid assignmentId,
+            SaveAssignmentDraftRequest req,
+            HttpContext http,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.SaveDraftAsync(assignmentId, http.User.GetUserId(), req, ct)))
+            .RequireAuthorization(PolicyNames.RequireClassMember);
+
+        assignGroup.MapPost("/{assignmentId:guid}/submit-answers", async (
+            Guid assignmentId,
+            SubmitAssignmentAnswersRequest req,
+            HttpContext http,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.SubmitQuestionAnswersAsync(assignmentId, http.User.GetUserId(), req, ct)))
+            .RequireAuthorization(PolicyNames.RequireClassMember);
+
+        assignGroup.MapGet("/{assignmentId:guid}/overview", async (
+            Guid assignmentId,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.GetAssignmentOverviewAsync(assignmentId, ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         assignGroup.MapPatch("/{assignmentId:guid}", async (
             Guid assignmentId,
@@ -237,7 +364,15 @@ public static class ClassroomModule
 
             var query = db.Submissions.AsNoTracking().Where(s => s.AssignmentId == assignmentId);
             if (!isTeacher)
+            {
+                var assignmentType = await db.Assignments.AsNoTracking()
+                    .Where(a => a.Id == assignmentId && a.IsActive)
+                    .Select(a => a.AssignmentType)
+                    .FirstOrDefaultAsync(ct);
+                if (string.Equals(assignmentType, "EXAM", StringComparison.OrdinalIgnoreCase))
+                    throw new Shared.Kernel.Exceptions.ForbiddenException("Học sinh không được xem lịch sử hoặc kết quả bài kiểm tra.");
                 query = query.Where(s => s.StudentId == userId);
+            }
 
             return Results.Ok(await query.OrderByDescending(s => s.Version).ToListAsync(ct));
         }).RequireAuthorization(PolicyNames.RequireClassMember);
@@ -249,6 +384,17 @@ public static class ClassroomModule
             MaterialAndAssignmentService svc,
             CancellationToken ct) =>
             Results.Ok(await svc.GradeSubmissionAsync(submissionId, http.User.GetUserId(), req, ct)))
+            .WithTags("Assignments")
+            .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>()
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        endpoints.MapPut("/api/v1/submissions/{submissionId:guid}/grade-answers", async (
+            Guid submissionId,
+            GradeSubmissionAnswersRequest req,
+            HttpContext http,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.GradeSubmissionAnswersAsync(submissionId, http.User.GetUserId(), req, ct)))
             .WithTags("Assignments")
             .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>()
             .RequireAuthorization(PolicyNames.RequireClassTeacher);

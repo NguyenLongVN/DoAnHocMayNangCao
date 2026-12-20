@@ -1,0 +1,406 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowLeft,
+  Eye,
+  FileText,
+  Save,
+  Send,
+} from 'lucide-react';
+import { apiFetch, isApiError } from '../lib/api-client';
+import { formatStatusLabel } from '../lib/displayLabels';
+import { formatDateTimeVi } from '../lib/pkce';
+import {
+  parseRichContent,
+  serializeRichContent,
+  type AttachmentFileRef,
+} from '../lib/richContent';
+import { useToastStore } from '../stores/toastStore';
+import type { ClassItemDto } from '../components/layout/AppShell';
+import type { AssignmentDetailResponse, AssignmentRecordDto } from '../types/assignment';
+import { Badge, Button, EmptyState, Input, Skeleton } from '../components/ui/Primitives';
+import { RichContentEditor } from '../components/assignment/RichContentEditor';
+import { RichContentRenderer } from '../components/assignment/RichContentRenderer';
+import { AssignmentGradingPanel } from '../components/assignment/AssignmentGradingPanel';
+import {
+  AttachmentUploadSection,
+  type AttachmentUploadItem,
+} from '../components/assignment/AttachmentUploadSection';
+
+function toDatetimeLocalValue(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function SimpleAssignmentEditorPage() {
+  const { classId: paramClassId, assignmentId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const pushToast = useToastStore((s) => s.push);
+  const qc = useQueryClient();
+
+  const isEditMode = Boolean(assignmentId);
+  const activePanel = searchParams.get('panel') === 'submissions' ? 'submissions' : 'editor';
+
+  const [title, setTitle] = useState('');
+  const [bodyContent, setBodyContent] = useState('');
+  const [attachmentItems, setAttachmentItems] = useState<AttachmentUploadItem[]>([]);
+  const [dueAt, setDueAt] = useState('');
+  const [allowLate, setAllowLate] = useState(true);
+  const [showPreview, setShowPreview] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  const classIdFromQuery = searchParams.get('classId') ?? '';
+
+  const detailQuery = useQuery({
+    queryKey: ['assignment-detail', assignmentId, classIdFromQuery],
+    enabled: isEditMode,
+    queryFn: async (): Promise<AssignmentDetailResponse> => {
+      try {
+        return await apiFetch<AssignmentDetailResponse>(`/api/v1/assignments/${assignmentId}`);
+      } catch (err) {
+        if (isApiError(err) && err.statusCode === 404 && classIdFromQuery) {
+          const list = await apiFetch<AssignmentRecordDto[]>(
+            `/api/v1/classes/${classIdFromQuery}/assignments`,
+          );
+          const found = list.find((a) => a.id === assignmentId);
+          if (found) {
+            return { assignment: found, topics: [], questions: [], hasSubmissions: false };
+          }
+        }
+        throw err;
+      }
+    },
+  });
+
+  const effectiveClassId =
+    paramClassId ||
+    searchParams.get('classId') ||
+    detailQuery.data?.assignment.classId ||
+    '';
+
+  const classQuery = useQuery({
+    queryKey: ['class', effectiveClassId],
+    enabled: Boolean(effectiveClassId),
+    queryFn: () => apiFetch<ClassItemDto>(`/api/v1/classes/${effectiveClassId}`),
+  });
+
+  const isArchived = classQuery.data?.status === 'ARCHIVED';
+  const assignmentStatus = detailQuery.data?.assignment.status ?? 'DRAFT';
+
+  useEffect(() => {
+    if (!detailQuery.data || hydrated) return;
+    const { assignment } = detailQuery.data;
+    setTitle(assignment.title);
+    const parsed = parseRichContent(assignment.instructions ?? assignment.description ?? '');
+    setBodyContent(serializeRichContent(parsed.text, parsed.images));
+    setAttachmentItems(
+      (parsed.attachments ?? []).map((att) => ({
+        localId: crypto.randomUUID(),
+        fileName: att.fileName,
+        mimeType: att.mimeType,
+        sizeBytes: att.sizeBytes,
+        status: 'SUCCESS',
+        progress: 100,
+        objectKey: att.objectKey,
+      })),
+    );
+    setDueAt(toDatetimeLocalValue(assignment.dueAt));
+    setAllowLate(assignment.allowLate ?? true);
+    setHydrated(true);
+  }, [detailQuery.data, hydrated]);
+
+  const hasUploading = attachmentItems.some(
+    (it) => it.status === 'WAITING' || it.status === 'UPLOADING',
+  );
+
+  const successfulAttachments: AttachmentFileRef[] = attachmentItems
+    .filter((it) => it.status === 'SUCCESS' && Boolean(it.objectKey))
+    .map((it) => ({
+      objectKey: it.objectKey!,
+      fileName: it.fileName,
+      mimeType: it.mimeType,
+      sizeBytes: it.sizeBytes,
+    }));
+
+  useEffect(() => {
+    if (!hasUploading) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasUploading]);
+
+  const saveMutation = useMutation({
+    mutationFn: async (targetStatus: 'DRAFT' | 'PUBLISHED') => {
+      if (targetStatus === 'PUBLISHED' && hasUploading) {
+        throw new Error('Vui lòng đợi các tệp đính kèm tải lên hoàn tất trước khi giao bài.');
+      }
+      if (!title.trim()) throw new Error('Vui lòng nhập tiêu đề bài tập.');
+      const parsed = parseRichContent(bodyContent);
+      if (
+        targetStatus === 'PUBLISHED' &&
+        !parsed.text.trim() &&
+        parsed.images.length === 0 &&
+        successfulAttachments.length === 0
+      ) {
+        throw new Error('Vui lòng nhập nội dung, hình ảnh hoặc tệp đính kèm trước khi giao bài.');
+      }
+
+      const serializedInstructions = serializeRichContent(
+        parsed.text,
+        parsed.images,
+        successfulAttachments,
+      );
+      const dueIso = dueAt ? new Date(dueAt).toISOString() : null;
+
+      if (!assignmentId) {
+        return apiFetch<AssignmentRecordDto>(`/api/v1/classes/${effectiveClassId}/assignments`, {
+          method: 'POST',
+          body: JSON.stringify({
+            title: title.trim(),
+            instructions: serializedInstructions,
+            maxScore: 10,
+            dueAt: dueIso,
+            allowLate,
+            status: targetStatus,
+            assignmentType: 'HOMEWORK',
+            topics: [],
+          }),
+        });
+      }
+
+      return apiFetch<AssignmentRecordDto>(`/api/v1/assignments/${assignmentId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          title: title.trim(),
+          instructions: serializedInstructions,
+          maxScore: detailQuery.data?.assignment.maxScore ?? 10,
+          dueAt: dueIso,
+          allowLate,
+          status: targetStatus,
+          assignmentType: 'HOMEWORK',
+          rowVersion: detailQuery.data?.assignment.rowVersion ?? 1,
+          topics: [],
+        }),
+      });
+    },
+    onSuccess: (res, targetStatus) => {
+      pushToast({
+        tone: 'success',
+        title: targetStatus === 'PUBLISHED' ? 'Đã giao bài tập cho lớp' : 'Đã lưu bản nháp bài tập',
+      });
+      void qc.invalidateQueries({ queryKey: ['assignments', effectiveClassId] });
+      void qc.invalidateQueries({ queryKey: ['assignment-detail', res.id] });
+      if (!isEditMode) {
+        navigate(`/assignments/${res.id}/manage`, { replace: true });
+      }
+    },
+    onError: (e) =>
+      pushToast({
+        tone: 'error',
+        title: 'Không thể lưu bài tập',
+        description: isApiError(e) ? e.message : e instanceof Error ? e.message : '',
+      }),
+  });
+
+  if (isEditMode && detailQuery.isLoading) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-4">
+        <Skeleton className="h-12 w-64" />
+        <Skeleton className="h-72 w-full" />
+      </div>
+    );
+  }
+
+  if (isEditMode && detailQuery.isError && !effectiveClassId) {
+    return (
+      <div className="mx-auto max-w-4xl space-y-4">
+        <EmptyState
+          title="Không tải được thông tin bài tập"
+          description={
+            isApiError(detailQuery.error)
+              ? detailQuery.error.message
+              : 'Không thể kết nối máy chủ hoặc bạn không có quyền truy cập bài tập này.'
+          }
+          action={
+            <Button onClick={() => void detailQuery.refetch()}>Thử lại</Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Link
+            to={effectiveClassId ? `/classes/${effectiveClassId}?tab=assignments` : '/classes'}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm font-medium text-[#334155] hover:bg-[#F8FAFC]"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Quay lại lớp học
+          </Link>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-bold text-[#0F172A]">
+                {isEditMode ? title || 'Chỉnh sửa bài tập' : 'Giao bài tập mới'}
+              </h1>
+              <Badge tone={assignmentStatus === 'PUBLISHED' ? 'success' : 'neutral'}>
+                {formatStatusLabel(assignmentStatus)}
+              </Badge>
+            </div>
+            <p className="text-xs text-[#64748B]">{classQuery.data?.name ?? 'Lớp học'}</p>
+          </div>
+        </div>
+
+        {isEditMode && (
+          <div className="flex rounded-lg border border-[#E2E8F0] bg-white p-1">
+            <button
+              type="button"
+              onClick={() => {
+                const next = new URLSearchParams(searchParams);
+                next.delete('panel');
+                setSearchParams(next);
+              }}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                activePanel === 'editor' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] hover:bg-[#F8FAFC]'
+              }`}
+            >
+              Nội dung bài tập
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = new URLSearchParams(searchParams);
+                next.set('panel', 'submissions');
+                setSearchParams(next);
+              }}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                activePanel === 'submissions' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] hover:bg-[#F8FAFC]'
+              }`}
+            >
+              Bài nộp & Phản hồi
+            </button>
+          </div>
+        )}
+      </div>
+
+      {activePanel === 'submissions' && assignmentId ? (
+        <AssignmentGradingPanel assignmentId={assignmentId} readOnly={isArchived} />
+      ) : (
+        <div className="space-y-5 rounded-2xl border border-[#E2E8F0] bg-white p-6">
+          <Input
+            label="Tiêu đề bài tập"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Ví dụ: Đọc tài liệu và hoàn thành bài tập chương 2"
+            required
+          />
+
+          <RichContentEditor
+            label="Nội dung & Hình ảnh hướng dẫn"
+            classId={effectiveClassId}
+            value={bodyContent}
+            onChange={setBodyContent}
+            rows={5}
+            placeholder="Nhập nội dung bài tập, yêu cầu học sinh cần thực hiện, dán ảnh Ctrl+V hoặc kéo thả ảnh…"
+          />
+
+          {/* File attachments */}
+          <AttachmentUploadSection
+            classId={effectiveClassId}
+            classLoading={isEditMode && detailQuery.isLoading}
+            items={attachmentItems}
+            onChange={setAttachmentItems}
+            disabled={isArchived}
+          />
+
+          {/* Due date */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input
+              label="Hạn hoàn thành (tùy chọn)"
+              type="datetime-local"
+              value={dueAt}
+              onChange={(e) => setDueAt(e.target.value)}
+            />
+            <div className="flex items-center pt-6">
+              <label className="flex items-center gap-2 text-sm text-[#0F172A]">
+                <input
+                  type="checkbox"
+                  checked={allowLate}
+                  onChange={(e) => setAllowLate(e.target.checked)}
+                  className="h-4 w-4 accent-[#1D4ED8]"
+                />
+                Cho phép nộp / đánh dấu hoàn thành sau hạn
+              </label>
+            </div>
+          </div>
+
+          {/* Preview toggle */}
+          <div>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setShowPreview((p) => !p)}>
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              {showPreview ? 'Ẩn xem trước' : 'Xem trước bài tập'}
+            </Button>
+
+            {showPreview && (
+              <div className="mt-3 space-y-3 rounded-xl border border-[#BFDBFE] bg-[#F8FAFC] p-4">
+                <h3 className="text-base font-bold text-[#0F172A]">{title || '(Chưa có tiêu đề)'}</h3>
+                {dueAt && (
+                  <p className="text-xs text-[#64748B]">
+                    Hạn hoàn thành: {formatDateTimeVi(new Date(dueAt).toISOString())}
+                  </p>
+                )}
+                <RichContentRenderer content={bodyContent} classId={effectiveClassId} />
+                {successfulAttachments.length > 0 && (
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-[#475569]">Tệp đính kèm:</p>
+                    {successfulAttachments.map((att, idx) => (
+                      <div key={idx} className="flex items-center gap-1.5 text-xs text-[#1D4ED8]">
+                        <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{att.fileName}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E2E8F0] pt-4">
+            {hasUploading && (
+              <span className="mr-auto text-xs font-medium text-[#D97706]">
+                Đang tải tệp lên, vui lòng đợi hoàn tất trước khi giao bài.
+              </span>
+            )}
+            <Button
+              variant="secondary"
+              disabled={isArchived}
+              loading={saveMutation.isPending}
+              onClick={() => saveMutation.mutate('DRAFT')}
+            >
+              <Save className="h-4 w-4" aria-hidden="true" />
+              Lưu nháp
+            </Button>
+            <Button
+              disabled={isArchived || hasUploading}
+              loading={saveMutation.isPending}
+              onClick={() => saveMutation.mutate('PUBLISHED')}
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+              Giao bài
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

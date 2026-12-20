@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Configuration;
@@ -7,13 +6,14 @@ using Shared.Kernel.Contracts;
 namespace Modules.Classroom.Infrastructure;
 
 /// <summary>
-/// Object storage service supporting local/dev presigned PUT/GET/HEAD (for integration tests & local dev)
+/// Object storage service supporting local/dev persistent disk storage (with Docker volume support)
 /// and HMAC-signed temporary URLs. Ready to swap with AWS S3 SDK when Storage:Provider=S3.
 /// </summary>
 internal sealed class LocalPresignedObjectStorageService(IConfiguration configuration) : IObjectStorageService
 {
-    private static readonly ConcurrentDictionary<string, (byte[] Data, string ContentType)> InMemoryStore = new();
     private readonly string _secret = configuration["Auth:Jwt:SigningKey"] ?? "DEV_STORAGE_SIGNING_KEY";
+    private readonly string _rootPath = Path.GetFullPath(
+        configuration["Storage:LocalRootPath"] ?? Path.Combine(AppContext.BaseDirectory, "storage"));
 
     public Task<PresignedUploadResult> CreatePresignedUploadUrlAsync(
         string objectKey,
@@ -37,33 +37,53 @@ internal sealed class LocalPresignedObjectStorageService(IConfiguration configur
 
     public Task<StoredObjectMetadata> HeadObjectAsync(string objectKey, CancellationToken ct = default)
     {
-        if (InMemoryStore.TryGetValue(objectKey, out var item))
-            return Task.FromResult(new StoredObjectMetadata(true, item.Data.LongLength, item.ContentType));
+        var filePath = ResolveSafePath(objectKey);
+        if (filePath is not null && File.Exists(filePath))
+        {
+            var info = new FileInfo(filePath);
+            var ctype = ReadContentType(filePath);
+            return Task.FromResult(new StoredObjectMetadata(true, info.Length, ctype));
+        }
 
         return Task.FromResult(new StoredObjectMetadata(false, 0, "application/octet-stream"));
     }
 
-    public Task<byte[]> ReadHeaderBytesAsync(string objectKey, int count = 16, CancellationToken ct = default)
+    public async Task<byte[]> ReadHeaderBytesAsync(string objectKey, int count = 16, CancellationToken ct = default)
     {
-        if (!InMemoryStore.TryGetValue(objectKey, out var item))
-            return Task.FromResult(Array.Empty<byte>());
+        var filePath = ResolveSafePath(objectKey);
+        if (filePath is null || !File.Exists(filePath))
+            return [];
 
-        var len = Math.Min(count, item.Data.Length);
+        await using var fs = File.OpenRead(filePath);
+        var len = (int)Math.Min(count, fs.Length);
         var buf = new byte[len];
-        Array.Copy(item.Data, buf, len);
-        return Task.FromResult(buf);
+        var read = await fs.ReadAsync(buf.AsMemory(0, len), ct);
+        if (read < len) Array.Resize(ref buf, read);
+        return buf;
     }
 
     public Task DeleteObjectAsync(string objectKey, CancellationToken ct = default)
     {
-        InMemoryStore.TryRemove(objectKey, out _);
+        var filePath = ResolveSafePath(objectKey);
+        if (filePath is not null)
+        {
+            if (File.Exists(filePath)) File.Delete(filePath);
+            var metaPath = filePath + ".ctype";
+            if (File.Exists(metaPath)) File.Delete(metaPath);
+        }
         return Task.CompletedTask;
     }
 
-    public Task PutRawBytesAsync(string objectKey, byte[] content, string contentType, CancellationToken ct = default)
+    public async Task PutRawBytesAsync(string objectKey, byte[] content, string contentType, CancellationToken ct = default)
     {
-        InMemoryStore[objectKey] = (content, contentType);
-        return Task.CompletedTask;
+        var filePath = ResolveSafePath(objectKey)
+            ?? throw new InvalidOperationException("Invalid storage objectKey.");
+        var dir = Path.GetDirectoryName(filePath);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+
+        await File.WriteAllBytesAsync(filePath, content, ct);
+        await File.WriteAllTextAsync(filePath + ".ctype", contentType, ct);
     }
 
     public bool VerifySignature(string method, string objectKey, long expUnix, long? maxBytes, string sig)
@@ -83,15 +103,42 @@ internal sealed class LocalPresignedObjectStorageService(IConfiguration configur
 
     public bool TryGetRawBytes(string objectKey, out byte[] data, out string contentType)
     {
-        if (InMemoryStore.TryGetValue(objectKey, out var item))
+        var filePath = ResolveSafePath(objectKey);
+        if (filePath is not null && File.Exists(filePath))
         {
-            data = item.Data;
-            contentType = item.ContentType;
+            data = File.ReadAllBytes(filePath);
+            contentType = ReadContentType(filePath);
             return true;
         }
         data = [];
         contentType = "application/octet-stream";
         return false;
+    }
+
+    private string? ResolveSafePath(string objectKey)
+    {
+        if (string.IsNullOrWhiteSpace(objectKey))
+            return null;
+
+        var normalized = objectKey.Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+        var full = Path.GetFullPath(Path.Combine(_rootPath, normalized));
+        if (!full.StartsWith(_rootPath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(full, _rootPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+        return full;
+    }
+
+    private static string ReadContentType(string filePath)
+    {
+        var metaPath = filePath + ".ctype";
+        if (File.Exists(metaPath))
+        {
+            var raw = File.ReadAllText(metaPath).Trim();
+            if (!string.IsNullOrWhiteSpace(raw)) return raw;
+        }
+        return "application/octet-stream";
     }
 
     private string Sign(string payload)

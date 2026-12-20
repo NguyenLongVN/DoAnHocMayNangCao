@@ -43,6 +43,7 @@ export function ClassesPage() {
   const teaching = allClasses.filter((c) => c.ownerTeacherId === user?.id);
   const activeOwnedCount = teaching.filter((c) => c.status === 'ACTIVE').length;
   const learning = allClasses.filter((c) => c.ownerTeacherId !== user?.id);
+  const isTeacherAccount = user?.sysRole === 'ADMIN' || teaching.length > 0;
 
   const createMut = useMutation({
     mutationFn: (body: Schemas['CreateClassRequest']) =>
@@ -105,7 +106,9 @@ export function ClassesPage() {
         <div>
           <h1 className="text-2xl font-bold text-[#0F172A]">Lớp học của tôi</h1>
           <p className="mt-1 text-sm text-[#475569]">
-            Bạn có thể đồng thời làm giáo viên ở lớp mình tạo ({activeOwnedCount}/5 lớp đang hoạt động) và học sinh ở lớp khác.
+            {isTeacherAccount
+              ? `Bạn có thể đồng thời làm giáo viên ở lớp mình tạo (${activeOwnedCount}/5 lớp đang hoạt động) và học sinh ở lớp khác.`
+              : 'Tham gia lớp học bằng mã lớp do giáo viên cung cấp.'}
           </p>
         </div>
 
@@ -120,16 +123,18 @@ export function ClassesPage() {
             <KeyRound className="h-4 w-4" aria-hidden="true" />
             Tham gia bằng mã lớp
           </Button>
-          <Button
-            onClick={() => {
-              setFormErr(null);
-              setCreateOpen(true);
-            }}
-            disabled={activeOwnedCount >= 5}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Tạo lớp mới
-          </Button>
+          {isTeacherAccount && (
+            <Button
+              onClick={() => {
+                setFormErr(null);
+                setCreateOpen(true);
+              }}
+              disabled={activeOwnedCount >= 5}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Tạo lớp mới
+            </Button>
+          )}
         </div>
       </div>
 
@@ -141,53 +146,55 @@ export function ClassesPage() {
         </div>
       ) : (
         <>
-          <section aria-labelledby="teaching-heading" className="space-y-3">
-            <h2 id="teaching-heading" className="text-base font-semibold text-[#0F172A]">
-              Lớp tôi dạy ({teaching.length})
-            </h2>
-            {teaching.length === 0 ? (
-              <EmptyState
-                icon={<BookOpen className="h-5 w-5" aria-hidden="true" />}
-                title="Bạn chưa tạo lớp nào"
-                description="Tạo lớp học đầu tiên để đăng học liệu, giao bài tập và tổ chức kiểm tra."
-              />
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {teaching.map((c) => (
-                  <Link
-                    key={c.id}
-                    to={`/classes/${c.id}`}
-                    className="group flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-white p-5 transition-colors duration-150 hover:border-[#1D4ED8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <Badge tone="info">Giáo viên</Badge>
-                        <Badge tone={c.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                          {c.status === 'ACTIVE' ? 'Đang mở' : 'Lưu trữ'}
-                        </Badge>
+          {isTeacherAccount && (
+            <section aria-labelledby="teaching-heading" className="space-y-3">
+              <h2 id="teaching-heading" className="text-base font-semibold text-[#0F172A]">
+                Lớp tôi dạy ({teaching.length})
+              </h2>
+              {teaching.length === 0 ? (
+                <EmptyState
+                  icon={<BookOpen className="h-5 w-5" aria-hidden="true" />}
+                  title="Bạn chưa tạo lớp nào"
+                  description="Tạo lớp học đầu tiên để đăng học liệu, giao bài tập và tổ chức kiểm tra."
+                />
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {teaching.map((c) => (
+                    <Link
+                      key={c.id}
+                      to={`/classes/${c.id}`}
+                      className="group flex flex-col justify-between rounded-xl border border-[#E2E8F0] bg-white p-5 transition-colors duration-150 hover:border-[#1D4ED8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge tone="info">Giáo viên</Badge>
+                          <Badge tone={c.status === 'ACTIVE' ? 'success' : 'neutral'}>
+                            {c.status === 'ACTIVE' ? 'Đang mở' : 'Lưu trữ'}
+                          </Badge>
+                        </div>
+                        <h3 className="mt-3 text-base font-semibold text-[#0F172A] group-hover:text-[#1D4ED8] line-clamp-1">
+                          {c.name}
+                        </h3>
+                        <p className="mt-1 text-xs text-[#475569] line-clamp-2">
+                          {c.description || 'Không có mô tả.'}
+                        </p>
                       </div>
-                      <h3 className="mt-3 text-base font-semibold text-[#0F172A] group-hover:text-[#1D4ED8] line-clamp-1">
-                        {c.name}
-                      </h3>
-                      <p className="mt-1 text-xs text-[#475569] line-clamp-2">
-                        {c.description || 'Không có mô tả.'}
-                      </p>
-                    </div>
-                    <div className="mt-4 flex items-center justify-between border-t border-[#F1F5F9] pt-3 text-xs text-[#64748B]">
-                      <span>Mã lớp:</span>
-                      <span translate="no" className="font-mono-num font-semibold text-[#0F172A]">
-                        {c.joinCode}
-                      </span>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
+                      <div className="mt-4 flex items-center justify-between border-t border-[#F1F5F9] pt-3 text-xs text-[#64748B]">
+                        <span>Mã lớp:</span>
+                        <span translate="no" className="font-mono-num font-semibold text-[#0F172A]">
+                          {c.joinCode}
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
 
           <section aria-labelledby="learning-heading" className="space-y-3">
             <h2 id="learning-heading" className="text-base font-semibold text-[#0F172A]">
-              Lớp tôi học ({learning.length})
+              Lớp tôi đang học ({learning.length})
             </h2>
             {learning.length === 0 ? (
               <EmptyState

@@ -136,10 +136,13 @@ public sealed class AssignmentConfiguration : IEntityTypeConfiguration<Assignmen
 
         builder.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(x => x.Title).HasMaxLength(255).IsRequired();
+        builder.Property(x => x.AssignmentType).HasMaxLength(20).HasDefaultValue("HOMEWORK").IsRequired();
         builder.Property(x => x.MaxScore).HasPrecision(6, 2).HasDefaultValue(100m).IsRequired();
         builder.Property(x => x.OpenAt).HasColumnType("timestamptz");
         builder.Property(x => x.DueAt).HasColumnType("timestamptz");
         builder.Property(x => x.CloseAt).HasColumnType("timestamptz");
+        builder.Property(x => x.ShowCorrectAnswers).HasDefaultValue(false).IsRequired();
+        builder.Property(x => x.PublishGradesPolicy).HasMaxLength(32).HasDefaultValue("AFTER_GRADING").IsRequired();
         builder.Property(x => x.Status).HasMaxLength(20).HasDefaultValue("DRAFT").IsRequired();
         builder.Property(x => x.IsActive).HasDefaultValue(true).IsRequired();
         builder.Property(x => x.RowVersion).HasDefaultValue(1).IsConcurrencyToken().IsRequired();
@@ -171,6 +174,36 @@ public sealed class AssignmentTopicConfiguration : IEntityTypeConfiguration<Assi
     }
 }
 
+public sealed class AssignmentQuestionConfiguration : IEntityTypeConfiguration<AssignmentQuestion>
+{
+    public void Configure(EntityTypeBuilder<AssignmentQuestion> builder)
+    {
+        builder.ToTable("assignment_questions");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
+        builder.Property(x => x.Position).IsRequired();
+        builder.Property(x => x.QuestionType).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.Content).IsRequired();
+        builder.Property(x => x.OptionsJson).HasColumnType("jsonb");
+        builder.Property(x => x.AcceptedAnswersJson).HasColumnType("jsonb");
+        builder.Property(x => x.GradingRubricJson).HasColumnType("jsonb");
+        builder.Property(x => x.MaxPoints).HasPrecision(6, 2).HasDefaultValue(1.00m).IsRequired();
+        builder.Property(x => x.Version).HasDefaultValue(1).IsRequired();
+        builder.Property(x => x.IsActive).HasDefaultValue(true).IsRequired();
+        builder.Property(x => x.RowVersion).HasDefaultValue(1).IsConcurrencyToken().IsRequired();
+        builder.Property(x => x.CreatedAt).HasColumnType("timestamptz").HasDefaultValueSql("now()");
+        builder.Property(x => x.UpdatedAt).HasColumnType("timestamptz").HasDefaultValueSql("now()");
+
+        builder.HasIndex(x => new { x.AssignmentId, x.Position });
+
+        builder.HasOne<Assignment>()
+            .WithMany()
+            .HasForeignKey(x => x.AssignmentId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public sealed class SubmissionConfiguration : IEntityTypeConfiguration<Submission>
 {
     public void Configure(EntityTypeBuilder<Submission> builder)
@@ -185,17 +218,60 @@ public sealed class SubmissionConfiguration : IEntityTypeConfiguration<Submissio
         builder.Property(x => x.ScanStatus).HasMaxLength(20).HasDefaultValue("CLEAN").IsRequired();
         builder.Property(x => x.IsLate).HasDefaultValue(false).IsRequired();
         builder.Property(x => x.Status).HasMaxLength(20).HasDefaultValue("SUBMITTED").IsRequired();
+        builder.Property(x => x.NeedsManualGrading).HasDefaultValue(false).IsRequired();
+        builder.Property(x => x.GradesPublished).HasDefaultValue(true).IsRequired();
         builder.Property(x => x.Score).HasPrecision(6, 2);
         builder.Property(x => x.SubmittedAt).HasColumnType("timestamptz");
         builder.Property(x => x.GradedAt).HasColumnType("timestamptz");
+        builder.Property(x => x.RowVersion).HasDefaultValue(1).IsConcurrencyToken().IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnType("timestamptz").HasDefaultValueSql("now()");
         builder.Property(x => x.UpdatedAt).HasColumnType("timestamptz").HasDefaultValueSql("now()");
 
         builder.HasIndex(x => new { x.AssignmentId, x.StudentId, x.Version }).IsUnique();
+        builder.HasIndex(x => new { x.AssignmentId, x.StudentId })
+            .HasFilter("status = 'DRAFT'")
+            .IsUnique()
+            .HasDatabaseName("ix_submissions_single_draft_per_student");
 
         builder.HasOne<Assignment>()
             .WithMany()
             .HasForeignKey(x => x.AssignmentId)
             .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class SubmissionAnswerConfiguration : IEntityTypeConfiguration<SubmissionAnswer>
+{
+    public void Configure(EntityTypeBuilder<SubmissionAnswer> builder)
+    {
+        builder.ToTable("submission_answers");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
+        builder.Property(x => x.QuestionVersion).HasDefaultValue(1).IsRequired();
+        builder.Property(x => x.QuestionTypeSnapshot).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.ContentSnapshot).IsRequired();
+        builder.Property(x => x.OptionsSnapshot).HasColumnType("jsonb");
+        builder.Property(x => x.MaxPointsSnapshot).HasPrecision(6, 2).IsRequired();
+        builder.Property(x => x.SelectedOptionIdsJson).HasColumnType("jsonb");
+        builder.Property(x => x.AttachmentKey).HasMaxLength(512);
+        builder.Property(x => x.AttachmentMime).HasMaxLength(128);
+        builder.Property(x => x.ClientSeq).HasDefaultValue(0).IsRequired();
+        builder.Property(x => x.GradingStatus).HasMaxLength(20).HasDefaultValue("PENDING").IsRequired();
+        builder.Property(x => x.AwardedPoints).HasPrecision(6, 2);
+        builder.Property(x => x.GradedAt).HasColumnType("timestamptz");
+        builder.Property(x => x.UpdatedAt).HasColumnType("timestamptz").HasDefaultValueSql("now()");
+
+        builder.HasIndex(x => new { x.SubmissionId, x.AssignmentQuestionId }).IsUnique();
+
+        builder.HasOne<Submission>()
+            .WithMany()
+            .HasForeignKey(x => x.SubmissionId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<AssignmentQuestion>()
+            .WithMany()
+            .HasForeignKey(x => x.AssignmentQuestionId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

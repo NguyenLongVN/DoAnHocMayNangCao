@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   FileText,
   Plus,
@@ -18,30 +18,11 @@ import { DataTable } from '../components/ui/DataTable';
 import { Modal } from '../components/ui/Modal';
 import { MaterialsTab } from '../components/class/MaterialsTab';
 
-interface AssignmentDto {
-  id: string;
-  title: string;
-  instructions?: string | null;
-  maxScore: number;
-  dueAt?: string | null;
-  allowLate?: boolean | null;
-  status: string;
-  rowVersion: number;
-}
-
-interface SubmissionDto {
-  id: string;
-  studentId: string;
-  version: number;
-  textContent?: string | null;
-  attachmentKey?: string | null;
-  scanStatus: string;
-  isLate: boolean;
-  status: string;
-  score?: number | null;
-  feedback?: string | null;
-  submittedAt?: string | null;
-}
+import type { AssignmentRecordDto } from '../types/assignment';
+import {
+  getHomeworkProgressDisplay,
+  getHomeworkProgressStatus,
+} from '../lib/homeworkProgress';
 
 interface MemberDto {
   id: string;
@@ -199,229 +180,137 @@ export function ClassDetailPage() {
   );
 }
 
-function AssignmentsTab({ classId, subjectId, isTeacher, readOnly }: { classId: string; subjectId: string; isTeacher: boolean; readOnly: boolean }) {
+function AssignmentsTab({ classId, isTeacher, readOnly }: { classId: string; subjectId: string; isTeacher: boolean; readOnly: boolean }) {
+  const navigate = useNavigate();
   const pushToast = useToastStore((s) => s.push);
   const qc = useQueryClient();
-  const [createOpen, setCreateOpen] = useState(false);
-  const [selectedAssign, setSelectedAssign] = useState<AssignmentDto | null>(null);
-  const [title, setTitle] = useState('');
-  const [maxScore, setMaxScore] = useState(10);
-  const [dueAt, setDueAt] = useState('');
-  const [topicId, setTopicId] = useState('');
-  const [subText, setSubText] = useState('');
-  const [subFile, setSubFile] = useState<File | null>(null);
-  const [gradeMap, setGradeMap] = useState<Record<string, { score: string; feedback: string }>>({});
 
   const listQuery = useQuery({
     queryKey: ['assignments', classId],
-    queryFn: () => apiFetch<AssignmentDto[]>(`/api/v1/classes/${classId}/assignments`),
+    queryFn: () => apiFetch<AssignmentRecordDto[]>(`/api/v1/classes/${classId}/assignments`),
   });
 
-  const topicsQuery = useQuery({
-    queryKey: ['topics', subjectId],
-    queryFn: () => apiFetch<TopicDto[]>(`/api/v1/subjects/${subjectId}/topics`),
-    enabled: Boolean(subjectId),
-  });
-
-  const subsQuery = useQuery({
-    queryKey: ['submissions', selectedAssign?.id],
-    queryFn: () => apiFetch<SubmissionDto[]>(`/api/v1/assignments/${selectedAssign!.id}/submissions`),
-    enabled: Boolean(selectedAssign),
-  });
-
-  const createAssignMut = useMutation({
-    mutationFn: () =>
-      apiFetch<AssignmentDto>(`/api/v1/classes/${classId}/assignments`, {
-        method: 'POST',
-        body: JSON.stringify({
-          title: title.trim(),
-          maxScore,
-          dueAt: dueAt ? new Date(dueAt).toISOString() : null,
-          topics: topicId ? [{ topicId, weight: 1.0 }] : [],
-        }),
-      }),
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/v1/assignments/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
-      pushToast({ tone: 'success', title: 'Đã giao bài tập' });
-      setCreateOpen(false);
-      setTitle('');
+      pushToast({ tone: 'success', title: 'Đã xóa bài tập' });
       void qc.invalidateQueries({ queryKey: ['assignments', classId] });
     },
-    onError: (e) => pushToast({ tone: 'error', title: 'Lỗi giao bài tập', description: isApiError(e) ? e.message : '' }),
-  });
-
-  const submitMut = useMutation({
-    mutationFn: async () => {
-      if (!selectedAssign) return;
-      let attachmentKey: string | null = null;
-      let attachmentMime: string | null = null;
-      if (subFile) {
-        const up = await presignAndUploadFile(classId, 'SUBMISSION', subFile);
-        attachmentKey = up.objectKey;
-        attachmentMime = up.mimeType;
-      }
-      return apiFetch(`/api/v1/assignments/${selectedAssign.id}/submissions`, {
-        method: 'POST',
-        body: JSON.stringify({ textContent: subText.trim() || null, attachmentKey, attachmentMime }),
-      });
-    },
-    onSuccess: () => {
-      pushToast({ tone: 'success', title: 'Đã nộp bài tập' });
-      setSubText('');
-      setSubFile(null);
-      void qc.invalidateQueries({ queryKey: ['submissions', selectedAssign?.id] });
-    },
-    onError: (e) => pushToast({ tone: 'error', title: 'Không thể nộp bài', description: isApiError(e) ? e.message : '' }),
-  });
-
-  const gradeMut = useMutation({
-    mutationFn: ({ subId, score, feedback }: { subId: string; score: number; feedback: string }) =>
-      apiFetch(`/api/v1/submissions/${subId}/grade`, {
-        method: 'PUT',
-        body: JSON.stringify({ score, feedback }),
+    onError: (e) =>
+      pushToast({
+        tone: 'error',
+        title: 'Không thể xóa bài tập',
+        description: isApiError(e) ? e.message : '',
       }),
-    onSuccess: () => {
-      pushToast({ tone: 'success', title: 'Đã lưu điểm bài nộp' });
-      void qc.invalidateQueries({ queryKey: ['submissions', selectedAssign?.id] });
-    },
+  });
+
+  const items = (listQuery.data ?? []).filter((a) => {
+    const isHomework = a.assignmentType ? a.assignmentType === 'HOMEWORK' : (a.questionCount ?? 0) === 0;
+    if (!isHomework) return false;
+    if (!isTeacher && a.status === 'DRAFT') return false;
+    return true;
+  });
+
+  // Fallback for older API responses that omit mySubmissionStatus: fetch student's own submissions per assignment
+  const fallbackSubQueries = useQueries({
+    queries: items.map((a) => ({
+      queryKey: ['submissions', a.id],
+      queryFn: () => apiFetch<Array<{ id: string; status: string }>>(`/api/v1/assignments/${a.id}/submissions`),
+      enabled: !isTeacher && a.mySubmissionStatus === undefined,
+    })),
   });
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-[#0F172A]">Bài tập về nhà</h2>
+        <div>
+          <h2 className="text-lg font-semibold text-[#0F172A]">Bài tập về nhà</h2>
+          <p className="text-xs text-[#64748B]">Nội dung học tập, tài liệu và nhiệm vụ giáo viên giao cho lớp.</p>
+        </div>
         {isTeacher && !readOnly && (
-          <Button onClick={() => setCreateOpen(true)}>
+          <Button onClick={() => navigate(`/classes/${classId}/assignments/new`)}>
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Giao bài tập
+            Giao bài tập mới
           </Button>
         )}
       </div>
 
       {listQuery.isLoading ? (
         <Skeleton className="h-32 w-full" />
-      ) : (listQuery.data ?? []).length === 0 ? (
+      ) : items.length === 0 ? (
         <EmptyState title="Chưa có bài tập" description="Bài tập được giao sẽ xuất hiện tại đây." />
       ) : (
         <div className="grid gap-3">
-          {(listQuery.data ?? []).map((a) => (
-            <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
-              <div>
-                <h3 className="font-semibold text-[#0F172A]">{a.title}</h3>
-                <p className="mt-1 text-xs text-[#64748B]">
-                  Điểm tối đa: <span className="font-mono-num font-semibold">{a.maxScore}</span> • Hạn nộp: {formatDateTimeVi(a.dueAt)}
-                </p>
-              </div>
-              <Button variant="secondary" size="sm" onClick={() => setSelectedAssign(a)}>
-                {isTeacher ? 'Xem & chấm bài' : 'Nộp bài / Lịch sử'}
-              </Button>
-            </div>
-          ))}
-        </div>
-      )}
+          {items.map((a, idx) => {
+            const subQuery = fallbackSubQueries[idx];
+            const needsFallbackFetch = !isTeacher && a.mySubmissionStatus === undefined;
+            const isProgressLoading = needsFallbackFetch && subQuery?.isLoading;
+            const progressStatus = getHomeworkProgressStatus({
+              mySubmissionStatus: a.mySubmissionStatus,
+              submissions: subQuery?.data,
+            });
+            const progressDisplay = getHomeworkProgressDisplay(progressStatus);
 
-      <Modal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="Giao bài tập mới"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setCreateOpen(false)}>Hủy</Button>
-            <Button loading={createAssignMut.isPending} onClick={() => createAssignMut.mutate()}>Giao bài</Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <Input label="Tiêu đề bài tập" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Bài tập tuần 1…" required />
-          <Input label="Điểm tối đa" type="number" value={maxScore} onChange={(e) => setMaxScore(Number(e.target.value))} />
-          <Input label="Hạn nộp" type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="assign-topic" className="text-sm font-medium text-[#0F172A]">Chủ đề liên quan (weight = 1.00)</label>
-            <select
-              id="assign-topic"
-              value={topicId}
-              onChange={(e) => setTopicId(e.target.value)}
-              className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm"
-            >
-              <option value="">Không gắn chủ đề</option>
-              {(topicsQuery.data ?? []).map((t) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </Modal>
-
-      <Modal
-        open={Boolean(selectedAssign)}
-        onClose={() => setSelectedAssign(null)}
-        title={selectedAssign?.title ?? 'Bài nộp'}
-        maxWidth="max-w-2xl"
-      >
-        <div className="space-y-5">
-          {!isTeacher && !readOnly && (
-            <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-              <Textarea label="Nội dung bài làm" value={subText} onChange={(e) => setSubText(e.target.value)} placeholder="Nhập câu trả lời hoặc ghi chú…" />
-              <div>
-                <label htmlFor="sub-file" className="block text-sm font-medium text-[#0F172A]">Tệp đính kèm (≤ 20 MB)</label>
-                <input id="sub-file" type="file" onChange={(e) => setSubFile(e.target.files?.[0] ?? null)} className="mt-1 text-sm" />
-              </div>
-              <Button loading={submitMut.isPending} onClick={() => submitMut.mutate()}>Nộp bài</Button>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <h3 className="text-sm font-semibold text-[#0F172A]">Danh sách phiên bản đã nộp</h3>
-            {(subsQuery.data ?? []).length === 0 ? (
-              <p className="text-xs text-[#64748B]">Chưa có bài nộp nào.</p>
-            ) : (
-              (subsQuery.data ?? []).map((s) => {
-                const g = gradeMap[s.id] ?? { score: s.score?.toString() ?? '', feedback: s.feedback ?? '' };
-                return (
-                  <div key={s.id} className="space-y-2 rounded-lg border border-[#E2E8F0] p-3 text-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Badge tone="info">Phiên bản v{s.version}</Badge>
-                        {s.isLate && <Badge tone="warning">Nộp muộn</Badge>}
-                        <Badge tone={s.status === 'GRADED' ? 'success' : 'neutral'}>{formatStatusLabel(s.status)}</Badge>
-                      </div>
-                      <span className="font-mono-num font-semibold text-[#0F172A]">
-                        Điểm: {formatScore(s.score)} / {selectedAssign?.maxScore}
-                      </span>
-                    </div>
-                    {s.textContent && <p className="text-xs text-[#334155]">{s.textContent}</p>}
-                    {isTeacher && !readOnly && (
-                      <div className="flex flex-wrap items-end gap-2 pt-2">
-                        <Input
-                          label="Điểm"
-                          type="number"
-                          step="0.25"
-                          value={g.score}
-                          onChange={(e) => setGradeMap((m) => ({ ...m, [s.id]: { ...g, score: e.target.value } }))}
-                          className="w-24"
-                        />
-                        <div className="flex-1">
-                          <Input
-                            label="Nhận xét"
-                            value={g.feedback}
-                            onChange={(e) => setGradeMap((m) => ({ ...m, [s.id]: { ...g, feedback: e.target.value } }))}
-                          />
-                        </div>
-                        <Button
-                          size="sm"
-                          loading={gradeMut.isPending}
-                          onClick={() => gradeMut.mutate({ subId: s.id, score: Number(g.score), feedback: g.feedback })}
-                        >
-                          Lưu điểm
-                        </Button>
-                      </div>
+            return (
+              <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-semibold text-[#0F172A]">{a.title}</h3>
+                    {isTeacher ? (
+                      <Badge tone={a.status === 'PUBLISHED' ? 'success' : 'neutral'}>
+                        {formatStatusLabel(a.status)}
+                      </Badge>
+                    ) : isProgressLoading ? (
+                      <Skeleton className="h-5 w-20" />
+                    ) : subQuery?.isError && a.mySubmissionStatus === undefined ? (
+                      <Badge tone="warning">Không tải được trạng thái</Badge>
+                    ) : (
+                      <Badge tone={progressDisplay.tone}>{progressDisplay.label}</Badge>
                     )}
                   </div>
-                );
-              })
-            )}
-          </div>
+                  <p className="text-xs text-[#64748B]">
+                    Hạn hoàn thành: {formatDateTimeVi(a.dueAt)}
+                    {isTeacher && typeof a.submittedStudentCount === 'number' && (
+                      <> • Đã nộp / hoàn thành: <span className="font-mono-num font-semibold">{a.submittedStudentCount}</span> HS</>
+                    )}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {isTeacher ? (
+                    <>
+                      <Button variant="secondary" size="sm" onClick={() => navigate(`/assignments/${a.id}/manage?classId=${classId}`)}>
+                        Chỉnh sửa
+                      </Button>
+                      <Button size="sm" onClick={() => navigate(`/assignments/${a.id}/manage?classId=${classId}&panel=submissions`)}>
+                        Xem bài nộp & phản hồi
+                      </Button>
+                      {!readOnly && (a.submittedStudentCount ?? 0) === 0 && (
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          loading={deleteMut.isPending}
+                          onClick={() => deleteMut.mutate(a.id)}
+                        >
+                          Xóa
+                        </Button>
+                      )}
+                    </>
+                  ) : (
+                    <Button
+                      size="sm"
+                      disabled={Boolean(isProgressLoading)}
+                      onClick={() => navigate(`/assignments/${a.id}/work?classId=${classId}`)}
+                    >
+                      {isProgressLoading ? 'Đang tải...' : progressDisplay.actionLabel}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
-      </Modal>
+      )}
     </div>
   );
 }
@@ -432,10 +321,20 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
     queryKey: ['quizzes', classId],
     queryFn: () => apiFetch<QuizSummaryDto[]>(`/api/v1/classes/${classId}/quizzes`),
   });
+  const examsQuery = useQuery({
+    queryKey: ['assignments', classId],
+    queryFn: () => apiFetch<AssignmentRecordDto[]>(`/api/v1/classes/${classId}/assignments`),
+  });
   const pushToast = useToastStore((s) => s.push);
   const qc = useQueryClient();
 
   const items = (quizzesQuery.data ?? []).filter((q) => isTeacher || q.status !== 'DRAFT');
+  const questionExams = (examsQuery.data ?? []).filter((a) => {
+    const isExam = a.assignmentType ? a.assignmentType === 'EXAM' : (a.questionCount ?? 0) > 0;
+    if (!isExam) return false;
+    if (!isTeacher && a.status === 'DRAFT') return false;
+    return true;
+  });
 
   const startAttempt = async (quizId: string) => {
     try {
@@ -447,25 +346,87 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-[#0F172A]">Bài kiểm tra</h2>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-[#0F172A]">Bài kiểm tra</h2>
+          <p className="text-xs text-[#64748B]">Đề kiểm tra kiến thức, ngân hàng câu hỏi, chấm điểm và theo dõi kết quả.</p>
+        </div>
         {isTeacher && !readOnly && (
-          <Link
-            to={`/classes/${classId}/quizzes/new?subjectId=${subjectId}`}
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#1D4ED8] px-4 text-sm font-medium text-white hover:bg-[#1E40AF]"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Tạo đề kiểm tra
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => navigate(`/classes/${classId}/exams/new`)}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Soạn đề kiểm tra (4 bước)
+            </Button>
+            <Link
+              to={`/classes/${classId}/quizzes/new?subjectId=${subjectId}`}
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Đề thi chống gian lận
+            </Link>
+          </div>
         )}
       </div>
 
-      {quizzesQuery.isLoading ? (
+      {/* Question-based Exams (4-step builder) */}
+      {questionExams.length > 0 && (
+        <div className="space-y-3">
+          <h3 className="text-sm font-semibold text-[#334155]">Đề kiểm tra tổng hợp ({questionExams.length})</h3>
+          <div className="grid gap-3">
+            {questionExams.map((a) => (
+              <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={a.status === 'PUBLISHED' ? 'success' : 'neutral'}>
+                      {formatStatusLabel(a.status)}
+                    </Badge>
+                    <span className="font-semibold text-[#0F172A]">{a.title}</span>
+                    {!isTeacher &&
+                      (a.mySubmissionStatus === 'SUBMITTED' ||
+                        a.mySubmissionStatus === 'LATE' ||
+                        a.mySubmissionStatus === 'GRADED') && (
+                        <Badge tone="success">Đã hoàn thành</Badge>
+                      )}
+                  </div>
+                  <p className="text-xs text-[#64748B]">
+                    Số câu hỏi: <span className="font-mono-num font-semibold">{a.questionCount}</span> • Tổng điểm: <span className="font-mono-num font-semibold">{a.maxScore}</span> • Hạn nộp: {formatDateTimeVi(a.dueAt)}
+                    {isTeacher && typeof a.submittedStudentCount === 'number' && (
+                      <> • Đã nộp: <span className="font-mono-num font-semibold">{a.submittedStudentCount}</span> HS</>
+                    )}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {isTeacher ? (
+                    <>
+                      <Button variant="secondary" size="sm" onClick={() => navigate(`/exams/${a.id}/manage`)}>
+                        Chỉnh sửa
+                      </Button>
+                      <Button size="sm" onClick={() => navigate(`/exams/${a.id}/manage?panel=grading`)}>
+                        Xem kết quả & chấm bài
+                      </Button>
+                    </>
+                  ) : (
+                    <Button size="sm" onClick={() => navigate(`/exams/${a.id}/work`)}>
+                      {a.mySubmissionStatus === 'SUBMITTED' ||
+                      a.mySubmissionStatus === 'LATE' ||
+                      a.mySubmissionStatus === 'GRADED'
+                        ? 'Đã hoàn thành'
+                        : 'Làm bài'}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {quizzesQuery.isLoading && examsQuery.isLoading ? (
         <Skeleton className="h-32 w-full" />
-      ) : items.length === 0 ? (
+      ) : items.length === 0 && questionExams.length === 0 ? (
         <EmptyState title="Chưa có bài kiểm tra" description="Bài kiểm tra của lớp sẽ hiển thị tại đây." />
-      ) : (
+      ) : items.length > 0 ? (
         <div className="grid gap-3">
           {items.map((q) => (
             <div key={q.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
@@ -513,7 +474,7 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
             </div>
           ))}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

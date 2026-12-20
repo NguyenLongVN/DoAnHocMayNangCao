@@ -30,7 +30,10 @@ const STATUS_LABELS: Record<string, string> = {
 
   // Exam Attempt & Grading
   SUBMITTED: 'Đã nộp bài',
+  LATE: 'Nộp muộn',
   AUTO_SUBMITTED: 'Tự động nộp bài',
+  AUTO_GRADED: 'Đã chấm tự động',
+  NEEDS_MANUAL: 'Chờ chấm tay',
   GRADED: 'Đã chấm điểm',
   NEEDS_GRADING: 'Chờ chấm điểm',
   VOIDED: 'Đã hủy kết quả',
@@ -51,7 +54,10 @@ const ROLE_LABELS: Record<string, string> = {
 const QUESTION_TYPE_LABELS: Record<string, string> = {
   SINGLE: 'Trắc nghiệm 1 đáp án',
   MULTI: 'Trắc nghiệm nhiều đáp án',
+  TRUE_FALSE: 'Đúng / Sai',
   SHORT: 'Tự luận ngắn',
+  ESSAY: 'Tự luận',
+  FILE: 'Nộp tệp',
 };
 
 const MATERIAL_TYPE_LABELS: Record<string, string> = {

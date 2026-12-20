@@ -34,3 +34,10 @@ build/
 *.log
 .DS_Store
 Thumbs.db
+
+# Documentation policy
+*.md
+!/README.md
+
+# Generated TypeScript incremental build metadata
+*.tsbuildinfo

@@ -67,6 +67,12 @@ public sealed class MagicBytesScanJob(ClassroomDbContext db, IObjectStorageServi
         if (header.Length >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF)
             return true;
 
+        // WebP: RIFF....WEBP
+        if (header.Length >= 12 &&
+            header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46 &&
+            header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50)
+            return true;
+
         // ZIP / Office OpenXML (DOCX/XLSX/PPTX): PK 0x03 0x04
         if (header.Length >= 4 && header[0] == 0x50 && header[1] == 0x4B && header[2] == 0x03 && header[3] == 0x04)
             return true;
@@ -80,5 +86,43 @@ public sealed class MagicBytesScanJob(ClassroomDbContext db, IObjectStorageServi
             return !header.Contains((byte)0);
 
         return false;
+    }
+
+    public static (string Extension, string MimeType)? DetectSafeImageFormat(byte[] data, string? declaredMime)
+    {
+        if (data.Length < 12)
+            return null;
+
+        var mime = declaredMime?.Trim().ToLowerInvariant();
+        if (mime is "image/svg+xml" or "text/html" or "application/xhtml+xml" or "text/xml" or "application/xml")
+            return null;
+
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        if (data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47 &&
+            data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A)
+        {
+            if (!string.IsNullOrWhiteSpace(mime) && mime != "image/png")
+                return null;
+            return ("png", "image/png");
+        }
+
+        // JPEG: FF D8 FF
+        if (data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF)
+        {
+            if (!string.IsNullOrWhiteSpace(mime) && mime is not ("image/jpeg" or "image/jpg"))
+                return null;
+            return ("jpg", "image/jpeg");
+        }
+
+        // WebP: RIFF....WEBP
+        if (data[0] == 0x52 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x46 &&
+            data[8] == 0x57 && data[9] == 0x45 && data[10] == 0x42 && data[11] == 0x50)
+        {
+            if (!string.IsNullOrWhiteSpace(mime) && mime != "image/webp")
+                return null;
+            return ("webp", "image/webp");
+        }
+
+        return null;
     }
 }

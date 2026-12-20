@@ -12,7 +12,9 @@ public sealed class ClassroomDbContext(DbContextOptions<ClassroomDbContext> opti
     public DbSet<MaterialTopic> MaterialTopics => Set<MaterialTopic>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<AssignmentTopic> AssignmentTopics => Set<AssignmentTopic>();
+    public DbSet<AssignmentQuestion> AssignmentQuestions => Set<AssignmentQuestion>();
     public DbSet<Submission> Submissions => Set<Submission>();
+    public DbSet<SubmissionAnswer> SubmissionAnswers => Set<SubmissionAnswer>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

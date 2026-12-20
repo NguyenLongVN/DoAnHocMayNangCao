@@ -13,6 +13,9 @@ import { ClassesPage } from './pages/ClassesPage';
 import { ClassDetailPage } from './pages/ClassDetailPage';
 import { QuestionBankPage } from './pages/QuestionBankPage';
 import { QuizBuilderPage } from './pages/QuizBuilderPage';
+import { SimpleAssignmentEditorPage } from './pages/SimpleAssignmentEditorPage';
+import { AssignmentBuilderPage } from './pages/AssignmentBuilderPage';
+import { AssignmentWorkPage } from './pages/AssignmentWorkPage';
 import { ExamAttemptPage } from './pages/ExamAttemptPage';
 import { AttemptResultPage } from './pages/AttemptResultPage';
 import { StudentLearningPathPage } from './pages/StudentLearningPathPage';
@@ -156,6 +159,12 @@ export function App() {
             <Route path="/classes/:classId" element={<ClassDetailPage />} />
             <Route path="/classes/:classId/quizzes/new" element={<QuizBuilderPage />} />
             <Route path="/quizzes/:quizId/manage" element={<QuizBuilderPage />} />
+            <Route path="/classes/:classId/exams/new" element={<AssignmentBuilderPage />} />
+            <Route path="/exams/:assignmentId/manage" element={<AssignmentBuilderPage />} />
+            <Route path="/exams/:assignmentId/work" element={<AssignmentWorkPage />} />
+            <Route path="/classes/:classId/assignments/new" element={<SimpleAssignmentEditorPage />} />
+            <Route path="/assignments/:assignmentId/manage" element={<SimpleAssignmentEditorPage />} />
+            <Route path="/assignments/:assignmentId/work" element={<AssignmentWorkPage />} />
             <Route path="/attempts/:attemptId/result" element={<AttemptResultPage />} />
             <Route path="/classes/:classId/my-learning-path" element={<StudentLearningPathPage />} />
             <Route path="/classes/:classId/my-progress" element={<StudentLearningPathPage />} />

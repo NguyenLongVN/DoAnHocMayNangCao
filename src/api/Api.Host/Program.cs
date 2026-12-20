@@ -40,6 +40,11 @@ Log.Logger = new LoggerConfiguration()
 try
 {
     var builder = WebApplication.CreateBuilder(args);
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        // Support 50 MB material uploads with small header/overhead margin
+        options.Limits.MaxRequestBodySize = 55L * 1024 * 1024;
+    });
 
     // 1. Fail-fast Startup Guard
     StartupGuard.EnsureSafeConfiguration(builder.Environment, builder.Configuration);
