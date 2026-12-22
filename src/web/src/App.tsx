@@ -1,10 +1,12 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from 'react-router-dom';
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { apiFetch, refreshAccessToken } from './lib/api-client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { refreshAccessToken } from './lib/api-client';
 import { useAuthStore } from './stores/authStore';
 import { ToastContainer } from './components/ui/ToastContainer';
-import { AppShell, type ClassItemDto } from './components/layout/AppShell';
+import { AppShell } from './components/layout/AppShell';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { GoogleCallbackPage, LoginPage } from './pages/LoginPage';
 import { LockedAccountPage } from './pages/LockedAccountPage';
 import { ProfilePage } from './pages/ProfilePage';
@@ -19,6 +21,8 @@ import { AssignmentWorkPage } from './pages/AssignmentWorkPage';
 import { ExamAttemptPage } from './pages/ExamAttemptPage';
 import { AttemptResultPage } from './pages/AttemptResultPage';
 import { StudentLearningPathPage } from './pages/StudentLearningPathPage';
+import { StudentLearningPathsHubPage } from './pages/StudentLearningPathsHubPage';
+import { StudentSchedulePage } from './pages/StudentSchedulePage';
 import { TeacherLearningPathsPage } from './pages/TeacherLearningPathsPage';
 import { TeacherDashboardPage } from './pages/TeacherDashboardPage';
 
@@ -89,32 +93,13 @@ function AdminGuard({ children }: { children: React.ReactNode }) {
 
 function TeacherOrAdminGuard({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user);
-  const isAdmin = user?.sysRole === 'ADMIN';
-  const classesQuery = useQuery({
-    queryKey: ['classes', 'mine'],
-    queryFn: () => apiFetch<ClassItemDto[]>('/api/v1/classes'),
-    enabled: Boolean(user) && !isAdmin,
-  });
-
-  if (isAdmin) {
-    return <>{children}</>;
-  }
-
-  if (classesQuery.isLoading) {
-    return <div className="p-6 text-sm text-[#475569]">Đang kiểm tra quyền truy cập…</div>;
-  }
-
-  const hasActiveTeachingClass = (classesQuery.data ?? []).some(
-    (c) => c.ownerTeacherId === user?.id && c.status === 'ACTIVE',
-  );
-
-  if (!hasActiveTeachingClass) {
+  if (user?.sysRole !== 'ADMIN' && user?.sysRole !== 'TEACHER') {
     return (
       <div className="mx-auto max-w-lg rounded-2xl border border-[#FECACA] bg-white p-8 text-center shadow-xs">
         <p className="font-mono-num text-sm font-bold text-[#B91C1C]">403 FORBIDDEN</p>
         <h1 className="mt-2 text-xl font-bold text-[#0F172A]">Không có quyền truy cập Ngân hàng câu hỏi</h1>
         <p className="mt-2 text-sm text-[#475569]">
-          Chỉ quản trị viên hoặc giáo viên đang phụ trách ít nhất một lớp hoạt động mới có quyền truy cập Ngân hàng câu hỏi.
+          Chỉ quản trị viên hoặc giáo viên mới có quyền truy cập Ngân hàng câu hỏi.
         </p>
         <Link
           to="/classes"
@@ -145,6 +130,8 @@ export function App() {
       <BrowserRouter>
         <SessionBootstrap />
         <Routes>
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
           <Route path="/account-locked" element={<LockedAccountPage />} />
@@ -168,6 +155,8 @@ export function App() {
             <Route path="/attempts/:attemptId/result" element={<AttemptResultPage />} />
             <Route path="/classes/:classId/my-learning-path" element={<StudentLearningPathPage />} />
             <Route path="/classes/:classId/my-progress" element={<StudentLearningPathPage />} />
+            <Route path="/my-learning-paths" element={<StudentLearningPathsHubPage />} />
+            <Route path="/my-schedule" element={<StudentSchedulePage />} />
             <Route path="/classes/:classId/learning-paths" element={<TeacherLearningPathsPage />} />
             <Route path="/classes/:classId/dashboard" element={<TeacherDashboardPage />} />
             <Route path="/profile" element={<ProfilePage />} />

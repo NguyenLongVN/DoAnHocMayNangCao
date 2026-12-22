@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { BookOpen, GraduationCap, ShieldAlert, Sparkles } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { GraduationCap, ShieldAlert } from 'lucide-react';
 import { apiFetch, devLogin, isApiError } from '../lib/api-client';
 import { createPkcePair } from '../lib/pkce';
 import { useAuthStore, type AuthUser } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
+import { PasswordInput } from '../components/ui/PasswordInput';
 import { Button, Input } from '../components/ui/Primitives';
 
 const PKCE_EPHEMERAL_KEY = 'smartclass_pkce_txn';
@@ -13,6 +14,34 @@ export function LoginPage() {
   const navigate = useNavigate();
   const pushToast = useToastStore((s) => s.push);
   const { user, isAccountLocked } = useAuthStore();
+
+  const [register, setRegister] = useState(false);
+  const [role, setRole] = useState<'TEACHER' | 'STUDENT'>('STUDENT');
+
+  async function submitCredentials(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const email = String(data.get('email')).trim();
+    const password = String(data.get('password'));
+    const fullName = String(data.get('fullName') ?? '').trim();
+    if (register && fullName.length < 2) return setErrorMsg('Họ và tên cần ít nhất 2 ký tự.');
+    if (register && password !== data.get('confirm')) return setErrorMsg('Mật khẩu xác nhận không khớp.');
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const result = await apiFetch<{ accessToken: string; user: AuthUser }>(
+        register ? '/api/v1/auth/register' : '/api/v1/auth/login',
+        { method: 'POST', skipAuthRefresh: true,
+          body: JSON.stringify(register ? { fullName, email, password, role } : { email, password }) },
+      );
+      useAuthStore.getState().setSession(result.accessToken, result.user);
+      navigate('/classes', { replace: true });
+    } catch (err) {
+      setErrorMsg(isApiError(err) ? err.message : 'Không thể kết nối máy chủ. Vui lòng thử lại.');
+    } finally {
+      setLoading(false);
+    }
+  }
 
   const [devEmail, setDevEmail] = useState('teacher@gmail.com');
   const [loading, setLoading] = useState(false);
@@ -43,7 +72,7 @@ export function LoginPage() {
       // Ephemeral PKCE verifier (never stores tokens)
       sessionStorage.setItem(
         PKCE_EPHEMERAL_KEY,
-        JSON.stringify({ state: start.state, codeVerifier }),
+        JSON.stringify({ state: start.state, codeVerifier, role: register ? role : 'STUDENT' }),
       );
 
       const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -73,7 +102,7 @@ export function LoginPage() {
     }
   };
 
-  const handleDevLogin = async (email: string, sysRole: 'USER' | 'ADMIN' = 'USER') => {
+  const handleDevLogin = async (email: string, sysRole: AuthUser['sysRole'] = 'STUDENT') => {
     setErrorMsg(null);
     setLoading(true);
     try {
@@ -89,8 +118,8 @@ export function LoginPage() {
 
   const onDevFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const role = devEmail.trim().toLowerCase().startsWith('admin') ? 'ADMIN' : 'USER';
-    void handleDevLogin(devEmail.trim(), role);
+    const email = devEmail.trim().toLowerCase();
+    void handleDevLogin(email, email === 'admin@gmail.com' ? 'ADMIN' : email === 'teacher@gmail.com' ? 'TEACHER' : 'STUDENT');
   };
 
   return (
@@ -106,17 +135,40 @@ export function LoginPage() {
           </div>
         </div>
 
-        <div className="mt-6 space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#334155]">
-          <div className="flex items-start gap-2">
-            <BookOpen className="mt-0.5 h-4 w-4 shrink-0 text-[#1D4ED8]" aria-hidden="true" />
-            <span>Quản lý lớp học, ngân hàng câu hỏi theo sơ đồ tiên quyết & thi trực tuyến an toàn.</span>
-          </div>
-          <div className="flex items-start gap-2">
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#047857]" aria-hidden="true" />
-            <span>Phân tích lỗ hổng kiến thức và gợi ý lộ trình ôn tập cá nhân hóa.</span>
-          </div>
+        <div className="mt-6 grid grid-cols-2 border-b border-slate-200">
+          {[false, true].map((mode) => (
+            <button type="button" key={String(mode)} disabled={loading} aria-pressed={mode === register}
+              className="border-b-2 border-transparent py-3 text-sm font-semibold text-slate-500 aria-pressed:border-blue-700 aria-pressed:text-blue-700"
+              onClick={() => { setRegister(mode); setErrorMsg(null); }}>
+              {mode ? 'Đăng ký' : 'Đăng nhập'}
+            </button>
+          ))}
         </div>
-
+        <form key={String(register)} className="mt-5 space-y-4" onSubmit={submitCredentials}>
+          {register && <>
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold">Vai trò của bạn</legend>
+              <div className="grid grid-cols-2 gap-3">
+                {(['TEACHER', 'STUDENT'] as const).map(value => (
+                  <label key={value} className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm font-medium has-checked:border-blue-700 has-checked:bg-blue-50">
+                    <input type="radio" name="role" value={value} checked={role === value} onChange={() => setRole(value)} />
+                    {value === 'TEACHER' ? 'Giáo viên' : 'Học sinh'}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-slate-600">Mỗi email chỉ đăng ký 1 vai trò Giáo viên hoặc Học sinh</p>
+            </fieldset>
+            <Input label="Họ và tên" name="fullName" autoComplete="name" required minLength={2} maxLength={100} />
+          </>}
+          <Input label="Email" name="email" type="email" autoComplete="email" required />
+          <PasswordInput label="Mật khẩu" name="password" required minLength={register ? 8 : undefined}
+            placeholder={register ? 'Ít nhất 8 ký tự' : undefined} autoComplete={register ? 'new-password' : 'current-password'} />
+          {!register && <div className="text-right">
+            <Link className="text-sm font-medium text-blue-700 hover:underline" to="/forgot-password">Quên mật khẩu?</Link>
+          </div>}
+          {register && <PasswordInput label="Xác nhận mật khẩu" name="confirm" required minLength={8} autoComplete="new-password" />}
+          <Button type="submit" loading={loading} className="w-full">{register ? 'Tạo tài khoản' : 'Đăng nhập'}</Button>
+        </form>
         {errorMsg && (
           <div
             role="alert"
@@ -127,22 +179,23 @@ export function LoginPage() {
           </div>
         )}
 
-        <div className="mt-6">
+        <div className="mt-3">
+          <p className="mb-3 text-center text-xs text-slate-500">hoặc</p>
           <Button
-            variant="primary"
+            variant="secondary"
             size="lg"
             className="w-full"
             onClick={handleGoogleLogin}
             loading={loading}
           >
-            Đăng nhập với Google
+            Tiếp tục với Google
           </Button>
           <p className="mt-2 text-center text-[11px] text-[#64748B]">
-            Chỉ hỗ trợ tài khoản @gmail.com / @googlemail.com qua Google OAuth 2.0 PKCE.
+            Đăng nhập Google hỗ trợ địa chỉ @gmail.com và @googlemail.com.
           </p>
         </div>
 
-        {import.meta.env.DEV && (
+        {!register && import.meta.env.DEV && (
           <section
             aria-label="Đăng nhập nhanh chế độ phát triển"
             className="mt-6 border-t border-[#E2E8F0] pt-5"
@@ -153,7 +206,7 @@ export function LoginPage() {
                 variant="secondary"
                 size="sm"
                 disabled={loading}
-                onClick={() => handleDevLogin('teacher@gmail.com', 'USER')}
+                onClick={() => handleDevLogin('teacher@gmail.com', 'TEACHER')}
               >
                 Giáo viên
               </Button>
@@ -161,7 +214,7 @@ export function LoginPage() {
                 variant="secondary"
                 size="sm"
                 disabled={loading}
-                onClick={() => handleDevLogin('student1@gmail.com', 'USER')}
+                onClick={() => handleDevLogin('student1@gmail.com', 'STUDENT')}
               >
                 Học sinh
               </Button>
@@ -206,7 +259,11 @@ export function GoogleCallbackPage() {
   const setSession = useAuthStore((s) => s.setSession);
   const [error, setError] = useState<string | null>(null);
 
+  // StrictMode replays effects; consume each PKCE transaction only once.
+  const callbackStarted = React.useRef(false);
   useEffect(() => {
+    if (callbackStarted.current) return;
+    callbackStarted.current = true;
     const code = params.get('code');
     const state = params.get('state');
     const rawTxn = sessionStorage.getItem(PKCE_EPHEMERAL_KEY);
@@ -217,7 +274,7 @@ export function GoogleCallbackPage() {
       return;
     }
 
-    const parsed = JSON.parse(rawTxn) as { state: string; codeVerifier: string };
+    const parsed = JSON.parse(rawTxn) as { state: string; codeVerifier: string; role?: string };
     if (parsed.state !== state) {
       setError('Tham số state không khớp. Phiên đăng nhập đã bị hủy để bảo vệ tài khoản.');
       return;
@@ -230,6 +287,7 @@ export function GoogleCallbackPage() {
         code,
         state,
         codeVerifier: parsed.codeVerifier,
+        role: parsed.role,
         redirectUri: `${window.location.origin}/auth/google/callback`,
       }),
     })

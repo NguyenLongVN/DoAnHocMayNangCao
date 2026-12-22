@@ -12,11 +12,13 @@ export interface ToastMessage {
 interface ToastState {
   items: ToastMessage[];
   push: (msg: Omit<ToastMessage, 'id'>) => void;
+  clearToasts: () => void;
   dismiss: (id: string) => void;
 }
 
 export const useToastStore = create<ToastState>((set) => ({
   items: [],
+  clearToasts: () => set({ items: [] }),
   push: (msg) => {
     const id = crypto.randomUUID();
     set((s) => ({ items: [...s.items, { ...msg, id }] }));

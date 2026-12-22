@@ -100,7 +100,7 @@ export async function apiFetch<TResponse = unknown>(
       requestId: '',
     }))) as ApiError;
 
-    if (res.status === 403 && err.errorCode === 'ACCOUNT_LOCKED') {
+    if (path !== '/api/v1/auth/reset-password' && res.status === 403 && err.errorCode === 'ACCOUNT_LOCKED') {
       useAuthStore.getState().setAccountLocked(true);
     }
     err.message = formatUserFriendlyError(err.errorCode, err.message, res.status);

@@ -15,6 +15,8 @@ export interface paths {
             parameters: {
                 query: {
                     status?: string;
+                    role?: string;
+                    search?: string;
                     page: number;
                     pageSize: number;
                 };
@@ -144,6 +146,7 @@ export interface paths {
         get: {
             parameters: {
                 query: {
+                    action?: string;
                     page: number;
                     pageSize: number;
                 };
@@ -314,7 +317,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/assignments/{assignmentId}": {
+    "/api/v1/submissions/{submissionId}/grade-answers": {
         parameters: {
             query?: never;
             header?: never;
@@ -322,6 +325,64 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    submissionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GradeSubmissionAnswersRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assignments/{assignmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    assignmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete: {
@@ -370,6 +431,193 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/v1/assignments/{assignmentId}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    assignmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SyncAssignmentQuestionsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assignments/{assignmentId}/my-work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    assignmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assignments/{assignmentId}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    assignmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SaveAssignmentDraftRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assignments/{assignmentId}/submit-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    assignmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SubmitAssignmentAnswersRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assignments/{assignmentId}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    assignmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/assignments/{assignmentId}/submissions": {
@@ -709,6 +957,156 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": components["schemas"]["ReopenAttemptRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ForgotPasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ForgotPasswordResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ResetPasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RegisterRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["LoginRequest"];
                 };
             };
             responses: {
@@ -1256,6 +1654,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/classes/{classId}/materials/suggest-topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SuggestMaterialTopicsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/classes/{classId}/assignments": {
         parameters: {
             query?: never;
@@ -1265,7 +1702,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    assignmentType?: string;
+                };
                 header?: never;
                 path: {
                     classId: string;
@@ -1308,6 +1747,106 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/classes/{classId}/question-images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    objectKey: string;
+                };
+                header?: never;
+                path: {
+                    classId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    classId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/classes/{classId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    objectKey: string;
+                };
+                header?: never;
+                path: {
+                    classId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2738,6 +3277,38 @@ export interface components {
             defaultDailyQuota?: number;
             /** Format: double */
             temperature?: number;
+            /** Format: double */
+            mastery_gap_threshold?: number;
+            /** Format: double */
+            mastery_strong_threshold?: number;
+            ai_auto_approve?: boolean;
+        };
+        AssignmentQuestionInput: {
+            /** Format: uuid */
+            id?: string | null;
+            /** Format: uuid */
+            sourceQuestionId?: string | null;
+            /** Format: uuid */
+            topicId?: string | null;
+            /** Format: int32 */
+            position?: number;
+            questionType?: string | null;
+            content?: string | null;
+            options?: components["schemas"]["AssignmentQuestionOptionInput"][] | null;
+            acceptedAnswers?: unknown;
+            gradingRubric?: unknown;
+            explanation?: string | null;
+            /** Format: double */
+            maxPoints?: number;
+        };
+        AssignmentQuestionOptionInput: {
+            id?: string | null;
+            label?: string | null;
+            content?: string | null;
+            isCorrect?: boolean;
+            /** Format: int32 */
+            position?: number;
+            images?: components["schemas"]["QuestionImageRef"][] | null;
         };
         AttemptDecisionRequest: {
             decision?: string | null;
@@ -2767,6 +3338,11 @@ export interface components {
             closeAt?: string | null;
             allowLate?: boolean | null;
             topics?: components["schemas"]["TopicWeightInput"][] | null;
+            description?: string | null;
+            showCorrectAnswers?: boolean | null;
+            publishGradesPolicy?: string | null;
+            status?: string | null;
+            assignmentType?: string | null;
         };
         CreateClassRequest: {
             /** Format: uuid */
@@ -2774,6 +3350,7 @@ export interface components {
             name?: string | null;
             description?: string | null;
             settings?: unknown;
+            requireApproval?: boolean | null;
         };
         CreateMaterialRequest: {
             title?: string | null;
@@ -2796,6 +3373,7 @@ export interface components {
             gradingRubric?: unknown;
             options?: components["schemas"]["QuestionOptionInput"][] | null;
             topics?: components["schemas"]["QuestionTopicInput"][] | null;
+            visibility?: string | null;
         };
         CreateQuizRequest: {
             title?: string | null;
@@ -2857,16 +3435,36 @@ export interface components {
             priorityOrder?: number;
             reason?: string | null;
         };
+        ForgotPasswordRequest: {
+            email?: string | null;
+        };
+        ForgotPasswordResponse: {
+            message?: string | null;
+            devResetLink?: string | null;
+        };
         GoogleCallbackRequest: {
             code?: string | null;
             state?: string | null;
             codeVerifier?: string | null;
             redirectUri?: string | null;
+            role?: string | null;
+        };
+        GradeAnswerInput: {
+            /** Format: uuid */
+            submissionAnswerId?: string;
+            /** Format: double */
+            awardedPoints?: number;
+            feedback?: string | null;
         };
         GradeManualAnswerRequest: {
             /** Format: double */
             awardedPoints?: number;
             feedback?: string | null;
+        };
+        GradeSubmissionAnswersRequest: {
+            answers?: components["schemas"]["GradeAnswerInput"][] | null;
+            overallFeedback?: string | null;
+            publishGrades?: boolean | null;
         };
         GradeSubmissionRequest: {
             /** Format: double */
@@ -2875,6 +3473,10 @@ export interface components {
         };
         JoinClassRequest: {
             joinCode?: string | null;
+        };
+        LoginRequest: {
+            email?: string | null;
+            password?: string | null;
         };
         MatrixCellInput: {
             /** Format: uuid */
@@ -2897,6 +3499,15 @@ export interface components {
             contentType?: string | null;
             /** Format: int64 */
             fileSizeBytes?: number;
+        };
+        QuestionImageRef: {
+            objectKey?: string | null;
+            mimeType?: string | null;
+            /** Format: int64 */
+            sizeBytes?: number;
+            alt?: string | null;
+            /** Format: int32 */
+            position?: number;
         };
         QuestionOptionInput: {
             label?: string | null;
@@ -2922,15 +3533,54 @@ export interface components {
         RecordViolationEventsRequest: {
             events?: components["schemas"]["ViolationEventInput"][] | null;
         };
+        RegisterRequest: {
+            fullName?: string | null;
+            email?: string | null;
+            password?: string | null;
+            role?: string | null;
+        };
         ReopenAttemptRequest: {
             /** Format: int32 */
             extraMinutes?: number;
             reason?: string | null;
         };
+        ResetPasswordRequest: {
+            token?: string | null;
+            newPassword?: string | null;
+        };
+        SaveAssignmentDraftRequest: {
+            /** Format: int32 */
+            rowVersion?: number | null;
+            answers?: components["schemas"]["SaveDraftAnswerInput"][] | null;
+        };
+        SaveDraftAnswerInput: {
+            /** Format: uuid */
+            assignmentQuestionId?: string;
+            selectedOptionIds?: string[] | null;
+            textAnswer?: string | null;
+            attachmentKey?: string | null;
+            attachmentMime?: string | null;
+            /** Format: int64 */
+            fileSizeBytes?: number | null;
+            /** Format: int32 */
+            clientSeq?: number;
+        };
+        SubmitAssignmentAnswersRequest: {
+            /** Format: int32 */
+            rowVersion?: number | null;
+            answers?: components["schemas"]["SaveDraftAnswerInput"][] | null;
+        };
         SubmitAssignmentRequest: {
             textContent?: string | null;
             attachmentKey?: string | null;
             attachmentMime?: string | null;
+        };
+        SuggestMaterialTopicsRequest: {
+            materialTitle?: string | null;
+            materialDescription?: string | null;
+        };
+        SyncAssignmentQuestionsRequest: {
+            questions?: components["schemas"]["AssignmentQuestionInput"][] | null;
         };
         TopicWeightInput: {
             /** Format: uuid */
@@ -2953,6 +3603,11 @@ export interface components {
             status?: string | null;
             /** Format: int32 */
             rowVersion?: number;
+            description?: string | null;
+            showCorrectAnswers?: boolean | null;
+            publishGradesPolicy?: string | null;
+            topics?: components["schemas"]["TopicWeightInput"][] | null;
+            assignmentType?: string | null;
         };
         UpdateClassRequest: {
             name?: string | null;
@@ -2961,6 +3616,7 @@ export interface components {
             settings?: unknown;
             /** Format: int32 */
             rowVersion?: number;
+            requireApproval?: boolean | null;
         };
         UpdateLearningPathRequest: {
             title?: string | null;
@@ -2994,6 +3650,7 @@ export interface components {
             topics?: components["schemas"]["QuestionTopicInput"][] | null;
             /** Format: int32 */
             rowVersion?: number;
+            visibility?: string | null;
         };
         UpdateQuizRequest: {
             title?: string | null;

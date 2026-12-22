@@ -1,3 +1,4 @@
+import { useToastStore } from './toastStore';
 import { create } from 'zustand';
 
 export interface AuthUser {
@@ -5,7 +6,7 @@ export interface AuthUser {
   email: string;
   fullName: string;
   avatarUrl?: string | null;
-  sysRole: 'USER' | 'ADMIN' | string;
+  sysRole: 'STUDENT' | 'TEACHER' | 'ADMIN';
   status: 'ACTIVE' | 'LOCKED' | string;
 }
 
@@ -28,12 +29,17 @@ export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   isBootstrapped: false,
   isAccountLocked: false,
-  setSession: (accessToken, user) =>
-    set({ accessToken, user, isBootstrapped: true, isAccountLocked: user.status === 'LOCKED' }),
+  setSession: (accessToken, user) => {
+    if (useAuthStore.getState().user?.id !== user.id) useToastStore.getState().clearToasts();
+    set({ accessToken, user, isBootstrapped: true, isAccountLocked: user.status === 'LOCKED' });
+  },
   setAccessToken: (accessToken) => set({ accessToken }),
   setUser: (user) => set({ user, isAccountLocked: user?.status === 'LOCKED' }),
   setAccountLocked: (isAccountLocked) =>
     set({ isAccountLocked, accessToken: null, isBootstrapped: true }),
   markBootstrapped: () => set({ isBootstrapped: true }),
-  clearSession: () => set({ accessToken: null, user: null, isBootstrapped: true }),
+  clearSession: () => {
+    useToastStore.getState().clearToasts();
+    set({ accessToken: null, user: null, isBootstrapped: true });
+  },
 }));
