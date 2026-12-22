@@ -16,7 +16,7 @@ public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
     public async Task ConcurrentCreateClass_AtLimit4_AllowsOnlyOneSuccessAndRejectsSecondWith409()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"teacher_{tag}@gmail.com");
+        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"teacher_{tag}@gmail.com", "TEACHER");
 
         // Create 4 active classes first
         for (var i = 1; i <= 4; i++)
@@ -55,7 +55,7 @@ public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
     public async Task CrossClassAccess_ByNonMember_Returns403Forbidden()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"owner_{tag}@gmail.com");
+        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"owner_{tag}@gmail.com", "TEACHER");
         var (outsiderClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"outsider_{tag}@gmail.com");
 
         var createRes = await teacherClient.PostAsJsonAsync("/api/v1/classes", new
@@ -123,7 +123,7 @@ public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
     public async Task OwnerCannotJoinAsStudent_And_AdminLockRevokesUser()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"t_{tag}@gmail.com");
+        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"t_{tag}@gmail.com", "TEACHER");
         var (adminClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"admin_{tag}@gmail.com", "ADMIN");
         var (studentClient, studentId, _, _) = await factory.CreateAuthenticatedClientAsync($"s_{tag}@gmail.com");
 
@@ -135,11 +135,11 @@ public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
         var cls = await createRes.Content.ReadFromJsonAsync<JsonElement>();
         var joinCode = cls.GetProperty("joinCode").GetString()!;
 
-        // Owner trying to join own class -> 403 OWNER_CANNOT_JOIN_AS_STUDENT
+        // Owner trying to join own class -> 403 FORBIDDEN
         var ownerJoin = await teacherClient.PostAsJsonAsync("/api/v1/classes/join", new { joinCode });
         Assert.Equal(HttpStatusCode.Forbidden, ownerJoin.StatusCode);
         var err = await ownerJoin.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("OWNER_CANNOT_JOIN_AS_STUDENT", err.GetProperty("errorCode").GetString());
+        Assert.Equal("FORBIDDEN", err.GetProperty("errorCode").GetString());
 
         // Admin lock student -> subsequent dev-login rejected with 403 ACCOUNT_LOCKED
         var lockRes = await adminClient.PatchAsJsonAsync($"/api/v1/admin/users/{studentId}/status", new { status = "LOCKED" });

@@ -14,7 +14,7 @@ public sealed class Step3MaterialsAndQuestionBankTests(TestWebAppFactory factory
     public async Task TopicDagCycle_AtoBtoCtoA_Returns422CyclicPrerequisite()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"dag_{tag}@gmail.com");
+        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"dag_{tag}@gmail.com", "TEACHER");
         var clsRes = await teacherClient.PostAsJsonAsync("/api/v1/classes", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
@@ -45,7 +45,7 @@ public sealed class Step3MaterialsAndQuestionBankTests(TestWebAppFactory factory
     public async Task QuestionTopicWeightsNotEqual1_Returns422InvalidTopicWeights()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"qw_{tag}@gmail.com");
+        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"qw_{tag}@gmail.com", "TEACHER");
         var clsRes = await teacherClient.PostAsJsonAsync("/api/v1/classes", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
@@ -80,7 +80,7 @@ public sealed class Step3MaterialsAndQuestionBankTests(TestWebAppFactory factory
     public async Task OtherClassStudent_CannotGetPresignedDownloadUrlForMaterial()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"mat_t_{tag}@gmail.com");
+        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"mat_t_{tag}@gmail.com", "TEACHER");
         var (otherStudentClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"mat_s_{tag}@gmail.com");
 
         // Create class

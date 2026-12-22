@@ -17,7 +17,7 @@ describe('Step 1 Auth & Design System', () => {
       id: 'u1',
       email: 'sv@gmail.com',
       fullName: 'Sinh Vien',
-      sysRole: 'USER',
+      sysRole: 'STUDENT',
       status: 'ACTIVE',
     });
 
@@ -34,7 +34,7 @@ describe('Step 1 Auth & Design System', () => {
               id: 'u1',
               email: 'sv@gmail.com',
               fullName: 'Sinh Vien',
-              sysRole: 'USER',
+              sysRole: 'STUDENT',
               status: 'ACTIVE',
             },
           }),
@@ -59,7 +59,7 @@ describe('Step 1 Auth & Design System', () => {
       id: 'u1',
       email: 'sv@gmail.com',
       fullName: 'SV',
-      sysRole: 'USER',
+      sysRole: 'STUDENT',
       status: 'ACTIVE',
     });
 

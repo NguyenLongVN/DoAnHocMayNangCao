@@ -10,7 +10,7 @@ import * as apiClient from '../lib/api-client';
 
 function renderClassAssignments(userId: string) {
   useAuthStore.setState({
-    user: { id: userId, email: `${userId}@gmail.com`, fullName: userId, sysRole: 'USER', status: 'ACTIVE' },
+    user: { id: userId, email: `${userId}@gmail.com`, fullName: userId, sysRole: 'STUDENT', status: 'ACTIVE' },
     accessToken: 'tok',
     isBootstrapped: true,
     isAccountLocked: false,

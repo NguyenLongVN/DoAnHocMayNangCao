@@ -15,7 +15,7 @@ public sealed class Step4ExamCoreTests(TestWebAppFactory factory)
     public async Task StartAndStateResponses_ContainZeroAnswerKeyFields()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ex_t1_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ex_t1_{tag}@gmail.com", "TEACHER");
         var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ex_s1_{tag}@gmail.com");
 
         var (classId, _, qSingleId, _) = await SetupClassAndQuestionsAsync(teacher, student, tag);
@@ -39,7 +39,7 @@ public sealed class Step4ExamCoreTests(TestWebAppFactory factory)
     public async Task EditingQuestionAfterAttempt_DoesNotAlterPastAttemptScore()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ex_t2_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ex_t2_{tag}@gmail.com", "TEACHER");
         var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ex_s2_{tag}@gmail.com");
 
         var (classId, topicId, qSingleId, _) = await SetupClassAndQuestionsAsync(teacher, student, tag);
@@ -102,7 +102,7 @@ public sealed class Step4ExamCoreTests(TestWebAppFactory factory)
     public async Task ConcurrentDoubleSubmit_IsIdempotent_And_CreatesOnlyOneAiJob()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ex_t3_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ex_t3_{tag}@gmail.com", "TEACHER");
         var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ex_s3_{tag}@gmail.com");
 
         var (classId, _, qSingleId, _) = await SetupClassAndQuestionsAsync(teacher, student, tag);

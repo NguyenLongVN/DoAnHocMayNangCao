@@ -35,7 +35,7 @@ export default function () {
   const loginRes = http.post(`${BASE_URL}/api/v1/auth/dev-login`, JSON.stringify({
     email,
     fullName: `Load Student ${__VU}`,
-    sysRole: 'USER',
+    sysRole: 'STUDENT',
   }), { headers: { 'Content-Type': 'application/json' } });
 
   check(loginRes, { 'login 200': (r) => r.status === 200 });

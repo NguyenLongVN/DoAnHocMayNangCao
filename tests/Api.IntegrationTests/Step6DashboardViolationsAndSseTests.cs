@@ -17,7 +17,7 @@ public sealed class Step6DashboardViolationsAndSseTests(TestWebAppFactory factor
     public async Task DashboardOverviewHeatmapAtRisk_And_ViolationDismissAndVoidDecision()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"d_t_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"d_t_{tag}@gmail.com", "TEACHER");
         var (student, studentId, _, _) = await factory.CreateAuthenticatedClientAsync($"d_s_{tag}@gmail.com");
 
         var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new

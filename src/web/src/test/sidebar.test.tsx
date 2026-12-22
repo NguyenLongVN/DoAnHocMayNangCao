@@ -40,7 +40,7 @@ describe('AppShell Sidebar role-aware class list', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     useAuthStore.setState({
-      user: { id: 'stu-1', email: 'student1@gmail.com', fullName: 'Học sinh 1', sysRole: 'USER', status: 'ACTIVE' },
+      user: { id: 'stu-1', email: 'student1@gmail.com', fullName: 'Học sinh 1', sysRole: 'STUDENT', status: 'ACTIVE' },
       accessToken: 'tok',
       isBootstrapped: true,
       isAccountLocked: false,
@@ -57,6 +57,9 @@ describe('AppShell Sidebar role-aware class list', () => {
 
     expect(await screen.findByText('Lớp tôi đang học (0)')).toBeInTheDocument();
     expect(screen.getByText('Chưa tham gia lớp nào')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Lớp học của tôi/i })).toHaveAttribute('href', '/classes');
+    expect(screen.getByRole('link', { name: /Lộ trình học tập/i })).toHaveAttribute('href', '/my-learning-paths');
+    expect(screen.getByRole('link', { name: /Lịch học & Kiểm tra/i })).toHaveAttribute('href', '/my-schedule');
     expect(screen.queryByText(/Lớp tôi dạy/i)).toBeNull();
   });
 
@@ -99,7 +102,7 @@ describe('AppShell Sidebar role-aware class list', () => {
 
   it('keeps "Lớp tôi dạy" unchanged for teacher accounts', async () => {
     useAuthStore.setState({
-      user: { id: 'teacher-1', email: 'teacher@gmail.com', fullName: 'Giáo viên 1', sysRole: 'USER', status: 'ACTIVE' },
+      user: { id: 'teacher-1', email: 'teacher@gmail.com', fullName: 'Giáo viên 1', sysRole: 'TEACHER', status: 'ACTIVE' },
     });
 
     vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (path: string) => {
@@ -114,7 +117,7 @@ describe('AppShell Sidebar role-aware class list', () => {
     expect(screen.queryByText(/Lớp tôi đang học/i)).toBeNull();
   });
 
-  it('hides both "Lớp tôi đang học" and "Lớp tôi dạy" for ADMIN while keeping admin nav links', async () => {
+  it('shows only "Lớp tôi dạy" for ADMIN while keeping admin nav links', async () => {
     useAuthStore.setState({
       user: { id: 'admin-1', email: 'admin@gmail.com', fullName: 'Quản trị', sysRole: 'ADMIN', status: 'ACTIVE' },
     });
@@ -132,7 +135,7 @@ describe('AppShell Sidebar role-aware class list', () => {
     expect(screen.getByRole('button', { name: /Đăng xuất/i })).toBeInTheDocument();
 
     expect(screen.queryByText(/Lớp tôi đang học/i)).toBeNull();
-    expect(screen.queryByText(/Lớp tôi dạy/i)).toBeNull();
+    expect(screen.getByText(/Lớp tôi dạy/i)).toBeInTheDocument();
     expect(screen.queryByText('Toán 11A3')).toBeNull();
   });
 

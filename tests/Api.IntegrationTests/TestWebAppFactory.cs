@@ -75,6 +75,7 @@ public sealed class TestWebAppFactory : WebApplicationFactory<Program>
                 ["ConnectionStrings:DefaultConnection"] = testDbConn,
                 ["ConnectionStrings:Redis"] = testRedisConn,
                 ["Auth:EnableDevAuth"] = "true",
+                ["SeedDemoData"] = "false",
                 ["Auth:Jwt:Issuer"] = "AiClassroom",
                 ["Auth:Jwt:Audience"] = "AiClassroom.Clients",
                 ["Auth:Jwt:SigningKey"] = "CHANGE_ME_DEV_ONLY_SUPER_SECRET_KEY_AT_LEAST_32_CHARS",
@@ -91,7 +92,7 @@ public sealed class TestWebAppFactory : WebApplicationFactory<Program>
 
     public async Task<(HttpClient Client, Guid UserId, string AccessToken, string? RefreshCookie)> CreateAuthenticatedClientAsync(
         string email,
-        string sysRole = "USER")
+        string sysRole = "STUDENT")
     {
         var client = CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
         var res = await client.PostAsJsonAsync("/api/v1/auth/dev-login", new

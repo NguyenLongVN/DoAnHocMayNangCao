@@ -34,7 +34,7 @@ public sealed class ExamAndF03EdgeCasesTests(TestWebAppFactory factory)
     public async Task F03_13_RealHangfireEnqueueFailure_LeavesCommittedPendingJob_RescuedByOutboxSweeper()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"f0313_t_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"f0313_t_{tag}@gmail.com", "TEACHER");
         var (student, studentId, _, _) = await factory.CreateAuthenticatedClientAsync($"f0313_s_{tag}@gmail.com");
 
         var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new
@@ -107,7 +107,7 @@ public sealed class ExamAndF03EdgeCasesTests(TestWebAppFactory factory)
         var loginRes = await failingStudentClient.PostAsJsonAsync("/api/v1/auth/dev-login", new
         {
             email = $"f0313_s_{tag}@gmail.com",
-            sysRole = "USER"
+            sysRole = "STUDENT"
         });
         var tok = (await loginRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString()!;
         failingStudentClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tok);
@@ -155,7 +155,7 @@ public sealed class ExamAndF03EdgeCasesTests(TestWebAppFactory factory)
         var expiredToken = new JwtSecurityToken(
             issuer: "AiClassroom",
             audience: "AiClassroom.Clients",
-            claims: [new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()), new Claim("role", "USER")],
+            claims: [new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()), new Claim("role", "STUDENT")],
             notBefore: DateTime.UtcNow.AddMinutes(-10),
             expires: DateTime.UtcNow.AddMinutes(-2),
             signingCredentials: creds);
@@ -175,7 +175,7 @@ public sealed class ExamAndF03EdgeCasesTests(TestWebAppFactory factory)
     public async Task Exam_ConcurrentAutosaveAndSubmit_ProducesSingleSubmittedAttemptAndSingleAiJob()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"conc_as_t_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"conc_as_t_{tag}@gmail.com", "TEACHER");
         var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"conc_as_s_{tag}@gmail.com");
 
         var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new
@@ -263,7 +263,7 @@ public sealed class ExamAndF03EdgeCasesTests(TestWebAppFactory factory)
     public async Task Exam_MultiTabSessionConflict_RejectsStaleSessionTokenWith409()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"mt_t_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"mt_t_{tag}@gmail.com", "TEACHER");
         var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"mt_s_{tag}@gmail.com");
 
         var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new
@@ -338,7 +338,7 @@ public sealed class ExamAndF03EdgeCasesTests(TestWebAppFactory factory)
     public async Task ExamSweeper_AutoClosesPublishedQuizPastCloseAt_AndSubmitsStrictCloseAttempts()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"close_t_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"close_t_{tag}@gmail.com", "TEACHER");
         var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"close_s_{tag}@gmail.com");
 
         var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new

@@ -12,7 +12,7 @@ public sealed class RbacAndSecurityAuditTests(TestWebAppFactory factory)
     public async Task PureStudent_CannotReadOrWriteQuestions_Returns403()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"qb_t_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"qb_t_{tag}@gmail.com", "TEACHER");
         var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"qb_s_{tag}@gmail.com");
 
         var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new
@@ -63,13 +63,13 @@ public sealed class RbacAndSecurityAuditTests(TestWebAppFactory factory)
         var (admin, _, _, _) = await factory.CreateAuthenticatedClientAsync($"adm_{tag}@gmail.com", "ADMIN");
         var (studentFakeTeacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"fake_{tag}@gmail.com");
 
-        // Student creates a dummy class in Math to gain TEACHER role in their own class
+        // A student cannot become a teacher by creating a dummy class
         var fakeCls = await studentFakeTeacher.PostAsJsonAsync("/api/v1/classes", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
             name = $"Dummy Class {tag}"
         });
-        fakeCls.EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, fakeCls.StatusCode);
 
         var t1Res = await admin.PostAsJsonAsync("/api/v1/topics", new
         {
@@ -116,8 +116,8 @@ public sealed class RbacAndSecurityAuditTests(TestWebAppFactory factory)
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
         var (admin, _, _, _) = await factory.CreateAuthenticatedClientAsync($"adm_q_{tag}@gmail.com", "ADMIN");
-        var (teacherA, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ta_q_{tag}@gmail.com");
-        var (teacherB, _, _, _) = await factory.CreateAuthenticatedClientAsync($"tb_q_{tag}@gmail.com");
+        var (teacherA, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ta_q_{tag}@gmail.com", "TEACHER");
+        var (teacherB, _, _, _) = await factory.CreateAuthenticatedClientAsync($"tb_q_{tag}@gmail.com", "TEACHER");
 
         await teacherA.PostAsJsonAsync("/api/v1/classes", new { subjectId = SubjectConfiguration.CsSubjectId, name = $"CS A {tag}" });
         await teacherB.PostAsJsonAsync("/api/v1/classes", new { subjectId = SubjectConfiguration.CsSubjectId, name = $"CS B {tag}" });
@@ -179,7 +179,7 @@ public sealed class RbacAndSecurityAuditTests(TestWebAppFactory factory)
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
         var (admin, _, _, _) = await factory.CreateAuthenticatedClientAsync($"adm_ar_{tag}@gmail.com", "ADMIN");
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"t_ar_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"t_ar_{tag}@gmail.com", "TEACHER");
         var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"s_ar_{tag}@gmail.com");
 
         var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new
@@ -258,8 +258,8 @@ public sealed class RbacAndSecurityAuditTests(TestWebAppFactory factory)
     public async Task PresignRoleEnforcement_MembersVisibility_And_QueryIdorBlocked()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacherA, _, _, _) = await factory.CreateAuthenticatedClientAsync($"tA_idor_{tag}@gmail.com");
-        var (teacherB, _, _, _) = await factory.CreateAuthenticatedClientAsync($"tB_idor_{tag}@gmail.com");
+        var (teacherA, _, _, _) = await factory.CreateAuthenticatedClientAsync($"tA_idor_{tag}@gmail.com", "TEACHER");
+        var (teacherB, _, _, _) = await factory.CreateAuthenticatedClientAsync($"tB_idor_{tag}@gmail.com", "TEACHER");
         var (studentA, _, _, _) = await factory.CreateAuthenticatedClientAsync($"sA_idor_{tag}@gmail.com");
         var (pendingStudent, _, _, _) = await factory.CreateAuthenticatedClientAsync($"sPend_{tag}@gmail.com");
 
@@ -344,7 +344,7 @@ public sealed class RbacAndSecurityAuditTests(TestWebAppFactory factory)
     public async Task AttemptResult_HidesScoresForAfterCloseAndManual_AndHidesAnswersWhenDisabled()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"res_t_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"res_t_{tag}@gmail.com", "TEACHER");
         var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"res_s_{tag}@gmail.com");
 
         var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new

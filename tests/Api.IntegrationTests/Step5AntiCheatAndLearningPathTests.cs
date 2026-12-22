@@ -17,7 +17,7 @@ public sealed class Step5AntiCheatAndLearningPathTests(TestWebAppFactory factory
     public async Task AntiCheatEvents_AreIdempotent_And_AutoSubmitAtViolationLimit()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ac_t_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ac_t_{tag}@gmail.com", "TEACHER");
         var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ac_s_{tag}@gmail.com");
 
         var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new
@@ -106,7 +106,7 @@ public sealed class Step5AntiCheatAndLearningPathTests(TestWebAppFactory factory
     public async Task LearningPath_DeletedMaterialShowsUnavailable_And_PublishSupersedesOld()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"lp_t_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"lp_t_{tag}@gmail.com", "TEACHER");
         var (student, studentId, _, _) = await factory.CreateAuthenticatedClientAsync($"lp_s_{tag}@gmail.com");
 
         var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new

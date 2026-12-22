@@ -85,7 +85,7 @@ public sealed class GapAuditVerificationTests(TestWebAppFactory factory)
     public async Task UploadExtensionAndVideoUrlWhitelists_Enforced()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ga_mat_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ga_mat_{tag}@gmail.com", "TEACHER");
 
         var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new
         {
@@ -128,7 +128,7 @@ public sealed class GapAuditVerificationTests(TestWebAppFactory factory)
     public async Task BlurGracePeriod_ReopenAttempt_HeartbeatLost_And_AdaptivePracticeFallback()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ga_ex_t_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ga_ex_t_{tag}@gmail.com", "TEACHER");
         var (student, studentId, _, _) = await factory.CreateAuthenticatedClientAsync($"ga_ex_s_{tag}@gmail.com");
 
         var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new

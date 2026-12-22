@@ -16,7 +16,7 @@ public sealed class F03ReliabilityTests(TestWebAppFactory factory)
     private async Task<(Guid StudentId, Guid ClassId)> CreateStudentAndClassAsync(string prefix)
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"{prefix}_t_{tag}@gmail.com");
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"{prefix}_t_{tag}@gmail.com", "TEACHER");
         var (student, studentId, _, _) = await factory.CreateAuthenticatedClientAsync($"{prefix}_s_{tag}@gmail.com");
 
         var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new
