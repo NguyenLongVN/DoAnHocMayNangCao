@@ -55,8 +55,10 @@ internal sealed class LearningPathService(
     public async Task<LearningPathItem> UpdateItemStatusAsync(Guid itemId, Guid studentId, string rawStatus, CancellationToken ct)
     {
         var status = rawStatus.Trim().ToUpperInvariant();
+        if (status == "DONE")
+            status = "COMPLETED";
         if (status is not ("TODO" or "IN_PROGRESS" or "COMPLETED" or "SKIPPED"))
-            throw new BadRequestException("status must be TODO, IN_PROGRESS, COMPLETED, or SKIPPED.");
+            throw new BadRequestException("status must be TODO, IN_PROGRESS, COMPLETED, DONE, or SKIPPED.");
 
         var item = await db.LearningPathItems.FirstOrDefaultAsync(i => i.Id == itemId, ct)
                    ?? throw new NotFoundException("Learning path item not found.");

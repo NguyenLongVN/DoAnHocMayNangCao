@@ -27,6 +27,7 @@ public static class LearningPathModule
         services.AddScoped<IAiAnalysisDispatcher, AiAnalysisDispatcher>();
         services.AddScoped<OutboxSweeperJob>();
         services.AddScoped<LearningPathService>();
+        services.AddScoped<StudentHubService>();
         return services;
     }
 
@@ -106,6 +107,29 @@ public static class LearningPathModule
             CancellationToken ct) =>
             Results.Ok(await svc.StartPracticeFromItemAsync(itemId, http.User.GetUserId(), ct)))
             .RequireAuthorization(PolicyNames.RequireClassMember);
+
+        var studentGroup = endpoints.MapGroup("/api/v1/student")
+            .WithTags("StudentHub")
+            .RequireAuthorization(PolicyNames.RequireStudent);
+
+        studentGroup.MapGet("/learning-paths/overview", async (
+            Guid? subjectId,
+            Guid? classId,
+            string? status,
+            HttpContext http,
+            StudentHubService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.GetOverviewAsync(http.User.GetUserId(), subjectId, classId, status, ct)));
+
+        studentGroup.MapGet("/schedule", async (
+            DateTimeOffset? from,
+            DateTimeOffset? to,
+            Guid? subjectId,
+            Guid? classId,
+            HttpContext http,
+            StudentHubService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.GetScheduleAsync(http.User.GetUserId(), from, to, subjectId, classId, ct)));
 
         return endpoints;
     }
