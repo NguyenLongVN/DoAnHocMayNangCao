@@ -41,3 +41,7 @@ Thumbs.db
 
 # Generated TypeScript incremental build metadata
 *.tsbuildinfo
+
+.fake
+.agents/
+.vscode/
