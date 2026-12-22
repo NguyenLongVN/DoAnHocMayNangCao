@@ -14,7 +14,7 @@ public static class ClaimsPrincipalExtensions
     }
 
     public static string GetSystemRole(this ClaimsPrincipal user)
-        => user.FindFirstValue("sys_role") ?? user.FindFirstValue(ClaimTypes.Role) ?? "USER";
+        => user.FindFirstValue("sys_role") ?? user.FindFirstValue(ClaimTypes.Role) ?? "STUDENT";
 
     public static Guid? GetSessionId(this ClaimsPrincipal user)
     {

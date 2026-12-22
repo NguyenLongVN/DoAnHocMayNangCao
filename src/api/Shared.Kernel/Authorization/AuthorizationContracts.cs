@@ -8,7 +8,8 @@ namespace Shared.Kernel.Authorization;
 
 public static class SystemRoles
 {
-    public const string User = "USER";
+    public const string Teacher = "TEACHER";
+    public const string Student = "STUDENT";
     public const string Admin = "ADMIN";
 }
 
@@ -20,6 +21,8 @@ public static class ClassRoles
 
 public static class PolicyNames
 {
+    public const string RequireEducator = "SystemRole.Educator";
+    public const string RequireStudent = "SystemRole.Student";
     public const string RequireUser = "SystemRole.User";
     public const string RequireAdmin = "SystemRole.Admin";
     public const string RequireClassTeacher = "ClassRole.Teacher";

@@ -214,6 +214,15 @@ try
     // Double-check Startup Guard on built app
     StartupGuard.EnsureSafeConfiguration(app.Environment, app.Configuration);
 
+    if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Auth:EnableDevAuth"))
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.MigrateAsync();
+        if (app.Configuration.GetValue("SeedDemoData", true))
+            await DevelopmentSeed.RunAsync(db);
+    }
+
     app.UseExceptionHandler();
 
     app.UseSerilogRequestLogging(options =>

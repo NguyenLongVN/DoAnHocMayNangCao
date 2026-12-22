@@ -12,7 +12,12 @@ public static class AuthorizationExtensions
         services.AddAuthorizationBuilder()
             .AddPolicy(PolicyNames.RequireUser, policy =>
                 policy.RequireAuthenticatedUser()
-                      .RequireRole(SystemRoles.User, SystemRoles.Admin))
+                      .RequireRole(SystemRoles.Student, SystemRoles.Teacher, SystemRoles.Admin))
+            .AddPolicy(PolicyNames.RequireStudent, policy =>
+                policy.RequireAuthenticatedUser()
+                      .RequireRole(SystemRoles.Student))
+            .AddPolicy(PolicyNames.RequireEducator, policy =>
+                policy.RequireAuthenticatedUser().RequireRole(SystemRoles.Teacher, SystemRoles.Admin))
             .AddPolicy(PolicyNames.RequireAdmin, policy =>
                 policy.RequireAuthenticatedUser()
                       .RequireRole(SystemRoles.Admin))

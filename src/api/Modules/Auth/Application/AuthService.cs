@@ -20,7 +20,7 @@ public sealed record PkceStartResponse(string State, string CodeChallenge, strin
 public sealed record AuthTokenResponse(string AccessToken, DateTimeOffset ExpiresAt, AuthUserDto User);
 public sealed record AuthUserDto(Guid Id, string Email, string FullName, string? AvatarUrl, string SysRole, string Status);
 
-internal sealed class AuthService(
+internal sealed partial class AuthService(
     AuthDbContext db,
     IConnectionMultiplexer redis,
     IGoogleOAuthVerifier googleVerifier,
@@ -49,6 +49,7 @@ internal sealed class AuthService(
         string state,
         string codeVerifier,
         string redirectUri,
+        string? role,
         IPAddress? ipAddress,
         string? userAgent,
         CancellationToken ct)
@@ -70,7 +71,11 @@ internal sealed class AuthService(
             throw new ForbiddenException("Only @gmail.com or @googlemail.com accounts are allowed.");
         }
 
-        var user = await db.Users.FirstOrDefaultAsync(u => u.GoogleSub == googleUser.GoogleSub, ct);
+        var email = googleUser.Email.Trim().ToLowerInvariant();
+        var user = await db.Users.FirstOrDefaultAsync(u => u.GoogleSub == googleUser.GoogleSub, ct)
+                   ?? await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+        if (user != null && user.GoogleSub != null && user.GoogleSub != googleUser.GoogleSub)
+            throw DuplicateEmail();
         if (user is null)
         {
             user = new User
@@ -79,7 +84,12 @@ internal sealed class AuthService(
                 Email = googleUser.Email.ToLowerInvariant(),
                 FullName = googleUser.FullName,
                 AvatarUrl = googleUser.AvatarUrl,
-                SysRole = "USER",
+                SysRole = role switch
+                {
+                    null or "STUDENT" => "STUDENT",
+                    "TEACHER" => "TEACHER",
+                    _ => throw new BadRequestException("Vai trò không hợp lệ.")
+                },
                 Status = "ACTIVE",
                 LastLoginAt = DateTimeOffset.UtcNow
             };
@@ -90,6 +100,7 @@ internal sealed class AuthService(
             if (user.Status == "LOCKED")
                 throw new ForbiddenException("Your account has been locked.", ErrorCode.AccountLocked);
 
+            user.GoogleSub ??= googleUser.GoogleSub;
             user.FullName = googleUser.FullName;
             user.AvatarUrl = googleUser.AvatarUrl;
             user.LastLoginAt = DateTimeOffset.UtcNow;
@@ -99,7 +110,7 @@ internal sealed class AuthService(
         var (accessToken, accessExpires, rawRefresh, refreshExpires, _) = await IssueTokensAsync(
             user, Guid.NewGuid(), ipAddress, ct);
 
-        await db.SaveChangesAsync(ct);
+        await SaveAccountAsync(ct);
         await auditLogger.LogAsync(user.Id, "USER_LOGIN_GOOGLE", "USER", user.Id.ToString(), ipAddress, userAgent, null, ct);
 
         return (new AuthTokenResponse(accessToken, accessExpires, ToDto(user)), rawRefresh, refreshExpires);
@@ -129,7 +140,13 @@ internal sealed class AuthService(
                 GoogleSub = sub,
                 Email = normalizedEmail,
                 FullName = string.IsNullOrWhiteSpace(fullName) ? normalizedEmail.Split('@')[0] : fullName.Trim(),
-                SysRole = sysRole is "ADMIN" ? "ADMIN" : "USER",
+                SysRole = normalizedEmail switch
+                {
+                    "teacher@gmail.com" => "TEACHER",
+                    "admin@gmail.com" => "ADMIN",
+                    "student@gmail.com" or "student1@gmail.com" => "STUDENT",
+                    _ => sysRole is "ADMIN" or "TEACHER" ? sysRole : "STUDENT"
+                },
                 Status = "ACTIVE",
                 LastLoginAt = DateTimeOffset.UtcNow
             };
@@ -160,6 +177,11 @@ internal sealed class AuthService(
             throw new UnauthorizedAppException("Missing refresh token.");
 
         var tokenHash = ComputeSha256(rawRefreshToken);
+        var ownerId = await db.RefreshTokens.Where(t => t.TokenHash == tokenHash)
+            .Select(t => (Guid?)t.UserId).SingleOrDefaultAsync(ct)
+            ?? throw new UnauthorizedAppException("Invalid refresh token.");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var user = await LockUserAsync(ownerId, ct) ?? throw new UnauthorizedAppException("User not found.");
         var existing = await db.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == tokenHash, ct);
         if (existing is null)
             throw new UnauthorizedAppException("Invalid refresh token.");
@@ -179,6 +201,7 @@ internal sealed class AuthService(
             }
             await db.SaveChangesAsync(ct);
 
+            await tx.CommitAsync(ct);
             await auditLogger.LogAsync(
                 existing.UserId,
                 "TOKEN_REUSE_DETECTED",
@@ -197,9 +220,6 @@ internal sealed class AuthService(
         if (existing.ExpiresAt <= DateTimeOffset.UtcNow)
             throw new UnauthorizedAppException("Refresh token has expired.");
 
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == existing.UserId, ct)
-                   ?? throw new UnauthorizedAppException("User not found.");
-
         if (user.Status == "LOCKED")
             throw new ForbiddenException("Your account has been locked.", ErrorCode.AccountLocked);
 
@@ -212,6 +232,7 @@ internal sealed class AuthService(
 
         await db.SaveChangesAsync(ct);
 
+        await tx.CommitAsync(ct);
         return (new AuthTokenResponse(accessToken, accessExpires, ToDto(user)), newRawRefresh, refreshExpires);
     }
 

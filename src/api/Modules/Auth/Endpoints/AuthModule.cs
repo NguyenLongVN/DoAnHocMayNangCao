@@ -19,11 +19,14 @@ using StackExchange.Redis;
 namespace Modules.Auth;
 
 public sealed record PkceStartRequest(string CodeChallenge);
-public sealed record GoogleCallbackRequest(string Code, string State, string CodeVerifier, string RedirectUri);
+public sealed record GoogleCallbackRequest(string Code, string State, string CodeVerifier, string RedirectUri, string? Role = null);
 public sealed record DevLoginRequest(string Email, string? FullName, string? SysRole, string? GoogleSub);
 public sealed record UpdateProfileRequest(string FullName, string? AvatarUrl, string? Email = null, string? GoogleSub = null, string? SysRole = null);
 public sealed record UpdateUserStatusRequest(string Status);
-public sealed record AiSystemConfigDto(bool Enabled, string Model, int DefaultDailyQuota, double Temperature);
+public sealed record AiSystemConfigDto(bool Enabled, string Model, int DefaultDailyQuota, double Temperature,
+    [property: System.Text.Json.Serialization.JsonPropertyName("mastery_gap_threshold")] double Gap = 0.50,
+    [property: System.Text.Json.Serialization.JsonPropertyName("mastery_strong_threshold")] double Strong = 0.80,
+    [property: System.Text.Json.Serialization.JsonPropertyName("ai_auto_approve")] bool AutoApprove = false);
 
 public static class AuthModule
 {
@@ -40,6 +43,9 @@ public static class AuthModule
         services.AddHttpClient("GoogleOAuth");
         services.AddScoped<IGoogleOAuthVerifier, GoogleOAuthVerifier>();
         services.AddScoped<AuthService>();
+        services.AddSingleton<ResetEmailSender>();
+        services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<ResetEmailSender>());
+        services.AddHostedService(sp => sp.GetRequiredService<ResetEmailSender>());
         services.AddScoped<IAuditLogger, AuditAndNotificationService>();
         services.AddScoped<INotificationSender, AuditAndNotificationService>();
 
@@ -52,6 +58,38 @@ public static class AuthModule
         var config = endpoints.ServiceProvider.GetRequiredService<IConfiguration>();
 
         var authGroup = endpoints.MapGroup("/api/v1/auth").WithTags("Auth");
+
+        authGroup.MapPost("/forgot-password", async (ForgotPasswordRequest req, HttpContext http,
+            AuthService service, IEmailSender sender, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return TypedResults.Ok(await service.ForgotAsync(req, http.Connection.RemoteIpAddress, sender, ct));
+        });
+
+        authGroup.MapPost("/reset-password", async (ResetPasswordRequest req, HttpContext http,
+            AuthService service, CancellationToken ct) =>
+        {
+            await service.ResetAsync(req, http.Connection.RemoteIpAddress, ct);
+            return Results.Ok(new { message = "Đặt lại mật khẩu thành công." });
+        });
+
+        authGroup.MapPost("/register", async (RegisterRequest req, HttpContext http, AuthService service,
+            IConnectionMultiplexer redis, CancellationToken ct) =>
+        {
+            await LimitAsync(http, redis, "register");
+            var (response, refresh, expires) = await service.RegisterAsync(req, http.Connection.RemoteIpAddress, ct);
+            SetRefreshCookie(http, refresh, expires, true);
+            return Results.Created("/api/v1/users/me", response);
+        });
+
+        authGroup.MapPost("/login", async (LoginRequest req, HttpContext http, AuthService service,
+            IConnectionMultiplexer redis, CancellationToken ct) =>
+        {
+            await LimitAsync(http, redis, "password");
+            var (response, refresh, expires) = await service.LoginAsync(req, http.Connection.RemoteIpAddress, ct);
+            SetRefreshCookie(http, refresh, expires, true);
+            return Results.Ok(response);
+        });
 
         authGroup.MapPost("/google/start", async (PkceStartRequest req, AuthService authService, CancellationToken ct) =>
             Results.Ok(await authService.StartGooglePkceAsync(req.CodeChallenge, ct)));
@@ -77,7 +115,7 @@ public static class AuthModule
             var ip = http.Connection.RemoteIpAddress;
             var ua = http.Request.Headers.UserAgent.ToString();
             var (res, rawRefresh, refreshExp) = await authService.HandleGoogleCallbackAsync(
-                req.Code, req.State, req.CodeVerifier, req.RedirectUri, ip, ua, ct);
+                req.Code, req.State, req.CodeVerifier, req.RedirectUri, req.Role, ip, ua, ct);
 
             SetRefreshCookie(http, rawRefresh, refreshExp, !env.IsDevelopment());
             return Results.Ok(res);
@@ -92,7 +130,7 @@ public static class AuthModule
             var ua = http.Request.Headers.UserAgent.ToString();
             var (res, newRawRefresh, refreshExp) = await authService.RefreshAsync(rawRefresh ?? "", ip, ua, ct);
 
-            SetRefreshCookie(http, newRawRefresh, refreshExp, !env.IsDevelopment());
+            SetRefreshCookie(http, newRawRefresh, refreshExp, true);
             return Results.Ok(res);
         });
 
@@ -162,7 +200,7 @@ public static class AuthModule
 
         var adminGroup = endpoints.MapGroup("/api/v1/admin").WithTags("Admin").RequireAuthorization(PolicyNames.RequireAdmin);
 
-        adminGroup.MapGet("/users", async (string? status, int page, int pageSize, AuthDbContext db, CancellationToken ct) =>
+        adminGroup.MapGet("/users", async (string? status, string? role, string? search, int page, int pageSize, AuthDbContext db, CancellationToken ct) =>
         {
             var p = Math.Max(1, page);
             var ps = Math.Clamp(pageSize <= 0 ? 20 : pageSize, 1, 100);
@@ -170,6 +208,12 @@ public static class AuthModule
             if (!string.IsNullOrWhiteSpace(status))
                 query = query.Where(u => u.Status == status);
 
+            if (!string.IsNullOrWhiteSpace(role)) query = query.Where(u => u.SysRole == role);
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim().ToLowerInvariant();
+                query = query.Where(u => u.FullName.ToLower().Contains(term) || u.Email.ToLower().Contains(term));
+            }
             var total = await query.CountAsync(ct);
             var items = await query
                 .OrderByDescending(u => u.CreatedAt)
@@ -241,7 +285,7 @@ public static class AuthModule
         {
             var raw = await redis.GetDatabase().StringGetAsync("ai:system_config");
             var cfg = raw.IsNullOrEmpty
-                ? new AiSystemConfigDto(true, "gpt-4o-mini", 50, 0.2)
+                ? new AiSystemConfigDto(true, "gemini-2.5-flash", 50, 0.2)
                 : JsonSerializer.Deserialize<AiSystemConfigDto>(raw.ToString())!;
             return Results.Ok(cfg);
         });
@@ -253,17 +297,22 @@ public static class AuthModule
             IAuditLogger auditLogger,
             CancellationToken ct) =>
         {
+            if (req.Gap < 0 || req.Strong > 1 || req.Gap >= req.Strong)
+                throw new BadRequestException("Cần 0 ≤ ngưỡng yếu < ngưỡng mạnh ≤ 1.");
             await redis.GetDatabase().StringSetAsync("ai:system_config", JsonSerializer.Serialize(req));
             await auditLogger.LogAsync(http.User.GetUserId(), "AI_CONFIG_UPDATED", "SYSTEM_CONFIG", "ai:system_config",
                 http.Connection.RemoteIpAddress, metadata: req, ct: ct);
             return Results.Ok(req);
         });
 
-        adminGroup.MapGet("/audit-logs", async (int page, int pageSize, AuthDbContext db, CancellationToken ct) =>
+        adminGroup.MapGet("/audit-logs", async (string? action, int page, int pageSize, AuthDbContext db, CancellationToken ct) =>
         {
             var p = Math.Max(1, page);
             var ps = Math.Clamp(pageSize <= 0 ? 50 : pageSize, 1, 200);
-            var logs = await db.AuditLogs.AsNoTracking()
+            var query = db.AuditLogs.AsNoTracking();
+            if (!string.IsNullOrWhiteSpace(action))
+                query = query.Where(l => l.Action.Contains(action.Trim().ToUpper()));
+            var logs = await query
                 .OrderByDescending(l => l.CreatedAt)
                 .Skip((p - 1) * ps)
                 .Take(ps)
@@ -363,6 +412,14 @@ public static class AuthModule
         {
             await sub.UnsubscribeAsync(redisChannel);
         }
+    }
+
+    private static async Task LimitAsync(HttpContext http, IConnectionMultiplexer redis, string route)
+    {
+        var key = $"ratelimit:{route}:{http.Connection.RemoteIpAddress}";
+        const string script = "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n";
+        if ((long)await redis.GetDatabase().ScriptEvaluateAsync(script, [key]) > 10)
+            throw new RateLimitException("Vui lòng thử lại sau một phút.");
     }
 
     private static void SetRefreshCookie(HttpContext http, string rawRefresh, DateTimeOffset expiresAt, bool secure)

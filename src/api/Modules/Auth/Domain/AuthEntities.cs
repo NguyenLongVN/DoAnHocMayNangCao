@@ -5,11 +5,14 @@ namespace Modules.Auth.Domain;
 
 public sealed class User : BaseEntity
 {
-    public string GoogleSub { get; set; } = string.Empty;
+    public string? GoogleSub { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PasswordHash { get; set; }
+    public bool EmailVerified { get; set; } = true;
     public string Email { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public string? AvatarUrl { get; set; }
-    public string SysRole { get; set; } = "USER"; // USER | ADMIN
+    public string SysRole { get; set; } = "STUDENT";
     public string Status { get; set; } = "ACTIVE"; // ACTIVE | LOCKED
     public DateTimeOffset? LastLoginAt { get; set; }
 }
@@ -47,4 +50,14 @@ public sealed class AuditLog
     public string? UserAgent { get; set; }
     public string Metadata { get; set; } = "{}";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class PasswordResetToken
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid UserId { get; set; }
+    public required string TokenHash { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? UsedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 }
