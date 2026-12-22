@@ -537,7 +537,7 @@ function MembersTab({ classId, isTeacher, readOnly, currentUserId }: { classId: 
   );
 }
 
-function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsedSettings: Record<string, unknown> }) {
+export function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsedSettings: Record<string, unknown> }) {
   const pushToast = useToastStore((s) => s.push);
   const qc = useQueryClient();
   const [name, setName] = useState(cls.name);
@@ -556,6 +556,7 @@ function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsedSetting
           name: name.trim(),
           description: desc.trim() || null,
           status,
+          requireApproval,
           settings: {
             ...parsedSettings,
             require_approval: requireApproval,
@@ -569,6 +570,7 @@ function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsedSetting
     onSuccess: () => {
       pushToast({ tone: 'success', title: 'Đã lưu cài đặt lớp' });
       void qc.invalidateQueries({ queryKey: ['class', cls.id] });
+      void qc.invalidateQueries({ queryKey: ['classes', 'mine'] });
     },
     onError: (e) => {
       pushToast({
@@ -596,8 +598,11 @@ function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsedSetting
       <div className="space-y-2 pt-2 text-sm">
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={requireApproval} onChange={(e) => setRequireApproval(e.target.checked)} />
-          Duyệt thủ công khi học sinh nhập mã tham gia lớp
+          Duyệt thành viên thủ công
         </label>
+        <Badge tone={requireApproval ? 'info' : 'success'}>
+          {requireApproval ? 'Đang bật duyệt thủ công' : 'Vào thẳng bằng mã lớp'}
+        </Badge>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={allowLate} onChange={(e) => setAllowLate(e.target.checked)} />
           Cho phép nộp bài tập muộn

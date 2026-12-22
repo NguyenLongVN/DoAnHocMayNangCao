@@ -14,6 +14,9 @@ interface AiConfigDto {
   model: string;
   defaultDailyQuota: number;
   temperature: number;
+  mastery_gap_threshold: number;
+  mastery_strong_threshold: number;
+  ai_auto_approve: boolean;
 }
 
 interface AuditLogRow {
@@ -31,13 +34,37 @@ export function AdminPage() {
   const pushToast = useToastStore((s) => s.push);
   const qc = useQueryClient();
 
-  const [tab, setTab] = useState<'users' | 'ai' | 'audit'>('users');
+  const [tab, setTab] = useState<'users' | 'ai' | 'audit' | 'subjects'>('users');
   const [auditPage, setAuditPage] = useState(1);
   const [confirmTarget, setConfirmTarget] = useState<AuthUser | null>(null);
 
+  const [search, setSearch] = useState('');
+  const [role, setRole] = useState('');
+  const [status, setStatus] = useState('');
+  const [action, setAction] = useState('');
+  const [page, setPage] = useState(1);
+  const userParams = new URLSearchParams({ search, role, status, page: String(page), pageSize: '50' });
+  const subjects = useQuery({
+    queryKey: ['subjects'],
+    queryFn: () => apiFetch<{ id: string; name: string; code: string }[]>('/api/v1/subjects'),
+    enabled: tab === 'subjects',
+  });
+  const createSubject = useMutation({
+    mutationFn: (form: HTMLFormElement) => apiFetch('/api/v1/admin/subjects', {
+      method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(form))),
+    }),
+    onSuccess: (_, form) => {
+      form.reset();
+      void qc.invalidateQueries({ queryKey: ['subjects'] });
+      pushToast({ tone: 'success', title: 'Đã tạo môn học' });
+    },
+    onError: err => pushToast({ tone: 'error', title: isApiError(err) ? err.message : 'Không thể tạo môn học.' }),
+  });
+
   const usersQuery = useQuery({
-    queryKey: ['admin', 'users'],
-    queryFn: () => apiFetch<{ items: AuthUser[] }>('/api/v1/admin/users?page=1&pageSize=50'),
+    queryKey: ['admin', 'users', userParams.toString()],
+    enabled: tab === 'users',
+    queryFn: () => apiFetch<{ items: AuthUser[]; total: number }>('/api/v1/admin/users?' + userParams),
   });
 
   const aiConfigQuery = useQuery({
@@ -47,8 +74,8 @@ export function AdminPage() {
   });
 
   const auditQuery = useQuery({
-    queryKey: ['admin', 'audit-logs', auditPage],
-    queryFn: () => apiFetch<AuditLogRow[]>(`/api/v1/admin/audit-logs?page=${auditPage}&pageSize=50`),
+    queryKey: ['admin', 'audit-logs', action, auditPage],
+    queryFn: () => apiFetch<AuditLogRow[]>(`/api/v1/admin/audit-logs?page=${auditPage}&pageSize=50&action=${encodeURIComponent(action)}`),
     enabled: tab === 'audit',
   });
 
@@ -77,7 +104,13 @@ export function AdminPage() {
   });
 
   const [aiForm, setAiForm] = useState<AiConfigDto | null>(null);
-  const effectiveAi = aiForm ?? aiConfigQuery.data;
+  const effectiveAi = aiForm ?? (aiConfigQuery.data && {
+    ...aiConfigQuery.data,
+    model: aiConfigQuery.data.model || 'gemini-2.5-flash',
+    mastery_gap_threshold: aiConfigQuery.data.mastery_gap_threshold ?? 0.5,
+    mastery_strong_threshold: aiConfigQuery.data.mastery_strong_threshold ?? 0.8,
+    ai_auto_approve: aiConfigQuery.data.ai_auto_approve ?? false,
+  });
 
   const saveAiMut = useMutation({
     mutationFn: (dto: AiConfigDto) =>
@@ -110,7 +143,8 @@ export function AdminPage() {
           [
             ['users', 'Người dùng'],
             ['ai', 'Cấu hình AI'],
-            ['audit', 'Nhật ký AuditLogs'],
+            ['subjects', 'Môn học'],
+            ['audit', 'Nhật ký kiểm toán'],
           ] as const
         ).map(([k, label]) => (
           <button
@@ -130,6 +164,39 @@ export function AdminPage() {
         ))}
       </div>
 
+      {tab === 'subjects' && (
+        <section className="space-y-5">
+          <form className="flex flex-wrap items-end gap-3" onSubmit={e => {
+            e.preventDefault();
+            createSubject.mutate(e.currentTarget);
+          }}>
+            <Input name="code" label="Mã môn" required placeholder="VD: PHY" />
+            <Input name="name" label="Tên môn học" required placeholder="VD: Vật lý" />
+            <Button type="submit" loading={createSubject.isPending}>Tạo môn học</Button>
+          </form>
+          {subjects.isError && <p role="alert">Không thể tải môn học.</p>}
+          <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+            {subjects.data?.map(s => <li key={s.id} className="flex gap-4 p-4"><Badge tone="info">{s.code}</Badge>{s.name}</li>)}
+          </ul>
+        </section>
+      )}
+      {tab === 'audit' && <Input label="Lọc theo hành động" placeholder="VD: USER_LOGIN" value={action}
+        onChange={e => { setAuditPage(1); setAction(e.target.value); }} />}
+      {tab === 'users' && (
+        <div className="flex flex-wrap items-end gap-3">
+          <Input label="Tìm người dùng" placeholder="Họ tên hoặc email" value={search} onChange={e => { setPage(1); setSearch(e.target.value); }} />
+          <select className="rounded-lg border border-slate-300 bg-white p-2 text-sm" aria-label="Vai trò" value={role}
+            onChange={e => { setPage(1); setRole(e.target.value); }}>
+            <option value="">Tất cả vai trò</option>
+            <option value="ADMIN">Quản trị viên</option><option value="TEACHER">Giáo viên</option><option value="STUDENT">Học sinh</option>
+          </select>
+          <select className="rounded-lg border border-slate-300 bg-white p-2 text-sm" aria-label="Trạng thái" value={status}
+            onChange={e => { setPage(1); setStatus(e.target.value); }}>
+            <option value="">Tất cả trạng thái</option>
+            <option value="ACTIVE">Đang hoạt động</option><option value="LOCKED">Đã khóa</option>
+          </select>
+        </div>
+      )}
       {tab === 'users' && (
         usersQuery.isLoading ? (
           <Skeleton className="h-48 w-full" />
@@ -173,6 +240,13 @@ export function AdminPage() {
         )
       )}
 
+      {tab === 'users' && (page > 1 || (usersQuery.data?.total ?? 0) > 50) && (
+        <div className="flex items-center gap-3">
+          <Button disabled={page === 1} onClick={() => setPage(page - 1)}>Trước</Button>
+          Trang {page}
+          <Button disabled={page * 50 >= (usersQuery.data?.total ?? 0)} onClick={() => setPage(page + 1)}>Sau</Button>
+        </div>
+      )}
       {tab === 'ai' && (
         aiConfigQuery.isLoading || !effectiveAi ? (
           <Skeleton className="h-48 w-full" />
@@ -212,6 +286,15 @@ export function AdminPage() {
               onChange={(e) => setAiForm({ ...effectiveAi, temperature: Number(e.target.value) })}
             />
 
+            <Input label="Ngưỡng hổng kiến thức" type="number" min="0" max="1" step="0.01" required
+              value={effectiveAi.mastery_gap_threshold} onChange={e => setAiForm({ ...effectiveAi, mastery_gap_threshold: Number(e.target.value) })} />
+            <Input label="Ngưỡng thành thạo" type="number" min="0" max="1" step="0.01" required
+              value={effectiveAi.mastery_strong_threshold} onChange={e => setAiForm({ ...effectiveAi, mastery_strong_threshold: Number(e.target.value) })} />
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={effectiveAi.ai_auto_approve} onChange={e => setAiForm({ ...effectiveAi, ai_auto_approve: e.target.checked })} />
+              Tự động duyệt lộ trình AI
+            </label>
+            {saveAiMut.isError && <p role="alert">Không thể lưu. Kiểm tra ngưỡng hổng kiến thức phải thấp hơn ngưỡng thành thạo.</p>}
             <Button type="submit" loading={saveAiMut.isPending}>
               Lưu cấu hình AI
             </Button>

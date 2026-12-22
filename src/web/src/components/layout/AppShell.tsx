@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookOpen,
+  CalendarDays,
+  Compass,
   Database,
   GraduationCap,
   LogOut,
@@ -43,12 +45,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isAdmin = user?.sysRole === 'ADMIN';
   const teachingClasses = allClasses.filter((c) => c.ownerTeacherId === user?.id);
   const learningClasses = allClasses.filter((c) => c.ownerTeacherId !== user?.id);
-  const activeTeachingClasses = teachingClasses.filter((c) => c.status === 'ACTIVE');
-  const canAccessQuestionBank = isAdmin || activeTeachingClasses.length > 0;
-  const isTeacherWithClasses = teachingClasses.length > 0;
+  const canAccessQuestionBank = isAdmin || user?.sysRole === 'TEACHER';
 
+  const queryClient = useQueryClient();
   const handleLogout = async () => {
-    await logout();
+    try { await logout(); } finally { queryClient.clear(); }
     navigate('/login', { replace: true });
   };
 
@@ -79,8 +80,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               }
             >
               <BookOpen className="h-4 w-4" aria-hidden="true" />
-              <span>Tất cả lớp học</span>
+              <span>{user?.sysRole === 'STUDENT' ? 'Lớp học của tôi' : 'Tất cả lớp học'}</span>
             </NavLink>
+
+            {user?.sysRole === 'STUDENT' && (
+              <>
+                <NavLink
+                  to="/my-learning-paths"
+                  onClick={() => setMobileNavOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                      isActive ? 'bg-[#EFF6FF] text-[#1D4ED8]' : 'text-[#334155] hover:bg-[#F1F5F9]'
+                    }`
+                  }
+                >
+                  <Compass className="h-4 w-4" aria-hidden="true" />
+                  <span>Lộ trình học tập</span>
+                </NavLink>
+
+                <NavLink
+                  to="/my-schedule"
+                  onClick={() => setMobileNavOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                      isActive ? 'bg-[#EFF6FF] text-[#1D4ED8]' : 'text-[#334155] hover:bg-[#F1F5F9]'
+                    }`
+                  }
+                >
+                  <CalendarDays className="h-4 w-4" aria-hidden="true" />
+                  <span>Lịch học & Kiểm tra</span>
+                </NavLink>
+              </>
+            )}
 
             {canAccessQuestionBank && (
               <NavLink
@@ -113,8 +144,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          {!isAdmin &&
-            (isTeacherWithClasses ? (
+          {(canAccessQuestionBank ? (
               <div>
                 <p className="px-3 text-xs font-semibold text-[#64748B]">Lớp tôi dạy ({teachingClasses.length})</p>
                 <div className="mt-1.5 space-y-1">

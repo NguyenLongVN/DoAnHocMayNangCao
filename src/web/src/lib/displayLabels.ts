@@ -28,6 +28,11 @@ const STATUS_LABELS: Record<string, string> = {
   COMPLETED: 'Đã hoàn thành',
   SKIPPED: 'Đã bỏ qua',
 
+  // Schedule Events
+  UPCOMING: 'Sắp diễn ra',
+  OPEN_NOW: 'Đang mở',
+  OVERDUE: 'Đã quá hạn',
+
   // Exam Attempt & Grading
   SUBMITTED: 'Đã nộp bài',
   LATE: 'Nộp muộn',
@@ -88,6 +93,9 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
   NOT_FOUND: 'Không tìm thấy nội dung yêu cầu.',
   INTERNAL_SERVER_ERROR: 'Hệ thống đang gặp sự cố. Vui lòng thử lại sau.',
+  INVALID_OR_EXPIRED_RESET_TOKEN: 'Liên kết không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu liên kết mới.',
+  INVALID_CREDENTIALS: 'Email hoặc mật khẩu không đúng.',
+  EMAIL_ALREADY_EXISTS: 'Email đã được sử dụng. Hãy đăng nhập bằng tài khoản hiện có.',
   ACCOUNT_LOCKED: 'Tài khoản của bạn đang bị khóa. Vui lòng liên hệ quản trị viên.',
   CONCURRENCY_CONFLICT: 'Dữ liệu vừa được cập nhật bởi thao tác khác. Vui lòng tải lại trang.',
   CYCLIC_PREREQUISITE: 'Không thể thiết lập vì sẽ tạo vòng lặp kiến thức tiên quyết.',
@@ -112,6 +120,47 @@ export function formatQuestionTypeLabel(type?: string | null): string {
   if (!type) return 'Câu hỏi';
   const key = type.trim().toUpperCase();
   return QUESTION_TYPE_LABELS[key] ?? 'Câu hỏi';
+}
+
+const PATH_ITEM_TYPE_LABELS: Record<string, string> = {
+  REVIEW_MATERIAL: 'Ôn tập học liệu',
+  PRACTICE_QUIZ: 'Luyện tập trắc nghiệm',
+  REMEDIAL_ASSIGNMENT: 'Bài tập bổ trợ',
+  REINFORCE: 'Củng cố nền tảng',
+  ADD: 'Bước học tiếp theo',
+};
+
+const SCHEDULE_EVENT_TYPE_LABELS: Record<string, string> = {
+  QUIZ_WINDOW: 'Bài kiểm tra',
+  ASSIGNMENT_DUE: 'Hạn nộp bài tập',
+  STUDY_PLAN: 'Lịch ôn lộ trình',
+  REVIEW_REMINDER: 'Nhắc ôn chống quên',
+};
+
+const LEARNING_ITEM_STATUS_LABELS: Record<string, string> = {
+  TODO: 'Chưa học',
+  IN_PROGRESS: 'Đang học',
+  DONE: 'Hoàn thành',
+  COMPLETED: 'Hoàn thành',
+  SKIPPED: 'Đã bỏ qua',
+};
+
+export function formatLearningItemStatusLabel(status?: string | null): string {
+  if (!status) return 'Chưa học';
+  const key = status.trim().toUpperCase();
+  return LEARNING_ITEM_STATUS_LABELS[key] ?? 'Chưa học';
+}
+
+export function formatPathItemTypeLabel(type?: string | null): string {
+  if (!type) return 'Hoạt động học tập';
+  const key = type.trim().toUpperCase();
+  return PATH_ITEM_TYPE_LABELS[key] ?? 'Hoạt động học tập';
+}
+
+export function formatScheduleEventTypeLabel(type?: string | null): string {
+  if (!type) return 'Sự kiện học tập';
+  const key = type.trim().toUpperCase();
+  return SCHEDULE_EVENT_TYPE_LABELS[key] ?? 'Sự kiện học tập';
 }
 
 export function formatMaterialTypeLabel(type?: string | null): string {

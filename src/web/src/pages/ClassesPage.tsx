@@ -23,6 +23,7 @@ export function ClassesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
 
+  const [requireApproval, setRequireApproval] = useState(false);
   const [subjectId, setSubjectId] = useState('');
   const [className, setClassName] = useState('');
   const [classDesc, setClassDesc] = useState('');
@@ -43,7 +44,7 @@ export function ClassesPage() {
   const teaching = allClasses.filter((c) => c.ownerTeacherId === user?.id);
   const activeOwnedCount = teaching.filter((c) => c.status === 'ACTIVE').length;
   const learning = allClasses.filter((c) => c.ownerTeacherId !== user?.id);
-  const isTeacherAccount = user?.sysRole === 'ADMIN' || teaching.length > 0;
+  const isTeacherAccount = user?.sysRole === 'ADMIN' || user?.sysRole === 'TEACHER';
 
   const createMut = useMutation({
     mutationFn: (body: Schemas['CreateClassRequest']) =>
@@ -56,6 +57,7 @@ export function ClassesPage() {
       setCreateOpen(false);
       setClassName('');
       setClassDesc('');
+      setRequireApproval(false);
       void qc.invalidateQueries({ queryKey: ['classes', 'mine'] });
     },
     onError: (err) => {
@@ -91,7 +93,7 @@ export function ClassesPage() {
       setFormErr('Vui lòng chọn môn học.');
       return;
     }
-    createMut.mutate({ subjectId: chosenSubj, name: className.trim(), description: classDesc.trim() || null });
+    createMut.mutate({ requireApproval, subjectId: chosenSubj, name: className.trim(), description: classDesc.trim() || null });
   };
 
   const onJoinSubmit = (e: React.FormEvent) => {
@@ -107,13 +109,13 @@ export function ClassesPage() {
           <h1 className="text-2xl font-bold text-[#0F172A]">Lớp học của tôi</h1>
           <p className="mt-1 text-sm text-[#475569]">
             {isTeacherAccount
-              ? `Bạn có thể đồng thời làm giáo viên ở lớp mình tạo (${activeOwnedCount}/5 lớp đang hoạt động) và học sinh ở lớp khác.`
+              ? 'Tạo lớp và quản lý các lớp bạn phụ trách.'
               : 'Tham gia lớp học bằng mã lớp do giáo viên cung cấp.'}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button
+          {!isTeacherAccount && <Button
             variant="secondary"
             onClick={() => {
               setFormErr(null);
@@ -122,7 +124,7 @@ export function ClassesPage() {
           >
             <KeyRound className="h-4 w-4" aria-hidden="true" />
             Tham gia bằng mã lớp
-          </Button>
+          </Button>}
           {isTeacherAccount && (
             <Button
               onClick={() => {
@@ -138,6 +140,16 @@ export function ClassesPage() {
         </div>
       </div>
 
+      {classesQuery.data && (
+        <dl className="flex divide-x divide-slate-200 rounded-xl border border-slate-200 bg-white py-4 text-sm text-slate-600">
+          <div className="flex-1 px-5"><dt>{isTeacherAccount ? 'Lớp đang dạy' : 'Lớp đang học'}</dt>
+            <dd className="text-2xl font-bold text-blue-700">{isTeacherAccount ? activeOwnedCount : learning.filter(c => c.status === 'ACTIVE').length}</dd>
+          </div>
+          <div className="flex-1 px-5"><dt>{isTeacherAccount ? 'Hạn mức lớp' : 'Lớp lưu trữ'}</dt>
+            <dd className="text-2xl font-bold text-slate-900">{isTeacherAccount ? activeOwnedCount + ' / 5' : learning.filter(c => c.status === 'ARCHIVED').length}</dd>
+          </div>
+        </dl>
+      )}
       {classesQuery.isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Skeleton className="h-36" />
@@ -192,7 +204,7 @@ export function ClassesPage() {
             </section>
           )}
 
-          <section aria-labelledby="learning-heading" className="space-y-3">
+          {!isTeacherAccount && <section aria-labelledby="learning-heading" className="space-y-3">
             <h2 id="learning-heading" className="text-base font-semibold text-[#0F172A]">
               Lớp tôi đang học ({learning.length})
             </h2>
@@ -231,7 +243,7 @@ export function ClassesPage() {
                 ))}
               </div>
             )}
-          </section>
+          </section>}
         </>
       )}
 
@@ -276,6 +288,10 @@ export function ClassesPage() {
             placeholder="Toán 10A1 - Học kỳ I…"
             required
           />
+          <label className="flex items-start gap-2 text-sm">
+            <input className="mt-1" type="checkbox" checked={requireApproval} onChange={e => setRequireApproval(e.target.checked)} />
+            Yêu cầu duyệt thành viên khi tham gia bằng mã lớp
+          </label>
           <Textarea
             label="Mô tả ngắn"
             name="classDesc"

@@ -1,11 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
 import { formatQuestionTypeLabel } from '../lib/displayLabels';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
-import type { ClassItemDto } from '../components/layout/AppShell';
 import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../components/ui/Primitives';
 import { Modal } from '../components/ui/Modal';
 
@@ -18,22 +17,6 @@ export function QuestionBankPage() {
   const isAdmin = user?.sysRole === 'ADMIN';
   const pushToast = useToastStore((s) => s.push);
   const qc = useQueryClient();
-
-  const classesQuery = useQuery({
-    queryKey: ['classes', 'mine'],
-    queryFn: () => apiFetch<ClassItemDto[]>('/api/v1/classes'),
-    enabled: Boolean(user) && !isAdmin,
-  });
-
-  const teachingSubjectIds = useMemo(() => {
-    const set = new Set<string>();
-    for (const c of classesQuery.data ?? []) {
-      if (c.ownerTeacherId === user?.id && c.status === 'ACTIVE') {
-        set.add(c.subjectId);
-      }
-    }
-    return set;
-  }, [classesQuery.data, user?.id]);
 
   const [subjectId, setSubjectId] = useState('');
   const [topicModal, setTopicModal] = useState(false);
@@ -65,11 +48,7 @@ export function QuestionBankPage() {
     queryFn: () => apiFetch<SubjectDto[]>('/api/v1/subjects'),
   });
 
-  const availableSubjects = useMemo(() => {
-    const all = subjectsQuery.data ?? [];
-    if (isAdmin) return all;
-    return all.filter((s) => teachingSubjectIds.has(s.id));
-  }, [subjectsQuery.data, isAdmin, teachingSubjectIds]);
+  const availableSubjects = isAdmin || user?.sysRole === 'TEACHER' ? subjectsQuery.data ?? [] : [];
 
   const activeSubjectId =
     subjectId && availableSubjects.some((s) => s.id === subjectId)
@@ -209,7 +188,7 @@ export function QuestionBankPage() {
       <div className="flex items-start gap-2.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-3.5 text-xs text-[#1E3A8A]">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <span>
-          Phạm vi bảo mật đề thi: chỉ hiển thị câu hỏi <strong>PRIVATE</strong> do bạn tạo hoặc câu hỏi mẫu <strong>SHARED</strong> từ Quản trị viên trong các môn bạn đang giảng dạy.
+          {isAdmin ? 'Bạn có thể quản lý câu hỏi của tất cả giáo viên.' : <>Bạn có thể sử dụng câu hỏi <strong>Riêng tư</strong> do mình tạo và câu hỏi <strong>Dùng chung</strong> do quản trị viên cung cấp.</>}
         </span>
       </div>
 
@@ -270,20 +249,20 @@ export function QuestionBankPage() {
                       <Badge tone="info">{formatQuestionTypeLabel(q.type)}</Badge>
                       <Badge tone="neutral">Độ khó {q.difficulty}</Badge>
                       <Badge tone={q.visibility === 'SHARED' ? 'success' : 'neutral'}>
-                        {q.visibility === 'SHARED' ? 'SHARED (Hệ thống)' : 'PRIVATE'}
+                        {q.visibility === 'SHARED' ? 'Dùng chung' : 'Riêng tư'}
                       </Badge>
                       <span className="font-mono-num text-xs text-[#64748B]">v{q.version}</span>
                     </div>
                     <p className="mt-2 text-sm text-[#0F172A]">{q.content}</p>
                   </div>
-                  <button
+                  {(isAdmin || q.createdBy === user?.id) && (<button
                     type="button"
                     aria-label="Lưu trữ câu hỏi"
                     onClick={() => archiveMut.mutate(q.id)}
                     className="rounded-lg p-2 text-[#B91C1C] hover:bg-[#FEF2F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  </button>)}
                 </div>
               ))}
             </div>

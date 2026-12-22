@@ -1,3 +1,4 @@
+import { formatRoleLabel, formatStatusLabel } from '../lib/displayLabels';
 import React, { useState } from 'react';
 import { apiFetch, isApiError } from '../lib/api-client';
 import { useAuthStore, type AuthUser } from '../stores/authStore';
@@ -51,8 +52,8 @@ export function ProfilePage() {
       >
         <div className="flex flex-wrap items-center gap-2 border-b border-[#E2E8F0] pb-4">
           <span className="text-sm font-medium text-[#334155]">Vai trò hệ thống:</span>
-          <Badge tone={user.sysRole === 'ADMIN' ? 'info' : 'neutral'}>{user.sysRole}</Badge>
-          <Badge tone={user.status === 'ACTIVE' ? 'success' : 'danger'}>{user.status}</Badge>
+          <Badge tone={user.sysRole === 'ADMIN' ? 'info' : 'neutral'}>{formatRoleLabel(user.sysRole)}</Badge>
+          <Badge tone={user.status === 'ACTIVE' ? 'success' : 'danger'}>{formatStatusLabel(user.status)}</Badge>
         </div>
 
         <Input
