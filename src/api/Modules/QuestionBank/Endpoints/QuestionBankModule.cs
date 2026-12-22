@@ -109,7 +109,7 @@ public static class QuestionBankModule
             return Results.NoContent();
         }).RequireAuthorization(PolicyNames.RequireAdmin);
 
-        var qGroup = endpoints.MapGroup("/api/v1/questions").WithTags("Questions").RequireAuthorization(PolicyNames.RequireUser);
+        var qGroup = endpoints.MapGroup("/api/v1/questions").WithTags("Questions").RequireAuthorization(PolicyNames.RequireEducator);
 
         qGroup.MapGet("/", async (
             Guid subjectId,

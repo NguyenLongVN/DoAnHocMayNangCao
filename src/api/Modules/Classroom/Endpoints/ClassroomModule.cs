@@ -41,8 +41,7 @@ public static class ClassroomModule
 
         classGroup.MapPost("/", async (CreateClassRequest req, HttpContext http, ClassService svc, CancellationToken ct) =>
         {
-            var isAdmin = string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase);
-            var created = await svc.CreateClassAsync(http.User.GetUserId(), isAdmin, req, ct);
+            var created = await svc.CreateClassAsync(http.User.GetUserId(), http.User.GetSystemRole(), req, ct);
             return Results.Created($"/api/v1/classes/{created.Id}", created);
         }).RequireAuthorization(PolicyNames.RequireUser);
 
@@ -56,8 +55,8 @@ public static class ClassroomModule
             return cls is null ? Results.NotFound() : Results.Ok(cls);
         }).RequireAuthorization(PolicyNames.RequireClassMember);
 
-        classGroup.MapPatch("/{classId:guid}", async (Guid classId, UpdateClassRequest req, ClassService svc, CancellationToken ct) =>
-            Results.Ok(await svc.UpdateClassAsync(classId, req, ct)))
+        classGroup.MapPatch("/{classId:guid}", async (Guid classId, UpdateClassRequest req, HttpContext http, ClassService svc, CancellationToken ct) =>
+            Results.Ok(await svc.UpdateClassAsync(classId, http.User.GetUserId(), req, ct)))
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         classGroup.MapPost("/{classId:guid}/join-code/rotate", async (Guid classId, ClassService svc, CancellationToken ct) =>
@@ -65,7 +64,7 @@ public static class ClassroomModule
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         classGroup.MapPost("/join", async (JoinClassRequest req, HttpContext http, ClassService svc, CancellationToken ct) =>
-            Results.Ok(await svc.JoinByCodeAsync(http.User.GetUserId(), req.JoinCode, ct)))
+            Results.Ok(await svc.JoinByCodeAsync(http.User.GetUserId(), http.User.GetSystemRole(), req.JoinCode, ct)))
             .RequireAuthorization(PolicyNames.RequireUser);
 
         classGroup.MapGet("/{classId:guid}/members", async (Guid classId, HttpContext http, ClassService svc, CancellationToken ct) =>

@@ -74,14 +74,17 @@ internal sealed class QuestionBankService(
 
         var id = Guid.NewGuid();
         var code = req.Code.Trim().ToUpperInvariant();
-        await conn.ExecuteAsync(new CommandDefinition(
+        if (code.Length > 32 || req.Name.Trim().Length > 120)
+            throw new BadRequestException("Mã môn tối đa 32 ký tự, tên môn tối đa 120 ký tự.");
+        var inserted = await conn.ExecuteAsync(new CommandDefinition(
             """
             INSERT INTO subjects (id, code, name, description, is_active, created_at, updated_at)
-            VALUES (@Id, @Code, @Name, @Description, true, now(), now());
+            VALUES (@Id, @Code, @Name, @Description, true, now(), now()) ON CONFLICT (code) DO NOTHING;
             """,
             new { Id = id, Code = code, Name = req.Name.Trim(), req.Description },
             cancellationToken: ct));
 
+        if (inserted == 0) throw new ConflictException("Mã môn đã tồn tại.", "SUBJECT_ALREADY_EXISTS");
         return new { id, code, name = req.Name.Trim(), req.Description, isActive = true };
     }
 
@@ -244,8 +247,6 @@ internal sealed class QuestionBankService(
         bool isAdmin,
         CancellationToken ct)
     {
-        await EnsureAdminOrActiveTeacherAsync(callerId, isAdmin, subjectId, ct);
-
         if (isAdmin)
         {
             return await db.Questions.AsNoTracking()
@@ -286,8 +287,6 @@ internal sealed class QuestionBankService(
 
     public async Task<Question> CreateQuestionAsync(Guid userId, bool isAdmin, CreateQuestionRequest req, CancellationToken ct)
     {
-        await EnsureAdminOrActiveTeacherAsync(userId, isAdmin, req.SubjectId, ct);
-
         var type = ValidateQuestionPayload(req.Type, req.Difficulty, req.AcceptedAnswers, req.GradingRubric, req.Options, req.Topics);
 
         var visibility = isAdmin && string.Equals(req.Visibility?.Trim(), "SHARED", StringComparison.OrdinalIgnoreCase)
@@ -350,7 +349,6 @@ internal sealed class QuestionBankService(
         var q = await db.Questions.FirstOrDefaultAsync(x => x.Id == questionId && x.Status == "ACTIVE", ct)
                 ?? throw new NotFoundException("Question not found.");
 
-        await EnsureAdminOrActiveTeacherAsync(callerId, isAdmin, q.SubjectId, ct);
         if (!isAdmin && q.CreatedBy != callerId)
             throw new ForbiddenException("You can only modify questions you created.");
 
@@ -423,7 +421,6 @@ internal sealed class QuestionBankService(
         var q = await db.Questions.FirstOrDefaultAsync(x => x.Id == questionId, ct)
                 ?? throw new NotFoundException("Question not found.");
 
-        await EnsureAdminOrActiveTeacherAsync(callerId, isAdmin, q.SubjectId, ct);
         if (!isAdmin && q.CreatedBy != callerId)
             throw new ForbiddenException("You can only archive questions you created.");
 

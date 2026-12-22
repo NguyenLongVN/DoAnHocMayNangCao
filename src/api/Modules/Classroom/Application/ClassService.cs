@@ -12,8 +12,8 @@ using StackExchange.Redis;
 
 namespace Modules.Classroom.Application;
 
-public sealed record CreateClassRequest(Guid SubjectId, string Name, string? Description, JsonElement? Settings);
-public sealed record UpdateClassRequest(string Name, string? Description, string Status, JsonElement? Settings, int RowVersion);
+public sealed record CreateClassRequest(Guid SubjectId, string Name, string? Description, JsonElement? Settings, bool? RequireApproval = null);
+public sealed record UpdateClassRequest(string? Name, string? Description, string? Status, JsonElement? Settings, int RowVersion, bool? RequireApproval = null);
 public sealed record JoinClassRequest(string JoinCode);
 public sealed record UpdateMemberRequest(string Action); // APPROVE | REJECT | REMOVE | LEAVE
 
@@ -36,21 +36,11 @@ internal sealed class ClassService(
     private const int MaxActiveClassesPerTeacher = 5;
     private const int MaxJoinFailuresPerHour = 10;
 
-    public async Task<ClassroomClass> CreateClassAsync(Guid teacherId, bool isAdmin, CreateClassRequest req, CancellationToken ct)
+    public async Task<ClassroomClass> CreateClassAsync(Guid teacherId, string role, CreateClassRequest req, CancellationToken ct)
     {
+        if (role is not ("TEACHER" or "ADMIN")) throw new ForbiddenException();
         if (string.IsNullOrWhiteSpace(req.Name))
             throw new BadRequestException("Class name is required.");
-
-        if (!isAdmin)
-        {
-            var isEnrolledStudentOnly =
-                await db.ClassMembers.AsNoTracking()
-                    .AnyAsync(m => m.UserId == teacherId && m.Status == "ACTIVE" && m.Role == "STUDENT", ct)
-                && !await db.Classes.AsNoTracking().AnyAsync(c => c.OwnerTeacherId == teacherId, ct);
-
-            if (isEnrolledStudentOnly)
-                throw new ForbiddenException("Tài khoản học sinh không có quyền tạo lớp học mới.");
-        }
 
         var subjectExists = await db.Subjects.AnyAsync(s => s.Id == req.SubjectId && s.IsActive, ct);
         if (!subjectExists)
@@ -88,7 +78,7 @@ internal sealed class ClassService(
             Name = req.Name.Trim(),
             Description = req.Description?.Trim(),
             Status = "ACTIVE",
-            Settings = settingsJson,
+            Settings = WithApproval(settingsJson, req.RequireApproval),
             RowVersion = 1
         };
         db.Classes.Add(cls);
@@ -120,24 +110,27 @@ internal sealed class ClassService(
         ).ToListAsync(ct);
     }
 
-    public async Task<ClassroomClass> UpdateClassAsync(Guid classId, UpdateClassRequest req, CancellationToken ct)
+    public async Task<ClassroomClass> UpdateClassAsync(Guid classId, Guid actorId, UpdateClassRequest req, CancellationToken ct)
     {
         var cls = await db.Classes.FirstOrDefaultAsync(c => c.Id == classId, ct)
                   ?? throw new NotFoundException("Class not found.");
 
+        if (cls.OwnerTeacherId != actorId && (req.Settings.HasValue || req.RequireApproval.HasValue))
+            throw new ForbiddenException();
         if (req.RowVersion != cls.RowVersion)
             throw new ConflictException("Concurrency conflict on class.", ErrorCode.ConcurrencyConflict);
 
-        var status = req.Status.Trim().ToUpperInvariant();
+        var status = (req.Status ?? cls.Status).Trim().ToUpperInvariant();
         if (status is not ("ACTIVE" or "ARCHIVED"))
             throw new BadRequestException("status must be ACTIVE or ARCHIVED.");
 
         db.Entry(cls).Property(x => x.RowVersion).OriginalValue = req.RowVersion;
         cls.Name = string.IsNullOrWhiteSpace(req.Name) ? cls.Name : req.Name.Trim();
-        cls.Description = req.Description?.Trim();
+        if (req.Name != null || req.Description != null) cls.Description = req.Description?.Trim();
         cls.Status = status;
         if (req.Settings.HasValue)
             cls.Settings = NormalizeSettingsJson(req.Settings.Value);
+        cls.Settings = WithApproval(cls.Settings, req.RequireApproval);
 
         await db.SaveChangesAsync(ct);
         return cls;
@@ -155,8 +148,9 @@ internal sealed class ClassService(
         return new { cls.Id, cls.JoinCode, cls.JoinCodeExpiresAt };
     }
 
-    public async Task<ClassMember> JoinByCodeAsync(Guid userId, string rawCode, CancellationToken ct)
+    public async Task<ClassMember> JoinByCodeAsync(Guid userId, string role, string rawCode, CancellationToken ct)
     {
+        if (role != "STUDENT") throw new ForbiddenException();
         var cache = redis.GetDatabase();
         var rateKey = $"ratelimit:join_fail:{userId}";
         var currentFails = (int?)await cache.StringGetAsync(rateKey) ?? 0;
@@ -334,6 +328,14 @@ internal sealed class ClassService(
             !root.TryGetProperty("show_correct_answers", out var sca) || sca.GetBoolean(),
             root.TryGetProperty("ai_auto_approve", out var aaa) && aaa.GetBoolean(),
             root.TryGetProperty("ai_daily_quota", out var adq) ? adq.GetInt32() : 50);
+    }
+
+    private static string WithApproval(string json, bool? approval)
+    {
+        if (approval is null) return json;
+        var settings = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        settings["require_approval"] = approval.Value;
+        return settings.ToJsonString();
     }
 
     private static string NormalizeSettingsJson(JsonElement input)
