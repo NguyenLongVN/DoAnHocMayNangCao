@@ -206,7 +206,7 @@ internal sealed partial class MaterialAndAssignmentService(
     public async Task<object> SuggestMaterialTopicsAsync(Guid classId, SuggestMaterialTopicsRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.MaterialTitle))
-            throw new BadRequestException("MaterialTitle is required.");
+            throw new BadRequestException("Vui lòng nhập tiêu đề học liệu.");
 
         var cls = await db.Classes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == classId, ct)
                   ?? throw new NotFoundException("Class not found.");
@@ -262,9 +262,12 @@ internal sealed partial class MaterialAndAssignmentService(
             };
         }
 
-        var description = string.IsNullOrWhiteSpace(req.MaterialDescription)
-            ? req.MaterialTitle.Trim()
+        var rawTitle = req.MaterialTitle.Trim();
+        var safeTitle = rawTitle.Length > 250 ? rawTitle[..250] : rawTitle;
+        var rawDescription = string.IsNullOrWhiteSpace(req.MaterialDescription)
+            ? safeTitle
             : req.MaterialDescription.Trim();
+        var safeDescription = rawDescription.Length > 1500 ? rawDescription[..1500] : rawDescription;
 
         var token = configuration["AiService:InternalToken"] ?? "dev_internal_ai_key";
         try
@@ -274,8 +277,8 @@ internal sealed partial class MaterialAndAssignmentService(
             httpReq.Headers.Add("X-Service-Token", token);
             httpReq.Content = JsonContent.Create(new
             {
-                material_title = req.MaterialTitle.Trim(),
-                material_description = description,
+                material_title = safeTitle,
+                material_description = safeDescription,
                 subject_name = subject.Name,
                 available_topics = availableTopics
             });

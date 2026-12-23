@@ -532,12 +532,12 @@ def build_phase3_fallback_recommendation(
         ordered_ids = [t["topic_id"] for t in topics[:3]] if maintenance_only else [topics[0]["topic_id"]]
 
     strengths = [
-        f"Đã nắm vững chủ đề {t['name']} (mastery={t['mastery']}, confidence={t['confidence']})."
+        f"Đã nắm vững chủ đề {t['name']} (mức độ nắm vững {round(float(t['mastery']) * 100)}%, độ tin cậy {round(float(t['confidence']) * 100)}%)."
         for t in topics
         if t.get("status") == "STRONG"
     ]
     insufficient_notes = [
-        f"Chủ đề {t.get('name', t.get('topic_name', ''))} chưa đủ dữ liệu quan sát (confidence={t.get('confidence', t.get('confidence_level', 0))}); cần thực hiện thêm bài đánh giá để xác định năng lực."
+        f"Chủ đề {t.get('name', t.get('topic_name', ''))} chưa đủ dữ liệu quan sát (độ tin cậy {round(float(t.get('confidence', t.get('confidence_level', 0))) * 100)}%); cần thực hiện thêm bài đánh giá để xác định năng lực."
         for t in (insufficient_list if insufficient_list else [x for x in topics if x.get("status") == "INSUFFICIENT_DATA"])
     ]
 
@@ -548,6 +548,8 @@ def build_phase3_fallback_recommendation(
         status = t.get("status", "GAP")
         mats = materials_by_topic.get(tid, [])
         pracs = practice_by_topic.get(tid, [])
+        m_pct = round(float(t.get("mastery", 0)) * 100)
+        c_pct = round(float(t.get("confidence", 0)) * 100)
 
         if status == "INSUFFICIENT_DATA":
             recs.append(
@@ -556,15 +558,15 @@ def build_phase3_fallback_recommendation(
                     recommendation_type="DIAGNOSTIC_ASSESSMENT",
                     learning_objective=f"Thu thập thêm dữ liệu đánh giá năng lực cho chủ đề {t_name}.",
                     explanation=(
-                        f"Chủ đề {t_name} hiện chưa đủ dữ liệu đánh giá (confidence={t.get('confidence', 0)}), "
-                        "nên chưa thể kết luận lỗ hổng kiến thức và cần đánh giá bổ sung."
+                        f"Chủ đề {t_name} hiện chưa đủ dữ liệu đánh giá (độ tin cậy {c_pct}%), "
+                        "nên chưa thể kết luận lỗ hổng kiến thức và cần làm thêm câu hỏi chẩn đoán."
                     ),
                     recommended_activities=[
                         f"Hoàn thành bài kiểm tra chẩn đoán ngắn về chủ đề {t_name}.",
                         f"Xem lướt học liệu giới thiệu của chủ đề {t_name} nếu cần nhớ lại khái niệm.",
                     ],
                     estimated_difficulty="BASIC",
-                    completion_criteria=f"Hoàn thành ít nhất 3 câu hỏi đa dạng về {t_name} để đạt độ tin cậy tối thiểu 0.30.",
+                    completion_criteria=f"Hoàn thành ít nhất 3 câu hỏi đa dạng về {t_name} để đạt độ tin cậy tối thiểu 30%.",
                     suggested_assessment=f"Làm 1 bài luyện tập ngắn (3–5 câu cơ bản) cho chủ đề {t_name}.",
                     estimated_minutes=15,
                     material_ids=mats,
@@ -580,15 +582,15 @@ def build_phase3_fallback_recommendation(
                     recommendation_type="MAINTENANCE",
                     learning_objective=f"Duy trì mức thành thạo và mở rộng vận dụng cho chủ đề {t_name}.",
                     explanation=(
-                        f"Chủ đề {t_name} đã đạt mức nắm vững tốt (mastery={t.get('mastery', 0)}, "
-                        f"confidence={t.get('confidence', 0)}); chỉ cần ôn tập duy trì định kỳ để tránh suy giảm ghi nhớ."
+                        f"Chủ đề {t_name} đã đạt mức nắm vững tốt ({m_pct}%, độ tin cậy {c_pct}%); "
+                        "chỉ cần ôn tập duy trì định kỳ để tránh suy giảm ghi nhớ."
                     ),
                     recommended_activities=[
                         f"Luyện tập thêm bài toán vận dụng nâng cao của chủ đề {t_name}.",
                         f"Ôn nhanh trọng tâm chủ đề {t_name} theo chu kỳ hàng tuần.",
                     ],
                     estimated_difficulty="ADVANCED",
-                    completion_criteria=f"Duy trì mastery ≥ 0.80 qua các lần kiểm tra định kỳ ở chủ đề {t_name}.",
+                    completion_criteria=f"Duy trì mức độ nắm vững từ 80% trở lên qua các lần kiểm tra định kỳ ở chủ đề {t_name}.",
                     suggested_assessment=f"Thực hiện 1 lượt ôn tập nhanh (3 câu nâng cao) cho chủ đề {t_name}.",
                     estimated_minutes=15,
                     material_ids=mats,
@@ -599,17 +601,15 @@ def build_phase3_fallback_recommendation(
 
         if tid in root_gap_map:
             explanation = root_gap_map[tid].get("reason") or (
-                f"Chủ đề {t_name} là lỗ hổng kiến thức nền tảng (mastery={t.get('mastery', 0)}, "
-                f"confidence={t.get('confidence', 0)}) cần ưu tiên củng cố trước."
+                f"Chủ đề {t_name} là kiến thức nền tảng đang còn yếu (mức độ nắm vững {m_pct}%, độ tin cậy {c_pct}%), cần ưu tiên củng cố trước."
             )
         elif tid in down_gap_map:
             explanation = down_gap_map[tid].get("reason") or (
-                f"Chủ đề {t_name} đang ở mức GAP (mastery={t.get('mastery', 0)}) và chịu ảnh hưởng từ chủ đề tiên quyết."
+                f"Chủ đề {t_name} đang chưa vững ({m_pct}%) và chịu ảnh hưởng từ kiến thức tiên quyết."
             )
         else:
             explanation = (
-                f"Chủ đề {t_name} đang ở mức chưa vững (mastery={t.get('mastery', 0)}, "
-                f"confidence={t.get('confidence', 0)}), cần luyện tập thêm để đạt mức thành thạo."
+                f"Chủ đề {t_name} đang ở mức chưa vững ({m_pct}%, độ tin cậy {c_pct}%), cần luyện tập thêm để đạt mức thành thạo."
             )
 
         rec_type: Literal["REMEDIAL_GAP", "REINFORCE_SHAKY", "DIAGNOSTIC_ASSESSMENT", "MAINTENANCE"] = (

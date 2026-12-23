@@ -193,7 +193,7 @@ export function QuestionBankPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <section className="rounded-xl border border-[#E2E8F0] bg-white p-4">
+        <section className="min-w-0 rounded-xl border border-[#E2E8F0] bg-white p-4">
           <h2 className="text-sm font-semibold text-[#0F172A]">Cây chủ đề ({(topicsQuery.data ?? []).length})</h2>
           {topicsQuery.isLoading ? (
             <Skeleton className="mt-3 h-32 w-full" />
@@ -204,18 +204,18 @@ export function QuestionBankPage() {
               {(topicsQuery.data ?? []).map((t) => (
                 <li
                   key={t.id}
-                  style={{ paddingLeft: `${(t.depth - 1) * 14}px` }}
-                  className="flex items-center justify-between rounded-md px-2 py-1 hover:bg-[#F8FAFC]"
+                  style={{ paddingLeft: `${Math.min(t.depth - 1, 3) * 12}px` }}
+                  className="flex min-w-0 items-center justify-between gap-2 rounded-md px-2 py-1 hover:bg-[#F8FAFC]"
                 >
-                  <span className="truncate text-[#0F172A]">{t.name}</span>
-                  <span className="font-mono-num text-[11px] text-[#64748B]">Mức {t.depth}</span>
+                  <span className="min-w-0 flex-1 truncate text-[#0F172A]" title={t.name}>{t.name}</span>
+                  <span className="shrink-0 font-mono-num text-[11px] text-[#64748B]">Mức {t.depth}</span>
                 </li>
               ))}
             </ul>
           )}
         </section>
 
-        <section className="space-y-4 lg:col-span-2">
+        <section className="min-w-0 space-y-4 lg:col-span-2">
           <div className="flex flex-wrap gap-2">
             <div className="flex-1 min-w-[200px]">
               <Input label="Tìm nội dung câu hỏi" value={qSearch} onChange={(e) => setQSearch(e.target.value)} placeholder="Nhập từ khóa…" />
@@ -229,9 +229,9 @@ export function QuestionBankPage() {
                 className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm"
               >
                 <option value="ALL">Tất cả</option>
-                <option value="SINGLE">SINGLE</option>
-                <option value="MULTI">MULTI</option>
-                <option value="SHORT">SHORT</option>
+                <option value="SINGLE">Trắc nghiệm 1 đáp án</option>
+                <option value="MULTI">Trắc nghiệm nhiều đáp án</option>
+                <option value="SHORT">Tự luận ngắn</option>
               </select>
             </div>
           </div>
