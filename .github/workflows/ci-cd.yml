@@ -9,6 +9,28 @@ on:
 jobs:
   backend-build-test:
     runs-on: ubuntu-latest
+    env:
+      TEST_DB_CONNECTION: "Host=127.0.0.1;Port=5432;Database=aiclassroom_it_test;Username=aiclassroom;Password=ci_pg_pwd"
+      TEST_REDIS_CONNECTION: "127.0.0.1:6379,defaultDatabase=6,abortConnect=false"
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: aiclassroom_it_test
+          POSTGRES_USER: aiclassroom
+          POSTGRES_PASSWORD: ci_pg_pwd
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aiclassroom -d aiclassroom_it_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -16,7 +38,7 @@ jobs:
           dotnet-version: "8.0.x"
       - run: dotnet restore src/api/Api.Host/Api.Host.csproj
       - run: dotnet build src/api/Api.Host/Api.Host.csproj --no-restore
-      - run: dotnet build tests/Api.IntegrationTests/Api.IntegrationTests.csproj
+      - run: dotnet test tests/Api.IntegrationTests/Api.IntegrationTests.csproj
 
   ai-service-test:
     runs-on: ubuntu-latest
@@ -38,7 +60,7 @@ jobs:
       - working-directory: src/web
         run: |
           npm ci
-          npx tsc --noEmit
+          npx tsc -b
           npm test -- --run
           npm run build
 

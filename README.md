@@ -8,10 +8,10 @@ Hệ thống hỗ trợ quản lý lớp học, ngân hàng câu hỏi gắn ch�
 
 | Thành phần | Công nghệ | Đường dẫn | Cổng mặc định |
 |---|---|---|---|
-| **Frontend** | React + TypeScript + Vite + Tailwind CSS | [`src/web`](file:///e:/nam4/DA-hocmay/src/web) | `5173` (dev) |
-| **Backend API** | ASP.NET Core (.NET 8.0) + EF Core + Dapper + Hangfire | [`src/api`](file:///e:/nam4/DA-hocmay/src/api) | `5000` (host) → `8080` |
-| **AI Service** | Python + FastAPI | [`src/ai-service`](file:///e:/nam4/DA-hocmay/src/ai-service) | `8000` |
-| **AI Worker** | Celery Worker (Redis Broker/Backend) | [`src/ai-service`](file:///e:/nam4/DA-hocmay/src/ai-service) | — |
+| **Frontend** | React + TypeScript + Vite + Tailwind CSS | [`src/web`](./src/web) | `5173` (dev) |
+| **Backend API** | ASP.NET Core (.NET 8.0) + EF Core + Dapper + Hangfire | [`src/api`](./src/api) | `5000` (host) → `8080` |
+| **AI Service** | Python + FastAPI | [`src/ai-service`](./src/ai-service) | `8000` |
+| **AI Worker** | Celery Worker (Redis Broker/Backend) | [`src/ai-service`](./src/ai-service) | — |
 | **Database** | PostgreSQL 16 | Docker `postgres` | `5434` (host) → `5432` |
 | **Cache & Queue** | Redis | Docker `redis` | `6379` |
 
@@ -34,7 +34,7 @@ Học sinh nộp bài
 
 ## 2. Tham số BKT Production Baseline (Đang khóa cố định)
 
-Cấu hình tại [`src/ai-service/app/config.py`](file:///e:/nam4/DA-hocmay/src/ai-service/app/config.py):
+Cấu hình tại [`src/ai-service/app/config.py`](./src/ai-service/app/config.py):
 
 | Tham số | Ý nghĩa | Giá trị |
 |---|---|---:|
@@ -48,6 +48,16 @@ Cấu hình tại [`src/ai-service/app/config.py`](file:///e:/nam4/DA-hocmay/src
 > **Lưu ý:** Không tự ý thay đổi bộ tham số này khi chưa có dữ liệu học sinh thực tế đủ lớn và phê duyệt chính thức.
 
 ---
+
+### Kết quả thực nghiệm trên tập kiểm thử
+
+| Giai đoạn | Dữ liệu | Mô hình | NLL ↓ | AUC ↑ | ECE ↓ |
+|---|---|---|---:|---:|---:|
+| [Phase 5](./experiments/phase5/outputs/stage_5/final_evaluation/real_vs_baseline_summary.json) | ASSISTments 2015 | BKT4 B1, cố định P(F) = 0 | 0,547662 | 0,662612 | 0,007369 |
+| [Phase 7](./experiments/phase7/results/phase7_4/bkt5_final_eval/final_test_comparison.csv) | ASSISTments 2012–2013 | BKT4 đối chứng | 0,578602 | 0,658000 | 0,017941 |
+| [Phase 7](./experiments/phase7/results/phase7_4/bkt5_final_eval/final_test_comparison.csv) | ASSISTments 2012–2013 | BKT5, ước lượng P(F) = 0,002559 | 0,576100 | 0,663791 | 0,012043 |
+
+Hai giai đoạn dùng các bộ dữ liệu khác nhau. Trên cùng tập kiểm thử Phase 7, BKT5 cải thiện cả ba chỉ số so với BKT4. Kết quả nghiên cứu này chưa thay đổi tham số vận hành ở mục 2.
 
 ## 3. Cấu trúc thư mục chính
 
@@ -101,7 +111,7 @@ Mở trình duyệt tại: **`http://localhost:5173/`**
 
 ## 5. Hướng dẫn chạy bộ kiểm thử tự động
 
-Chi tiết từng kịch bản kiểm thử thủ công & tự động xem tại: **[TESTING_HANDOVER_SCENARIOS.md](file:///e:/nam4/DA-hocmay/docs/TESTING_HANDOVER_SCENARIOS.md)**.
+Chi tiết từng kịch bản kiểm thử thủ công & tự động xem tại: **[TESTING_HANDOVER_SCENARIOS.md](./docs/TESTING_HANDOVER_SCENARIOS.md)**.
 
 ### Tóm tắt lệnh kiểm thử nhanh
 
@@ -133,6 +143,6 @@ Chi tiết từng kịch bản kiểm thử thủ công & tự động xem tại
 
 ## 6. Tài liệu nghiệm thu tham khảo
 
-- Báo cáo tổng hợp gần nhất: [TARGETED_FINAL_FIXES_VERIFICATION_REPORT.md](file:///e:/nam4/DA-hocmay/docs/verification/TARGETED_FINAL_FIXES_VERIFICATION_REPORT.md)
-- Báo cáo chuẩn hóa hiển thị tiếng Việt Frontend: [FRONTEND_USER_FRIENDLY_DISPLAY_REPORT.md](file:///e:/nam4/DA-hocmay/docs/verification/FRONTEND_USER_FRIENDLY_DISPLAY_REPORT.md)
-- Báo cáo chuẩn bị triển khai Production (Local Staging): [PRODUCTION_READINESS_AND_DEPLOYMENT_PREPARATION_FINAL_REPORT.md](file:///e:/nam4/DA-hocmay/docs/verification/PRODUCTION_READINESS_AND_DEPLOYMENT_PREPARATION_FINAL_REPORT.md)
+- Báo cáo tổng hợp gần nhất: [TARGETED_FINAL_FIXES_VERIFICATION_REPORT.md](./docs/verification/TARGETED_FINAL_FIXES_VERIFICATION_REPORT.md)
+- Báo cáo chuẩn hóa hiển thị tiếng Việt Frontend: [FRONTEND_USER_FRIENDLY_DISPLAY_REPORT.md](./docs/verification/FRONTEND_USER_FRIENDLY_DISPLAY_REPORT.md)
+- Báo cáo chuẩn bị triển khai Production (Local Staging): [PRODUCTION_READINESS_AND_DEPLOYMENT_PREPARATION_FINAL_REPORT.md](./docs/verification/PRODUCTION_READINESS_AND_DEPLOYMENT_PREPARATION_FINAL_REPORT.md)
