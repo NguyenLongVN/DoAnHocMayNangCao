@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Modules.Classroom.Application;
 using Modules.Classroom.Infrastructure.Configurations;
 
 namespace Api.IntegrationTests;
@@ -124,7 +126,9 @@ public sealed class Step3MaterialsAndQuestionBankTests(TestWebAppFactory factory
         matRes.EnsureSuccessStatusCode();
         var matId = (await matRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
 
-        // Teacher can get presigned download URL
+        // Finish the same scan as the background worker before asserting teacher access.
+        using var scope = factory.Services.CreateScope();
+        await ActivatorUtilities.CreateInstance<MagicBytesScanJob>(scope.ServiceProvider).ScanMaterialAsync(matId);
         var teacherDl = await teacherClient.GetAsync($"/api/v1/materials/{matId}/download");
         Assert.Equal(HttpStatusCode.OK, teacherDl.StatusCode);
 
@@ -146,5 +150,87 @@ public sealed class Step3MaterialsAndQuestionBankTests(TestWebAppFactory factory
         res.EnsureSuccessStatusCode();
         var json = await res.Content.ReadFromJsonAsync<JsonElement>();
         return json.GetProperty("id").GetGuid();
+    }
+
+    [Fact]
+    public async Task GetQuestionById_ReturnsFullDetailForOwnerAndShared_BlocksOtherTeacherPrivate()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var (admin, _, _, _) = await factory.CreateAuthenticatedClientAsync($"qb_adm_{tag}@gmail.com", "ADMIN");
+        var (teacherA, _, _, _) = await factory.CreateAuthenticatedClientAsync($"qb_ta_{tag}@gmail.com", "TEACHER");
+        var (teacherB, _, _, _) = await factory.CreateAuthenticatedClientAsync($"qb_tb_{tag}@gmail.com", "TEACHER");
+
+        await teacherA.PostAsJsonAsync("/api/v1/classes", new { subjectId = SubjectConfiguration.CsSubjectId, name = $"CS Detail A {tag}" });
+        await teacherB.PostAsJsonAsync("/api/v1/classes", new { subjectId = SubjectConfiguration.CsSubjectId, name = $"CS Detail B {tag}" });
+
+        var topicRes = await admin.PostAsJsonAsync("/api/v1/topics", new
+        {
+            subjectId = SubjectConfiguration.CsSubjectId,
+            parentId = (Guid?)null,
+            name = $"DetailTopic-{tag}",
+            slug = $"detail-topic-{tag}"
+        });
+        topicRes.EnsureSuccessStatusCode();
+        var topicId = (await topicRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var qPrivateRes = await teacherA.PostAsJsonAsync("/api/v1/questions", new
+        {
+            subjectId = SubjectConfiguration.CsSubjectId,
+            type = "SINGLE",
+            content = $"Câu hỏi riêng tư {tag}",
+            explanation = "Giải thích chi tiết cho câu riêng tư.",
+            difficulty = 2,
+            options = new[]
+            {
+                new { label = "A", content = "Phương án đúng", isCorrect = true, position = 1 },
+                new { label = "B", content = "Phương án sai", isCorrect = false, position = 2 }
+            },
+            topics = new[] { new { topicId, weight = 1.00m } }
+        });
+        qPrivateRes.EnsureSuccessStatusCode();
+        var qPrivateId = (await qPrivateRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var qSharedRes = await admin.PostAsJsonAsync("/api/v1/questions", new
+        {
+            subjectId = SubjectConfiguration.CsSubjectId,
+            type = "SHORT",
+            content = $"Câu hỏi dùng chung {tag}",
+            explanation = "Dùng mệnh đề HAVING.",
+            difficulty = 1,
+            visibility = "SHARED",
+            acceptedAnswers = new[] { "HAVING" },
+            gradingRubric = new { criteria = "Ghi đúng từ khóa HAVING." },
+            topics = new[] { new { topicId, weight = 1.00m } }
+        });
+        qSharedRes.EnsureSuccessStatusCode();
+        var qSharedId = (await qSharedRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        // Owner sees full detail with canEdit = true
+        var ownerRes = await teacherA.GetAsync($"/api/v1/questions/{qPrivateId}");
+        Assert.Equal(HttpStatusCode.OK, ownerRes.StatusCode);
+        var ownerJson = await ownerRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("SINGLE", ownerJson.GetProperty("questionType").GetString());
+        Assert.True(ownerJson.GetProperty("canEdit").GetBoolean());
+        Assert.False(string.IsNullOrWhiteSpace(ownerJson.GetProperty("subjectName").GetString()));
+        Assert.Equal("Giải thích chi tiết cho câu riêng tư.", ownerJson.GetProperty("explanation").GetString());
+        var ownerOpts = ownerJson.GetProperty("options").EnumerateArray().ToList();
+        Assert.Equal(2, ownerOpts.Count);
+        Assert.Equal("Phương án đúng", ownerOpts[0].GetProperty("text").GetString());
+        Assert.Equal(1, ownerOpts[0].GetProperty("order").GetInt32());
+        Assert.True(ownerOpts[0].GetProperty("isCorrect").GetBoolean());
+        Assert.Equal($"DetailTopic-{tag}", ownerJson.GetProperty("topics")[0].GetProperty("topicName").GetString());
+
+        // Other teacher is blocked from viewing PRIVATE question
+        var forbiddenRes = await teacherB.GetAsync($"/api/v1/questions/{qPrivateId}");
+        Assert.Equal(HttpStatusCode.NotFound, forbiddenRes.StatusCode);
+
+        // Other teacher CAN view SHARED question with canEdit = false
+        var sharedRes = await teacherB.GetAsync($"/api/v1/questions/{qSharedId}");
+        Assert.Equal(HttpStatusCode.OK, sharedRes.StatusCode);
+        var sharedJson = await sharedRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("SHORT", sharedJson.GetProperty("questionType").GetString());
+        Assert.False(sharedJson.GetProperty("canEdit").GetBoolean());
+        Assert.Equal("SHARED", sharedJson.GetProperty("visibility").GetString());
+        Assert.Contains("HAVING", sharedJson.GetProperty("acceptedAnswers").GetString());
     }
 }
