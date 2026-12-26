@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { QueryError } from '../ui/QueryError';
+import React, { useState, useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FileText, Sparkles, Trash2, Upload } from 'lucide-react';
 import { API_BASE_URL, apiFetch, isApiError, type Schemas } from '../../lib/api-client';
@@ -40,12 +41,14 @@ interface MaterialTopicSuggestionResponseDto {
 }
 
 export function MaterialsTab({
+  materialId,
   classId,
   subjectId,
   isTeacher,
   readOnly,
 }: {
   classId: string;
+  materialId?: string | null;
   subjectId: string;
   isTeacher: boolean;
   readOnly: boolean;
@@ -67,7 +70,16 @@ export function MaterialsTab({
   const query = useQuery({
     queryKey: ['materials', classId],
     queryFn: () => apiFetch<MaterialDto[]>(`/api/v1/classes/${classId}/materials`),
+    refetchInterval: q => q.state.data?.some(m => m.scanStatus === 'PENDING') ? 4000 : false,
   });
+
+  const target = useRef<HTMLDivElement>(null);
+  const targetFound = !!materialId && query.data?.some(item => item.id === materialId);
+  useEffect(() => {
+    if (!targetFound || !target.current) return;
+    target.current.focus({ preventScroll: true });
+    target.current.scrollIntoView?.({ block: 'center' });
+  }, [materialId, targetFound]);
 
   const topicsQuery = useQuery({
     queryKey: ['topics', subjectId],
@@ -176,6 +188,7 @@ export function MaterialsTab({
   });
 
   const handleDownload = async (m: MaterialDto) => {
+    if (m.scanStatus !== 'CLEAN') return;
     try {
       const res = await apiFetch<{ downloadUrl: string }>(`/api/v1/materials/${m.id}/download`);
       const url = res.downloadUrl.startsWith('http') ? res.downloadUrl : `${API_BASE_URL}${res.downloadUrl}`;
@@ -197,7 +210,10 @@ export function MaterialsTab({
         )}
       </div>
 
-      {query.isLoading ? (
+      {materialId && query.isSuccess && !targetFound && (
+        <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Học liệu được gợi ý không còn trong lớp. Hãy hỏi giáo viên để được hỗ trợ.</p>
+      )}
+      {query.isError ? <QueryError query={query} label="học liệu" /> : query.isLoading ? (
         <Skeleton className="h-32 w-full" />
       ) : (query.data ?? []).length === 0 ? (
         <EmptyState
@@ -208,18 +224,23 @@ export function MaterialsTab({
       ) : (
         <div className="grid gap-3">
           {(query.data ?? []).map((m) => (
-            <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
+            <div key={m.id} ref={materialId === m.id ? target : null}
+              tabIndex={materialId === m.id ? -1 : undefined}
+              aria-current={materialId === m.id || undefined}
+              className={'flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 ' +
+                (materialId === m.id ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-300' : 'border-slate-200 bg-white')}>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
+                  {materialId === m.id && <Badge tone="info">Học liệu trong lộ trình</Badge>}
                   <Badge tone="info">{formatMaterialTypeLabel(m.materialType)}</Badge>
                   <Badge tone={m.scanStatus === 'CLEAN' ? 'success' : m.scanStatus === 'REJECTED' ? 'danger' : 'warning'}>
-                    {formatStatusLabel(m.scanStatus)}
+                    {m.scanStatus === 'PENDING' ? 'Đang kiểm tra an toàn' : formatStatusLabel(m.scanStatus)}
                   </Badge>
                   <span className="font-semibold text-[#0F172A]">{m.title}</span>
                 </div>
                 <p className="mt-1 text-xs text-[#64748B]">{formatDateTimeVi(m.createdAt)}</p>
               </div>
-              <Button variant="secondary" size="sm" onClick={() => void handleDownload(m)} disabled={m.scanStatus === 'REJECTED'}>
+              <Button variant="secondary" size="sm" onClick={() => void handleDownload(m)} disabled={m.scanStatus !== 'CLEAN'}>
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 Mở / Tải xuống
               </Button>
@@ -391,7 +412,7 @@ export function MaterialsTab({
               </div>
             )}
 
-            {topicsQuery.isLoading ? (
+            {topicsQuery.isError ? <QueryError query={topicsQuery} label="chủ đề" /> : topicsQuery.isLoading ? (
               <Skeleton className="h-10 w-full" />
             ) : (topicsQuery.data ?? []).length === 0 ? (
               <p className="text-xs text-[#64748B]">Môn học chưa có chủ đề hoạt động. Bạn vẫn có thể đăng học liệu.</p>

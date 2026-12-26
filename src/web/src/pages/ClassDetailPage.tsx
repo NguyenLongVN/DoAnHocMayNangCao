@@ -1,3 +1,4 @@
+import { QueryError } from '../components/ui/QueryError';
 import React, { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,7 +16,7 @@ import { useToastStore } from '../stores/toastStore';
 import type { ClassItemDto } from '../components/layout/AppShell';
 import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../components/ui/Primitives';
 import { DataTable } from '../components/ui/DataTable';
-import { Modal } from '../components/ui/Modal';
+import { ConfirmDialog, Modal } from '../components/ui/Modal';
 import { MaterialsTab } from '../components/class/MaterialsTab';
 
 import type { AssignmentRecordDto } from '../types/assignment';
@@ -46,8 +47,13 @@ interface QuizSummaryDto {
   durationMinutes: number;
   maxScore: number;
   maxAttempts: number;
+  maxViolations: number;
+  autoSubmitOnLimit: boolean;
+  showResultPolicy: 'NEVER' | 'AFTER_CLOSE' | 'IMMEDIATE';
   selectionMode: string;
   rowVersion: number;
+  latestAttempt?: { id: string; attemptNumber: number; submittedAt: string } | null;
+  activeAttemptId?: string | null;
 }
 
 export function ClassDetailPage() {
@@ -65,12 +71,27 @@ export function ClassDetailPage() {
     enabled: Boolean(classId),
   });
 
+  const [rotateOpen, setRotateOpen] = useState(false);
+  const rotateCode = useMutation({
+    mutationFn: () => apiFetch<Pick<ClassItemDto, 'joinCode' | 'joinCodeExpiresAt'>>(
+      '/api/v1/classes/' + classId + '/join-code/rotate', { method: 'POST' }),
+    onSuccess: (code) => {
+      setRotateOpen(false);
+      qc.setQueryData<ClassItemDto>(['class', classId], previous => previous && { ...previous, ...code });
+      void qc.invalidateQueries({ queryKey: ['class', classId] });
+      void qc.invalidateQueries({ queryKey: ['classes'] });
+      pushToast({ tone: 'success', title: 'Đã đổi mã lớp', description: code.joinCode });
+    },
+    onError: () => pushToast({ tone: 'error', title: 'Không thể đổi mã lớp. Vui lòng thử lại.' }),
+  });
+
   const cls = classQuery.data;
   const isTeacher = cls?.ownerTeacherId === user?.id;
   const isArchived = cls?.status === 'ARCHIVED';
 
   const setTab = (t: string) => setSearchParams({ tab: t });
 
+  if (classQuery.isError) return <QueryError query={classQuery} label="lớp học" />;
   if (classQuery.isLoading) {
     return <Skeleton className="h-64 w-full" />;
   }
@@ -117,7 +138,7 @@ export function ClassDetailPage() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={isTeacher ? 'info' : 'neutral'}>{isTeacher ? 'Giáo viên' : 'Học sinh'}</Badge>
-            <Badge tone={isArchived ? 'neutral' : 'success'}>{isArchived ? 'Đã lưu trữ (Chỉ-đọc)' : 'Đang hoạt động'}</Badge>
+            <Badge tone={isArchived ? 'neutral' : 'success'}>{isArchived ? 'Đã lưu trữ · Chỉ xem' : 'Đang hoạt động'}</Badge>
             {isTeacher && (
               <span className="rounded-md bg-[#F1F5F9] px-2 py-0.5 font-mono-num text-xs font-semibold text-[#0F172A]">
                 Mã: {cls.joinCode}
@@ -129,18 +150,25 @@ export function ClassDetailPage() {
         </div>
 
         {isTeacher && !isArchived && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={async () => {
-              const res = await apiFetch<{ joinCode: string }>(`/api/v1/classes/${classId}/join-code/rotate`, { method: 'POST' });
-              pushToast({ tone: 'success', title: 'Đã đổi mã lớp mới', description: res.joinCode });
-              void qc.invalidateQueries({ queryKey: ['class', classId] });
-            }}
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Đổi mã lớp
-          </Button>
+          <div className="space-y-2">
+            <p className="text-xs text-slate-600">Mã hết hạn lúc {formatDateTimeVi(cls.joinCodeExpiresAt)}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(cls.joinCode);
+                  pushToast({ tone: 'success', title: 'Đã sao chép mã lớp' });
+                } catch {
+                  pushToast({ tone: 'warning', title: 'Hãy chọn mã lớp và sao chép thủ công.' });
+                }
+              }}>Sao chép mã lớp</Button>
+              <Button variant="secondary" size="sm" onClick={() => setRotateOpen(true)}>
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Đổi mã lớp
+              </Button>
+            </div>
+            <ConfirmDialog open={rotateOpen} title="Đổi mã lớp?" danger confirmLabel="Tạo mã mới"
+              description={<>Mã hiện tại của lớp {cls.name} sẽ hết hiệu lực ngay. Bạn cần gửi mã mới cho học sinh chưa tham gia.</>}
+              loading={rotateCode.isPending} onClose={() => setRotateOpen(false)} onConfirm={() => rotateCode.mutate()} />
+          </div>
         )}
       </div>
 
@@ -171,10 +199,10 @@ export function ClassDetailPage() {
         )}
       </nav>
 
-      {activeTab === 'materials' && <MaterialsTab classId={classId} subjectId={cls.subjectId} isTeacher={isTeacher} readOnly={isArchived} />}
+      {activeTab === 'materials' && <MaterialsTab materialId={searchParams.get('materialId')} classId={classId} subjectId={cls.subjectId} isTeacher={isTeacher} readOnly={isArchived} />}
       {activeTab === 'assignments' && <AssignmentsTab classId={classId} subjectId={cls.subjectId} isTeacher={isTeacher} readOnly={isArchived} />}
       {activeTab === 'quizzes' && <QuizzesTab classId={classId} subjectId={cls.subjectId} isTeacher={isTeacher} readOnly={isArchived} />}
-      {activeTab === 'members' && <MembersTab classId={classId} isTeacher={isTeacher} readOnly={isArchived} currentUserId={user?.id ?? ''} />}
+      {activeTab === 'members' && <MembersTab className={cls.name} classId={classId} isTeacher={isTeacher} readOnly={isArchived} currentUserId={user?.id ?? ''} />}
       {activeTab === 'settings' && isTeacher && <SettingsTab cls={cls} parsedSettings={parsedSettings} />}
     </div>
   );
@@ -190,9 +218,11 @@ function AssignmentsTab({ classId, isTeacher, readOnly }: { classId: string; sub
     queryFn: () => apiFetch<AssignmentRecordDto[]>(`/api/v1/classes/${classId}/assignments`),
   });
 
+  const [deleting, setDeleting] = useState<AssignmentRecordDto | null>(null);
   const deleteMut = useMutation({
     mutationFn: (id: string) => apiFetch(`/api/v1/assignments/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
+      setDeleting(null);
       pushToast({ tone: 'success', title: 'Đã xóa bài tập' });
       void qc.invalidateQueries({ queryKey: ['assignments', classId] });
     },
@@ -235,7 +265,11 @@ function AssignmentsTab({ classId, isTeacher, readOnly }: { classId: string; sub
         )}
       </div>
 
-      {listQuery.isLoading ? (
+      <ConfirmDialog open={!!deleting && !readOnly} title="Xóa bài tập?" danger confirmLabel="Xóa bài tập"
+        description={<>Bài tập “{deleting?.title}” sẽ biến mất khỏi lớp. Học sinh sẽ không thể tiếp tục nộp bài.</>}
+        loading={deleteMut.isPending} onClose={() => setDeleting(null)}
+        onConfirm={() => deleting && deleteMut.mutate(deleting.id)} />
+      {listQuery.isError ? <QueryError query={listQuery} label="bài tập" /> : listQuery.isLoading ? (
         <Skeleton className="h-32 w-full" />
       ) : items.length === 0 ? (
         <EmptyState title="Chưa có bài tập" description="Bài tập được giao sẽ xuất hiện tại đây." />
@@ -263,9 +297,10 @@ function AssignmentsTab({ classId, isTeacher, readOnly }: { classId: string; sub
                     ) : isProgressLoading ? (
                       <Skeleton className="h-5 w-20" />
                     ) : subQuery?.isError && a.mySubmissionStatus === undefined ? (
-                      <Badge tone="warning">Không tải được trạng thái</Badge>
+                      <QueryError query={subQuery} label="trạng thái bài nộp" />
                     ) : (
-                      <Badge tone={progressDisplay.tone}>{progressDisplay.label}</Badge>
+                      a.mySubmissionStatus === 'REJECTED' ? <Badge tone="danger">Tệp bị từ chối · Cần nộp lại</Badge>
+                        : <Badge tone={progressDisplay.tone}>{progressDisplay.label}</Badge>
                     )}
                   </div>
                   <p className="text-xs text-[#64748B]">
@@ -279,10 +314,10 @@ function AssignmentsTab({ classId, isTeacher, readOnly }: { classId: string; sub
                 <div className="flex flex-wrap gap-2">
                   {isTeacher ? (
                     <>
-                      <Button variant="secondary" size="sm" onClick={() => navigate(`/assignments/${a.id}/manage?classId=${classId}`)}>
+                      <Button disabled={readOnly} variant="secondary" size="sm" onClick={() => navigate(`/assignments/${a.id}/manage?classId=${classId}`)}>
                         Chỉnh sửa
                       </Button>
-                      <Button size="sm" onClick={() => navigate(`/assignments/${a.id}/manage?classId=${classId}&panel=submissions`)}>
+                      <Button disabled={readOnly} size="sm" onClick={() => navigate(`/assignments/${a.id}/manage?classId=${classId}&panel=submissions`)}>
                         Xem bài nộp & phản hồi
                       </Button>
                       {!readOnly && (a.submittedStudentCount ?? 0) === 0 && (
@@ -290,7 +325,7 @@ function AssignmentsTab({ classId, isTeacher, readOnly }: { classId: string; sub
                           variant="danger"
                           size="sm"
                           loading={deleteMut.isPending}
-                          onClick={() => deleteMut.mutate(a.id)}
+                          onClick={() => setDeleting(a)}
                         >
                           Xóa
                         </Button>
@@ -299,7 +334,7 @@ function AssignmentsTab({ classId, isTeacher, readOnly }: { classId: string; sub
                   ) : (
                     <Button
                       size="sm"
-                      disabled={Boolean(isProgressLoading)}
+                      disabled={Boolean(isProgressLoading) || (readOnly && progressStatus !== 'DA_LAM')}
                       onClick={() => navigate(`/assignments/${a.id}/work?classId=${classId}`)}
                     >
                       {isProgressLoading ? 'Đang tải...' : progressDisplay.actionLabel}
@@ -336,12 +371,22 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
     return true;
   });
 
+  const [rules, setRules] = useState<QuizSummaryDto | null>(null);
+  const [starting, setStarting] = useState(false);
+  if (quizzesQuery.isError) return <QueryError query={quizzesQuery} label="đề kiểm tra" />;
+  if (examsQuery.isError) return <QueryError query={examsQuery} label="đề kiểm tra tổng hợp" />;
   const startAttempt = async (quizId: string) => {
+    if (starting || readOnly) return;
+    setStarting(true);
     try {
       const res = await apiFetch<{ attemptId: string }>(`/api/v1/quizzes/${quizId}/attempts`, { method: 'POST' });
-      navigate(`/attempts/${res.attemptId}`, { state: { initialAttempt: res } });
+      navigate(`/attempts/${res.attemptId}`, {
+        state: { initialAttempt: { ...res, receivedAt: Date.now() }, rulesAccepted: true },
+      });
     } catch (e) {
       pushToast({ tone: 'error', title: 'Không thể bắt đầu thi', description: isApiError(e) ? e.message : '' });
+    } finally {
+      setStarting(false);
     }
   };
 
@@ -350,29 +395,37 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-[#0F172A]">Bài kiểm tra</h2>
-          <p className="text-xs text-[#64748B]">Đề kiểm tra kiến thức, ngân hàng câu hỏi, chấm điểm và theo dõi kết quả.</p>
         </div>
-        {isTeacher && !readOnly && (
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => navigate(`/classes/${classId}/exams/new`)}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Soạn đề kiểm tra (4 bước)
-            </Button>
-            <Link
-              to={`/classes/${classId}/quizzes/new?subjectId=${subjectId}`}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Đề thi chống gian lận
-            </Link>
-          </div>
-        )}
       </div>
+      {isTeacher && !readOnly && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Link to={'/classes/' + classId + '/exams/new'}
+            className="rounded-xl border border-blue-200 bg-blue-50 p-4 hover:border-blue-600 focus-visible:ring-2">
+            <strong className="block text-blue-800">Kiểm tra thông thường (4 bước)</strong>
+            <span className="text-sm text-slate-700">Tạo bài có ảnh, câu tự luận dài hoặc yêu cầu học sinh nộp tệp.</span>
+          </Link>
+          <Link to={'/classes/' + classId + '/quizzes/new?subjectId=' + subjectId}
+            className="rounded-xl border border-slate-300 bg-white p-4 hover:border-blue-600 focus-visible:ring-2">
+            <strong className="block text-blue-800">Thi có giám sát</strong>
+            <span className="text-sm text-slate-700">Đếm ngược, thi toàn màn hình, tạo đề theo ma trận, chấm điểm và phân tích năng lực bằng AI.</span>
+          </Link>
+        </div>
+      )}
 
       {/* Question-based Exams (4-step builder) */}
+      {rules && <ConfirmDialog open={!readOnly} title="Quy định trước khi thi"
+        onClose={() => !starting && setRules(null)} loading={starting}
+        confirmLabel="Xác nhận bắt đầu" onConfirm={() => void startAttempt(rules.id)}
+        description={<div className="space-y-2">
+          <strong>{rules.title}</strong>
+          <p>Thời lượng {rules.durationMinutes} phút · Tối đa {rules.maxAttempts} lượt thi</p>
+          <p>Giới hạn {rules.maxViolations} điểm vi phạm. {rules.autoSubmitOnLimit ? 'Tự nộp khi chạm ngưỡng.' : 'Ghi nhận để giáo viên xem xét.'}</p>
+          <p>{rules.showResultPolicy === 'NEVER' ? 'Không công bố kết quả.' : rules.showResultPolicy === 'AFTER_CLOSE' ? 'Xem kết quả sau khi đóng đề.' : 'Xem kết quả ngay sau khi nộp.'}</p>
+          <p>Thi toàn màn hình. Không chuyển tab hoặc sao chép nội dung. Đồng hồ bắt đầu chạy khi bạn xác nhận.</p>
+        </div>} />}
       {questionExams.length > 0 && (
         <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-[#334155]">Đề kiểm tra tổng hợp ({questionExams.length})</h3>
+          <h3 className="text-sm font-semibold text-[#334155]">Kiểm tra thông thường ({questionExams.length})</h3>
           <div className="grid gap-3">
             {questionExams.map((a) => (
               <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
@@ -399,19 +452,19 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
                 <div className="flex flex-wrap gap-2">
                   {isTeacher ? (
                     <>
-                      <Button variant="secondary" size="sm" onClick={() => navigate(`/exams/${a.id}/manage`)}>
+                      <Button disabled={readOnly} variant="secondary" size="sm" onClick={() => navigate(`/exams/${a.id}/manage`)}>
                         Chỉnh sửa
                       </Button>
-                      <Button size="sm" onClick={() => navigate(`/exams/${a.id}/manage?panel=grading`)}>
+                      <Button disabled={readOnly} size="sm" onClick={() => navigate(`/exams/${a.id}/manage?panel=grading`)}>
                         Xem kết quả & chấm bài
                       </Button>
                     </>
                   ) : (
-                    <Button size="sm" onClick={() => navigate(`/exams/${a.id}/work`)}>
+                    <Button disabled={readOnly && !['SUBMITTED','GRADED','LATE'].includes(a.mySubmissionStatus ?? '')} size="sm" onClick={() => navigate(`/exams/${a.id}/work`)}>
                       {a.mySubmissionStatus === 'SUBMITTED' ||
                       a.mySubmissionStatus === 'LATE' ||
                       a.mySubmissionStatus === 'GRADED'
-                        ? 'Đã hoàn thành'
+                        ? 'Xem kết quả'
                         : 'Làm bài'}
                     </Button>
                   )}
@@ -422,7 +475,7 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
         </div>
       )}
 
-      {quizzesQuery.isLoading && examsQuery.isLoading ? (
+      {quizzesQuery.isLoading || examsQuery.isLoading ? (
         <Skeleton className="h-32 w-full" />
       ) : items.length === 0 && questionExams.length === 0 ? (
         <EmptyState title="Chưa có bài kiểm tra" description="Bài kiểm tra của lớp sẽ hiển thị tại đây." />
@@ -442,12 +495,14 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
               <div className="flex flex-wrap gap-2">
                 {isTeacher ? (
                   <>
+                    {!readOnly && (
                     <Link
                       to={`/quizzes/${q.id}/manage?classId=${classId}&subjectId=${subjectId}`}
                       className="inline-flex h-8 items-center rounded-md border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
                     >
                       Quản lý / Chấm tự luận
                     </Link>
+                    )}
                     {q.status === 'DRAFT' && !readOnly && (
                       <Button
                         size="sm"
@@ -466,9 +521,18 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
                     )}
                   </>
                 ) : (
-                  <Button size="sm" disabled={q.status !== 'PUBLISHED'} onClick={() => void startAttempt(q.id)}>
-                    Bắt đầu làm bài
-                  </Button>
+                  <>
+                    {q.latestAttempt && (
+                      <div className="text-sm">
+                        <p>Lượt {q.latestAttempt.attemptNumber} · {formatDateTimeVi(q.latestAttempt.submittedAt)}</p>
+                        <Link className="font-medium text-blue-700 underline" to={`/attempts/${q.latestAttempt.id}/result`}>Xem kết quả</Link>
+                      </div>
+                    )}
+                    <Button size="sm" disabled={readOnly || (!q.activeAttemptId && q.status !== 'PUBLISHED')}
+                      onClick={() => q.activeAttemptId ? navigate("/attempts/" + q.activeAttemptId) : setRules(q)}>
+                      {q.activeAttemptId ? 'Tiếp tục làm bài' : 'Bắt đầu làm bài'}
+                    </Button>
+                  </>
                 )}
               </div>
             </div>
@@ -479,7 +543,9 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
   );
 }
 
-function MembersTab({ classId, isTeacher, readOnly, currentUserId }: { classId: string; isTeacher: boolean; readOnly: boolean; currentUserId: string }) {
+function MembersTab({ classId, isTeacher, readOnly, currentUserId, className }: { classId: string; isTeacher: boolean; readOnly: boolean; className: string; currentUserId: string }) {
+  const navigate = useNavigate();
+  const [confirm, setConfirm] = useState<{ member: MemberDto; action: 'LEAVE' | 'REMOVE' | 'REJECT' } | null>(null);
   const pushToast = useToastStore((s) => s.push);
   const qc = useQueryClient();
   const query = useQuery({
@@ -493,14 +559,25 @@ function MembersTab({ classId, isTeacher, readOnly, currentUserId }: { classId: 
         method: 'PATCH',
         body: JSON.stringify({ action }),
       }),
-    onSuccess: () => {
+    onSuccess: (_, { action }) => {
+      setConfirm(null);
+      if (action === 'LEAVE') {
+        navigate('/classes', { replace: true });
+        for (const key of ['class', 'classes', 'members', 'student-hub-overview', 'student-schedule', 'my-learning-path'])
+          void qc.invalidateQueries({ queryKey: [key], refetchType: key === 'class' || key === 'members' ? 'none' : 'active' });
+        pushToast({ tone: 'success', title: 'Đã rời lớp' });
+        return;
+      }
       pushToast({ tone: 'success', title: 'Đã cập nhật thành viên' });
       void qc.invalidateQueries({ queryKey: ['members', classId] });
     },
     onError: (e) => pushToast({ tone: 'error', title: 'Lỗi', description: isApiError(e) ? e.message : '' }),
   });
 
+  if (query.isError) return <QueryError query={query} label="thành viên" />;
+  if (query.isLoading) return <Skeleton className="h-40" />;
   return (
+    <>
     <DataTable
       rows={query.data ?? []}
       rowKey={(m) => m.id}
@@ -520,20 +597,29 @@ function MembersTab({ classId, isTeacher, readOnly, currentUserId }: { classId: 
               return m.status === 'PENDING' ? (
                 <div className="flex justify-end gap-2">
                   <Button size="sm" onClick={() => actionMut.mutate({ memberId: m.id, action: 'APPROVE' })}>Duyệt</Button>
-                  <Button size="sm" variant="danger" onClick={() => actionMut.mutate({ memberId: m.id, action: 'REJECT' })}>Từ chối</Button>
+                  <Button size="sm" variant="danger" onClick={() => setConfirm({ member: m, action: 'REJECT' })}>Từ chối</Button>
                 </div>
               ) : (
-                <Button size="sm" variant="danger" onClick={() => actionMut.mutate({ memberId: m.id, action: 'REMOVE' })}>Xóa khỏi lớp</Button>
+                <Button size="sm" variant="danger" onClick={() => setConfirm({ member: m, action: 'REMOVE' })}>Xóa khỏi lớp</Button>
               );
             }
             if (m.user_id === currentUserId) {
-              return <Button size="sm" variant="secondary" onClick={() => actionMut.mutate({ memberId: m.id, action: 'LEAVE' })}>Rời lớp</Button>;
+              return <Button size="sm" variant="secondary" onClick={() => setConfirm({ member: m, action: 'LEAVE' })}>Rời lớp</Button>;
             }
             return null;
           },
         },
       ]}
     />
+    <ConfirmDialog open={!!confirm && !readOnly} onClose={() => setConfirm(null)} danger loading={actionMut.isPending}
+      title={confirm?.action === 'LEAVE' ? 'Rời khỏi lớp?' : confirm?.action === 'REJECT' ? 'Từ chối yêu cầu?' : 'Xóa học sinh khỏi lớp?'}
+      description={confirm?.action === 'LEAVE'
+        ? `Bạn sẽ mất quyền truy cập học liệu và bài tập của lớp ${className}.`
+        : confirm?.action === 'REJECT'
+          ? `${confirm.member.full_name} sẽ phải gửi lại yêu cầu để tham gia lớp ${className}.`
+          : `${confirm?.member.full_name} sẽ mất quyền truy cập lớp ${className}.`}
+      onConfirm={() => confirm && actionMut.mutate({ memberId: confirm.member.id, action: confirm.action })} />
+    </>
   );
 }
 
@@ -542,14 +628,15 @@ export function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsed
   const qc = useQueryClient();
   const [name, setName] = useState(cls.name);
   const [desc, setDesc] = useState(cls.description ?? '');
-  const [status, setStatus] = useState(cls.status);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [requireApproval, setRequireApproval] = useState(Boolean(parsedSettings.require_approval));
   const [allowLate, setAllowLate] = useState(parsedSettings.allow_late !== false);
   const [aiAutoApprove, setAiAutoApprove] = useState(Boolean(parsedSettings.ai_auto_approve));
   const [aiDailyQuota, setAiDailyQuota] = useState(Number(parsedSettings.ai_daily_quota ?? 50));
 
   const saveMut = useMutation({
-    mutationFn: () =>
+    mutationFn: (status: 'ACTIVE' | 'ARCHIVED' | 'RESTORE') => status === 'RESTORE'
+      ? apiFetch<ClassItemDto>(`/api/v1/classes/${cls.id}/restore`, { method: 'POST' }) :
       apiFetch<ClassItemDto>(`/api/v1/classes/${cls.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
@@ -567,7 +654,9 @@ export function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsed
           rowVersion: cls.rowVersion,
         }),
       }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      setArchiveOpen(false);
+      qc.setQueryData(['class', cls.id], saved);
       pushToast({ tone: 'success', title: 'Đã lưu cài đặt lớp' });
       void qc.invalidateQueries({ queryKey: ['class', cls.id] });
       void qc.invalidateQueries({ queryKey: ['classes', 'mine'] });
@@ -581,20 +670,20 @@ export function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsed
     },
   });
 
+  if (cls.status === 'ARCHIVED') return (
+    <div className="space-y-3">
+      <p>Lớp đã lưu trữ. Khôi phục lớp để tiếp tục chỉnh sửa.</p>
+      <Button loading={saveMut.isPending} onClick={() => saveMut.mutate('RESTORE')}>Khôi phục lớp</Button>
+    </div>
+  );
+
   return (
     <form
-      onSubmit={(e) => { e.preventDefault(); saveMut.mutate(); }}
+        onSubmit={(e) => { e.preventDefault(); saveMut.mutate('ACTIVE'); }}
       className="max-w-2xl space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-6"
     >
       <Input label="Tên lớp" value={name} onChange={(e) => setName(e.target.value)} required />
       <Textarea label="Mô tả" value={desc} onChange={(e) => setDesc(e.target.value)} />
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="cls-status" className="text-sm font-medium text-[#0F172A]">Trạng thái lớp</label>
-        <select id="cls-status" value={status} onChange={(e) => setStatus(e.target.value)} className="h-10 rounded-lg border border-[#CBD5E1] px-3 text-sm">
-          <option value="ACTIVE">ACTIVE (Đang hoạt động)</option>
-          <option value="ARCHIVED">ARCHIVED (Lưu trữ chỉ-đọc)</option>
-        </select>
-      </div>
       <div className="space-y-2 pt-2 text-sm">
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={requireApproval} onChange={(e) => setRequireApproval(e.target.checked)} />
@@ -609,11 +698,16 @@ export function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsed
         </label>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={aiAutoApprove} onChange={(e) => setAiAutoApprove(e.target.checked)} />
-          Tự động xuất bản lộ trình AI cho học sinh (không cần duyệt DRAFT)
+          Tự động xuất bản lộ trình AI cho học sinh (không cần duyệt bản nháp)
         </label>
       </div>
-      <Input label="Hạn mức gọi LLM / ngày" type="number" value={aiDailyQuota} onChange={(e) => setAiDailyQuota(Number(e.target.value))} />
-      <Button type="submit" loading={saveMut.isPending}>Lưu cài đặt (rowVersion v{cls.rowVersion})</Button>
+      <Input label="Số lượt phân tích AI mỗi ngày" type="number" value={aiDailyQuota} onChange={(e) => setAiDailyQuota(Number(e.target.value))} />
+      <Button type="submit" loading={saveMut.isPending}>Lưu thay đổi</Button>
+      <Button variant="danger" type="button" onClick={() => setArchiveOpen(true)}>Lưu trữ lớp</Button>
+      <ConfirmDialog open={archiveOpen} onClose={() => setArchiveOpen(false)} danger loading={saveMut.isPending}
+        title={`Lưu trữ lớp ${cls.name}?`} confirmLabel="Lưu trữ lớp"
+        description="Giáo viên và học sinh chỉ có thể xem dữ liệu. Học sinh sẽ không thể làm hoặc nộp bài."
+        onConfirm={() => saveMut.mutate('ARCHIVED')} />
     </form>
   );
 }

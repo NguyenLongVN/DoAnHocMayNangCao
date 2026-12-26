@@ -1,3 +1,5 @@
+import { formatVietnamDate, formatVietnamTime as formatTimeHm, vietnamDateKey } from '../lib/vietnamTime';
+import { QueryError } from '../components/ui/QueryError';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -39,37 +41,14 @@ export interface StudentScheduleResponseDto {
 
 const WEEKDAY_NAMES = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
 
-function startOfMondayLocal(baseDate: Date): Date {
-  const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
-  const day = d.getDay(); // 0 = Sunday
-  const diff = (day + 6) % 7;
-  d.setDate(d.getDate() - diff);
-  return d;
-}
+const dayMs = 86_400_000;
+const addDays = (base: Date, days: number) => new Date(base.getTime() + days * dayMs);
+const midnight = (date: Date) => new Date(vietnamDateKey(date) + 'T00:00:00+07:00');
+const formatDayShort = (date: Date) => formatVietnamDate(date).slice(0, 5);
 
-function addDays(base: Date, days: number): Date {
-  const d = new Date(base);
-  d.setDate(d.getDate() + days);
-  return d;
-}
-
-function dateKeyLocal(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function formatDayShort(d: Date): string {
-  return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(d);
-}
-
-function formatTimeHm(iso: string): string {
-  return new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
-}
-
-function formatFullDateVi(d: Date): string {
-  return new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(d);
+function startOfMonday(date: Date) {
+  const day = new Date(vietnamDateKey(date) + 'T00:00Z').getUTCDay();
+  return addDays(midnight(date), -((day + 6) % 7));
 }
 
 function getEventCardStyle(ev: StudentScheduleEventDto): {
@@ -109,12 +88,27 @@ function getEventCardStyle(ev: StudentScheduleEventDto): {
   };
 }
 
+function eventTime(ev: StudentScheduleEventDto) {
+  return ev.eventType === 'QUIZ_WINDOW' ? ev.endAt ?? ev.dueAt ?? ev.startAt : ev.dueAt ?? ev.startAt;
+}
+
+function ScheduleKind({ ev }: { ev: StudentScheduleEventDto }) {
+  const required = ev.eventType === 'QUIZ_WINDOW' || ev.eventType === 'ASSIGNMENT_DUE';
+  return <p className="text-xs font-medium text-slate-700">
+    {required ? 'Lịch bắt buộc' : 'Lịch ôn tập gợi ý · Khung giờ gợi ý'}
+    {ev.eventType === 'QUIZ_WINDOW' && (ev.endAt || ev.dueAt) && <strong className="block text-amber-800">
+      Hạn đóng {formatVietnamDate(new Date(eventTime(ev)))} · {formatTimeHm(eventTime(ev))}
+    </strong>}
+  </p>;
+}
+
 function getStatusBadgeTone(status: string): 'success' | 'danger' | 'info' | 'warning' | 'neutral' {
   switch (status.toUpperCase()) {
     case 'COMPLETED':
       return 'success';
     case 'OVERDUE':
       return 'danger';
+    case 'IN_PROGRESS':
     case 'OPEN_NOW':
       return 'info';
     case 'UPCOMING':
@@ -126,6 +120,8 @@ function getStatusBadgeTone(status: string): 'success' | 'danger' | 'info' | 'wa
 
 function getActionLabel(ev: StudentScheduleEventDto): string {
   if (ev.eventType === 'QUIZ_WINDOW') {
+    if (ev.status === 'IN_PROGRESS') return 'Tiếp tục làm bài';
+    if (ev.status === 'OVERDUE' || ev.status === 'UPCOMING') return 'Xem đề trong lớp';
     return ev.status === 'COMPLETED' ? 'Xem kết quả' : 'Làm bài ngay';
   }
   if (ev.eventType === 'ASSIGNMENT_DUE') {
@@ -135,7 +131,16 @@ function getActionLabel(ev: StudentScheduleEventDto): string {
 }
 
 export function StudentSchedulePage() {
-  const [viewMode, setViewMode] = useState<'week' | 'agenda'>('week');
+  const [wideScreen, setWideScreen] = useState(() => window.matchMedia?.('(min-width: 80rem)').matches ?? true);
+  const [preferredView, setViewMode] = useState<'week' | 'agenda'>('week');
+  const viewMode = wideScreen ? preferredView : 'agenda';
+  useEffect(() => {
+    const media = window.matchMedia?.('(min-width: 80rem)');
+    if (!media) return;
+    const update = () => setWideScreen(media.matches);
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
   const [weekOffset, setWeekOffset] = useState(0);
   const [subjectId, setSubjectId] = useState('');
   const [classId, setClassId] = useState('');
@@ -145,7 +150,7 @@ export function StudentSchedulePage() {
   const [knownClasses, setKnownClasses] = useState<Array<{ classId: string; className: string; subjectId: string }>>([]);
 
   const weekStart = useMemo(() => {
-    const baseMonday = startOfMondayLocal(new Date());
+    const baseMonday = startOfMonday(new Date());
     return addDays(baseMonday, weekOffset * 7);
   }, [weekOffset]);
 
@@ -194,35 +199,44 @@ export function StudentSchedulePage() {
   const eventsByDay = useMemo(() => {
     const map = new Map<string, StudentScheduleEventDto[]>();
     for (const ev of filteredEvents) {
-      const key = dateKeyLocal(new Date(ev.startAt));
+      const start = new Date(ev.startAt);
+      const deadline = new Date(eventTime(ev));
+      const day = ev.eventType === 'QUIZ_WINDOW' && (deadline >= addDays(weekStart, 7) || (!ev.dueAt && !ev.endAt))
+        ? (start < weekStart ? weekStart : start) : deadline;
+      const key = vietnamDateKey(day);
       const list = map.get(key) ?? [];
       list.push(ev);
       map.set(key, list);
     }
     return map;
-  }, [filteredEvents]);
+  }, [filteredEvents, weekStart]);
 
   const agendaBuckets = useMemo(() => {
     const now = new Date();
-    const todayKey = dateKeyLocal(now);
-    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-    const currentWeekEnd = addDays(startOfMondayLocal(now), 6);
-    currentWeekEnd.setHours(23, 59, 59, 999);
+    const todayKey = vietnamDateKey(now);
+    const todayEnd = new Date(addDays(midnight(now), 1).getTime() - 1);
+    const currentWeekEnd = new Date(addDays(startOfMonday(now), 7).getTime() - 1);
 
+    const pastEvents: StudentScheduleEventDto[] = [];
     const todayEvents: StudentScheduleEventDto[] = [];
     const thisWeekEvents: StudentScheduleEventDto[] = [];
+    const laterEvents: StudentScheduleEventDto[] = [];
     const nextWeekEvents: StudentScheduleEventDto[] = [];
 
-    for (const ev of filteredEvents) {
-      const dt = new Date(ev.startAt);
-      if (dateKeyLocal(dt) === todayKey) {
+    for (const ev of [...filteredEvents].sort((a, b) => Date.parse(eventTime(a)) - Date.parse(eventTime(b)))) {
+      const dt = new Date(eventTime(ev));
+      if (dt < now && ev.status !== 'IN_PROGRESS' && ev.status !== 'OPEN_NOW') {
+        pastEvents.push(ev);
+      } else if (vietnamDateKey(dt) === todayKey) {
         todayEvents.push(ev);
       } else if (dt <= currentWeekEnd && dt > todayEnd) {
         thisWeekEvents.push(ev);
+      } else if (dt > addDays(currentWeekEnd, 7)) {
+        laterEvents.push(ev);
       } else if (dt > currentWeekEnd) {
         nextWeekEvents.push(ev);
       } else {
-        thisWeekEvents.push(ev);
+        todayEvents.push(ev);
       }
     }
 
@@ -230,6 +244,8 @@ export function StudentSchedulePage() {
       { key: 'today', label: 'Hôm nay', items: todayEvents },
       { key: 'this-week', label: 'Sắp tới trong tuần', items: thisWeekEvents },
       { key: 'next-week', label: 'Tuần sau', items: nextWeekEvents },
+      ...(laterEvents.length ? [{ key: 'later', label: 'Các tuần tiếp theo', items: laterEvents }] : []),
+      ...(pastEvents.length ? [{ key: 'past', label: 'Đã qua', items: pastEvents }] : []),
     ];
   }, [filteredEvents]);
 
@@ -238,12 +254,12 @@ export function StudentSchedulePage() {
     [knownClasses, subjectId],
   );
 
-  const todayKey = dateKeyLocal(new Date());
+  const todayKey = vietnamDateKey(new Date());
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+    <div className="mx-auto min-w-0 max-w-6xl space-y-6">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold text-[#0F172A]">Lịch học & Kiểm tra</h1>
           <p className="mt-1 text-sm text-[#475569]">
             Theo dõi lịch kiểm tra, hạn nộp bài tập, kế hoạch ôn tập lộ trình và nhắc ôn chống quên.
@@ -253,6 +269,8 @@ export function StudentSchedulePage() {
         <div className="flex rounded-lg border border-[#E2E8F0] bg-white p-1">
           <button
             type="button"
+            hidden={!wideScreen}
+            aria-pressed={viewMode === 'week'}
             onClick={() => setViewMode('week')}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold ${
               viewMode === 'week'
@@ -265,6 +283,7 @@ export function StudentSchedulePage() {
           </button>
           <button
             type="button"
+            aria-pressed={viewMode === 'agenda'}
             onClick={() => setViewMode('agenda')}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold ${
               viewMode === 'agenda'
@@ -361,9 +380,7 @@ export function StudentSchedulePage() {
       </div>
 
       {scheduleQuery.isError ? (
-        <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-sm text-[#B91C1C]">
-          Không thể tải lịch học tập. Vui lòng thử lại sau.
-        </div>
+        <QueryError query={scheduleQuery} label="lịch học" />
       ) : scheduleQuery.isLoading ? (
         <Skeleton className="h-72 w-full rounded-xl" />
       ) : filteredEvents.length === 0 ? (
@@ -373,16 +390,16 @@ export function StudentSchedulePage() {
           description="Thử chuyển sang tuần khác hoặc bỏ bớt bộ lọc để xem toàn bộ lịch học tập của bạn."
         />
       ) : viewMode === 'week' ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7">
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-7">
           {weekDays.map((day, idx) => {
-            const key = dateKeyLocal(day);
+            const key = vietnamDateKey(day);
             const isToday = key === todayKey;
             const dayEvents = eventsByDay.get(key) ?? [];
 
             return (
               <div
                 key={key}
-                className={`flex min-h-[220px] flex-col rounded-xl border p-3 ${
+                className={`flex min-w-0 min-h-[220px] flex-col rounded-xl border p-3 break-words ${
                   isToday ? 'border-[#1D4ED8] bg-[#EFF6FF]/40' : 'border-[#E2E8F0] bg-white'
                 }`}
               >
@@ -411,16 +428,17 @@ export function StudentSchedulePage() {
                               {formatScheduleEventTypeLabel(ev.eventType)}
                             </Badge>
                             <span className="font-mono-num text-[11px] text-[#475569]">
-                              {formatTimeHm(ev.startAt)}
+                              {formatTimeHm(eventTime(ev))}
                             </span>
                           </div>
+                          <ScheduleKind ev={ev} />
                           <p className="font-semibold text-[#0F172A] leading-snug">{ev.title}</p>
                           <p className="text-[11px] text-[#475569]">
                             {ev.subjectName} • {ev.className}
                           </p>
                           <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
                             <Badge tone={getStatusBadgeTone(ev.status)}>
-                              {formatStatusLabel(ev.status)}
+                              {ev.status === 'IN_PROGRESS' ? 'Đang làm dở' : formatStatusLabel(ev.status)}
                             </Badge>
                             <Link
                               to={ev.actionUrl}
@@ -455,7 +473,7 @@ export function StudentSchedulePage() {
                 <div className="space-y-2.5">
                   {bucket.items.map((ev) => {
                     const style = getEventCardStyle(ev);
-                    const startDate = new Date(ev.startAt);
+                    const startDate = new Date(eventTime(ev));
                     return (
                       <div
                         key={ev.id}
@@ -467,10 +485,10 @@ export function StudentSchedulePage() {
                               {formatScheduleEventTypeLabel(ev.eventType)}
                             </Badge>
                             <Badge tone={getStatusBadgeTone(ev.status)}>
-                              {formatStatusLabel(ev.status)}
+                              {ev.status === 'IN_PROGRESS' ? 'Đang làm dở' : formatStatusLabel(ev.status)}
                             </Badge>
                             <span className="text-xs font-medium text-[#475569]">
-                              {formatFullDateVi(startDate)} • {formatTimeHm(ev.startAt)}
+                              {formatVietnamDate(startDate)} • {formatTimeHm(eventTime(ev))}
                             </span>
                             {ev.estimatedMinutes ? (
                               <span className="inline-flex items-center gap-1 text-xs text-[#475569]">
@@ -479,6 +497,7 @@ export function StudentSchedulePage() {
                               </span>
                             ) : null}
                           </div>
+                          <ScheduleKind ev={ev} />
                           <h3 className="text-sm font-bold text-[#0F172A]">{ev.title}</h3>
                           <p className="text-xs text-[#475569]">
                             {ev.subjectName} • {ev.className}

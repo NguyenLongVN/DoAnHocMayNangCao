@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
 import {
+  formatSourceLabel,
   formatLearningItemStatusLabel,
   formatPathItemTypeLabel,
 } from '../lib/displayLabels';
@@ -118,17 +119,6 @@ function parseSummaryText(raw?: string | null): string {
     // plain text
   }
   return raw;
-}
-
-function formatSourceLabel(source?: string | null): string {
-  switch ((source ?? '').toUpperCase()) {
-    case 'RULE_BASED':
-      return 'Phương án dự phòng';
-    case 'TEACHER_EDITED':
-      return 'Giáo viên chỉnh sửa';
-    default:
-      return 'Trợ lý AI';
-  }
 }
 
 export function StudentLearningPathsHubPage() {
@@ -260,12 +250,12 @@ export function StudentLearningPathsHubPage() {
       ) : summary ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <p className="text-xs font-medium text-[#64748B]">Môn & lớp có lộ trình</p>
+            <p className="text-xs font-medium text-[#64748B]">Lớp có lộ trình</p>
             <p className="mt-1.5 text-2xl font-bold text-[#0F172A] tabular-nums">
-              {summary.totalSubjects} môn / {summary.totalPublishedPaths} lớp
+              {summary.totalPublishedPaths} / {summary.totalActiveClasses} lớp đang học
             </p>
             <p className="mt-1 text-xs text-[#475569]">
-              Đang học tổng cộng {summary.totalActiveClasses} lớp
+              {summary.totalSubjects} môn học
             </p>
           </div>
 
@@ -283,12 +273,12 @@ export function StudentLearningPathsHubPage() {
           </div>
 
           <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <p className="text-xs font-medium text-[#64748B]">Chủ đề cần bổ sung</p>
+            <p className="text-xs font-medium text-[#64748B]">Chủ đề cần củng cố</p>
             <p className="mt-1.5 text-2xl font-bold text-[#B91C1C] tabular-nums">
               {summary.gapTopicsCount} chủ đề
             </p>
             <p className="mt-1 text-xs text-[#475569]">
-              Chưa vững: {summary.shakyTopicsCount} • Tốt: {summary.strongTopicsCount}
+              Chưa vững: {summary.shakyTopicsCount} • Thành thạo: {summary.strongTopicsCount}
             </p>
           </div>
 
@@ -444,7 +434,7 @@ export function StudentLearningPathsHubPage() {
                       <Link
                         to={
                           item.materialIds.length > 0
-                            ? `/classes/${item.classId}?tab=materials`
+                            ? `/classes/${item.classId}?tab=materials&materialId=${encodeURIComponent(item.materialIds[0])}`
                             : `/classes/${item.classId}/my-learning-path`
                         }
                         className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#1D4ED8] px-3 text-xs font-medium text-white hover:bg-[#1E40AF]"
@@ -612,11 +602,11 @@ export function StudentLearningPathsHubPage() {
                                       <div className="flex shrink-0 flex-wrap items-center gap-2">
                                         {item.materialIds.length > 0 && (
                                           <Link
-                                            to={`/classes/${cls.classId}?tab=materials`}
+                                            to={`/classes/${cls.classId}?tab=materials&materialId=${encodeURIComponent(item.materialIds[0])}`}
                                             className="inline-flex h-8 items-center gap-1 rounded-md border border-[#CBD5E1] bg-white px-2.5 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
                                           >
                                             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                                            Học liệu
+                                            Mở học liệu
                                           </Link>
                                         )}
 

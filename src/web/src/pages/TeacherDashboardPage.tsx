@@ -1,3 +1,4 @@
+import { QueryError } from '../components/ui/QueryError';
 import React, { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,13 +21,14 @@ import {
   YAxis,
 } from 'recharts';
 import { apiFetch, isApiError } from '../lib/api-client';
-import { formatStatusLabel } from '../lib/displayLabels';
+import { formatStatusLabel, formatViolation } from '../lib/displayLabels';
 import { formatDateTimeVi, formatPercent, formatScore } from '../lib/pkce';
 import { useToastStore } from '../stores/toastStore';
 import { Badge, Button, EmptyState, Input, Skeleton } from '../components/ui/Primitives';
-import { MasteryBadge, classifyMasteryStatus } from '../components/ui/MasteryBadge';
+import { type MasteryThresholds, MasteryBadge, classifyMasteryStatus } from '../components/ui/MasteryBadge';
 import { DataTable } from '../components/ui/DataTable';
-import { Modal } from '../components/ui/Modal';
+import { AnalysisScope } from '../components/ui/AnalysisScope';
+import { ConfirmDialog, Modal } from '../components/ui/Modal';
 import { DashboardKpiCards } from '../components/dashboard/DashboardKpiCards';
 
 interface OverviewDto {
@@ -34,16 +36,20 @@ interface OverviewDto {
   totalStudents: number;
   submittedStudents: number;
   submissionRate: number;
+  pendingManualGrading: number;
+  gradedAttempts: number;
   avgScore: number;
   medianScore: number;
   avgDurationSeconds: number;
-  scoreDistribution: Array<{ bucket: string; count: number }>;
+  scoreDistribution: Array<{ bucket: number; count: number }>;
 }
 
 interface HeatmapTopicDto {
   topic_id: string;
   topic_name: string;
-  student_count: number;
+  evaluated_student_count: number;
+  total_active_students: number;
+  avg_confidence: number | null;
   avg_mastery: number;
   median_mastery: number;
   weak_student_count: number;
@@ -68,6 +74,8 @@ interface QuizViolationRow {
   student_id: string;
   full_name: string;
   email: string;
+  final_score: number | null;
+  max_score: number;
   violation_score: number;
   flagged: boolean;
   decision: 'VALID' | 'VOID';
@@ -103,23 +111,27 @@ export function TeacherDashboardPage() {
 
   const activeTab = searchParams.get('tab') === 'violations' ? 'violations' : 'overview';
   const [selectedQuizId, setSelectedQuizId] = useState(searchParams.get('quizId') ?? '');
+  const [overviewQuizId, setOverviewQuizId] = useState(searchParams.get('quizId') ?? '');
+  const [voidOpen, setVoidOpen] = useState(false);
+  const [reason, setReason] = useState('');
   const [selectedTopic, setSelectedTopic] = useState<HeatmapTopicDto | null>(null);
   const [reviewAttempt, setReviewAttempt] = useState<QuizViolationRow | null>(null);
 
+  const [confirmReopen, setConfirmReopen] = useState(false);
   const [reopenExtraMin, setReopenExtraMin] = useState(10);
   const [reopenReason, setReopenReason] = useState('');
 
   const overviewQuery = useQuery({
-    queryKey: ['dashboard-overview', classId],
+    queryKey: ['dashboard-overview', classId, overviewQuizId],
     enabled: Boolean(classId),
-    queryFn: () => apiFetch<OverviewDto>(`/api/v1/classes/${classId}/dashboard/overview`),
+    queryFn: () => apiFetch<OverviewDto>(`/api/v1/classes/${classId}/dashboard/overview${overviewQuizId ? '?quizId=' + encodeURIComponent(overviewQuizId) : ''}`),
   });
 
   const heatmapQuery = useQuery({
     queryKey: ['dashboard-heatmap', classId],
     enabled: Boolean(classId),
     queryFn: () =>
-      apiFetch<{ classId: string; topics: HeatmapTopicDto[] }>(
+      apiFetch<{ classId: string; thresholds?: MasteryThresholds; topics: HeatmapTopicDto[] }>(
         `/api/v1/classes/${classId}/dashboard/heatmap`,
       ),
   });
@@ -179,16 +191,19 @@ export function TeacherDashboardPage() {
     mutationFn: ({ attemptId, decision }: { attemptId: string; decision: 'VALID' | 'VOID' }) =>
       apiFetch(`/api/v1/attempts/${attemptId}/decision`, {
         method: 'PATCH',
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({ decision, reason: decision === 'VOID' ? reason.trim() : undefined }),
       }),
     onSuccess: (_res, vars) => {
       pushToast({
         tone: 'success',
         title:
           vars.decision === 'VOID'
-            ? 'Đã hủy kết quả lượt thi (VOID)'
-            : 'Đã xác nhận lượt thi hợp lệ (VALID)',
+            ? 'Đã hủy kết quả lượt thi'
+            : 'Đã xác nhận lượt thi hợp lệ',
       });
+      setVoidOpen(false);
+      void qc.invalidateQueries({ queryKey: ['dashboard-at-risk', classId] });
+      void qc.invalidateQueries({ queryKey: ['dashboard-heatmap', classId] });
       setReviewAttempt((prev) => (prev ? { ...prev, decision: vars.decision } : prev));
       void qc.invalidateQueries({ queryKey: ['quiz-violations', selectedQuizId] });
       void qc.invalidateQueries({ queryKey: ['dashboard-overview', classId] });
@@ -207,11 +222,12 @@ export function TeacherDashboardPage() {
         method: 'POST',
         body: JSON.stringify({
           extraMinutes: Number(reopenExtraMin),
-          reason: reopenReason.trim() || 'Miễn trừ cảnh báo kỹ thuật & bù giờ thi',
+          reason: reopenReason.trim() || 'Miễn trừ cảnh báo kỹ thuật và bù giờ thi',
         }),
       }),
     onSuccess: () => {
       pushToast({ tone: 'success', title: 'Đã mở lại bài thi và cộng thêm thời gian bù' });
+      setConfirmReopen(false);
       setReopenReason('');
       setReviewAttempt(null);
       void qc.invalidateQueries({ queryKey: ['quiz-violations', selectedQuizId] });
@@ -260,7 +276,7 @@ export function TeacherDashboardPage() {
             }`}
           >
             <BarChart3 className="h-4 w-4" aria-hidden="true" />
-            Tổng quan & Heatmap
+            Tổng quan và năng lực
           </button>
           <button
             type="button"
@@ -279,40 +295,63 @@ export function TeacherDashboardPage() {
 
       {activeTab === 'overview' ? (
         <div className="space-y-6">
-          {/* KPI Cards */}
+          <AnalysisScope />
+          {quizzesQuery.isError ? <QueryError query={quizzesQuery} label="danh sách đề" /> :
+            <label className="flex flex-wrap items-center gap-2 text-sm">Lọc điểm và tỷ lệ tham gia
+              <select className="rounded-lg border p-2" value={overviewQuizId} onChange={e => setOverviewQuizId(e.target.value)}>
+                <option value="">Tất cả bài kiểm tra</option>
+                {quizzesQuery.data?.map(q => <option key={q.id} value={q.id}>{q.title}</option>)}
+              </select>
+            </label>}
+          {overviewQuery.isError ? <QueryError query={overviewQuery} label="tổng quan" /> : <>
+          {ov && <p className="text-sm">{ov.pendingManualGrading} lượt đang chờ chấm tự luận, chưa tính vào thống kê điểm.</p>}
           <DashboardKpiCards loading={overviewQuery.isLoading} overview={ov} />
+          </>}
 
           {/* Score Histogram + Heatmap */}
           <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6">
+            {!overviewQuery.isError && <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6">
               <h2 className="text-base font-semibold text-[#0F172A]">Phân bố phổ điểm lớp</h2>
-              <p className="mt-0.5 text-xs text-[#64748B]">Số lượng bài thi hợp lệ theo từng khoảng điểm</p>
+              <p className="mt-0.5 text-xs text-[#64748B]">Mỗi khoảng gồm điểm đầu. Chỉ khoảng cuối gồm cả điểm 10.</p>
 
               <div className="mt-4 h-64 w-full">
-                {(ov?.scoreDistribution ?? []).length === 0 ? (
+                {overviewQuery.isLoading ? <Skeleton className="h-52" /> : (ov?.scoreDistribution ?? []).length === 0 ? (
                   <EmptyState
                     title="Chưa có dữ liệu điểm"
                     description="Biểu đồ phổ điểm sẽ hiển thị sau khi học sinh nộp bài kiểm tra."
                   />
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={ov?.scoreDistribution ?? []}>
+                    <BarChart
+                      data={['0–2', '2–4', '4–6', '6–8', '8–10'].map((label, idx) => ({
+                        bucket: label,
+                        count:
+                          ov?.scoreDistribution.find((row) => row.bucket === idx + 1)?.count ?? 0,
+                      }))}
+                    >
                       <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                      <XAxis dataKey="bucket" tick={{ fontSize: 12, fill: '#475569' }} />
+                      <XAxis dataKey="bucket" interval={0} tick={{ fontSize: 12, fill: '#475569' }} />
                       <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#475569' }} />
                       <Tooltip />
-                      <Bar dataKey="count" name="Số bài" fill="#1D4ED8" radius={[6, 6, 0, 0]} />
+                      <Bar
+                        dataKey="count"
+                        name="Số bài"
+                        fill="#1D4ED8"
+                        radius={[6, 6, 0, 0]}
+                        maxBarSize={48}
+                        isAnimationActive={false}
+                      />
                     </BarChart>
                   </ResponsiveContainer>
                 )}
               </div>
-            </section>
+            </section>}
 
             <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-semibold text-[#0F172A]">Heatmap độ thành thạo chủ đề</h2>
-                  <p className="text-xs text-[#64748B]">Nhấn vào một chủ đề để xem chi tiết tỷ lệ học sinh yếu</p>
+                  <h2 className="text-base font-semibold text-[#0F172A]">Mức độ thành thạo theo chủ đề</h2>
+                  <p className="text-xs text-[#64748B]">Nhấn vào một chủ đề để xem chi tiết tỷ lệ học sinh cần củng cố</p>
                 </div>
                 <Link
                   to={`/classes/${classId}/learning-paths`}
@@ -322,38 +361,31 @@ export function TeacherDashboardPage() {
                 </Link>
               </div>
 
-              {heatmapQuery.isLoading ? (
+              {heatmapQuery.isError ? <QueryError query={heatmapQuery} label="bản đồ năng lực" /> : heatmapQuery.isLoading ? (
                 <Skeleton className="h-52 w-full" />
               ) : topics.length === 0 ? (
                 <EmptyState
                   title="Chưa có dữ liệu chủ đề"
-                  description="Hãy gán chủ đề vào câu hỏi hoặc bài tập để thống kê Heatmap."
+                  description="Hãy gán chủ đề vào câu hỏi hoặc bài tập để xem thống kê."
                 />
               ) : (
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   {topics.map((t) => {
-                    const status = classifyMasteryStatus(
-                      t.avg_mastery,
-                      t.student_count > 0 ? 1 : 0,
-                    );
+                    const status = t.evaluated_student_count === 0 ? 'INSUFFICIENT_DATA'
+                      : classifyMasteryStatus(t.avg_mastery, t.avg_confidence ?? 0, heatmapQuery.data?.thresholds);
                     return (
                       <button
                         key={t.topic_id}
                         type="button"
-                        onClick={() => setSelectedTopic(t)}
+                        disabled={!t.evaluated_student_count} onClick={() => setSelectedTopic(t)}
                         className="flex flex-col items-start gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 text-left hover:border-[#1D4ED8] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
                       >
                         <span className="line-clamp-1 text-sm font-semibold text-[#0F172A]">
                           {t.topic_name}
                         </span>
-                        <MasteryBadge status={status} score={t.avg_mastery} />
-                        <span className="text-xs text-[#64748B]">
-                          Học sinh yếu (GAP):{' '}
-                          <strong className="font-mono-num text-[#B91C1C]">
-                            {t.weak_student_count}
-                          </strong>
-                          /<span className="font-mono-num">{t.student_count}</span>
-                        </span>
+                        <MasteryBadge status={status} score={t.evaluated_student_count ? t.avg_mastery : undefined} />
+                        <span className="text-xs">Đã đánh giá {t.evaluated_student_count}/{t.total_active_students} học sinh</span>
+                        {t.evaluated_student_count > 0 && <span className="text-xs text-red-700">{t.weak_student_count} học sinh cần củng cố</span>}
                       </button>
                     );
                   })}
@@ -366,17 +398,17 @@ export function TeacherDashboardPage() {
           <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-base font-semibold text-[#0F172A]">Học sinh cần hỗ trợ sớm (At-Risk)</h2>
+                <h2 className="text-base font-semibold text-[#0F172A]">Học sinh cần hỗ trợ sớm</h2>
                 <p className="text-xs text-[#64748B]">
-                  Học sinh có ≥ 2 chủ đề ở mức GAP hoặc điểm số giảm liên tiếp 3 bài kiểm tra gần nhất.
+                  Học sinh có ≥ 2 chủ đề cần củng cố hoặc điểm số giảm liên tiếp 3 bài kiểm tra gần nhất.
                 </p>
               </div>
-              <Badge tone={atRisk.length > 0 ? 'danger' : 'success'}>
+              {atRiskQuery.isSuccess && <Badge tone={atRisk.length > 0 ? 'danger' : 'success'}>
                 {atRisk.length} học sinh
-              </Badge>
+              </Badge>}
             </div>
 
-            {atRiskQuery.isLoading ? (
+            {atRiskQuery.isError ? <QueryError query={atRiskQuery} label="nhóm cần hỗ trợ" /> : atRiskQuery.isLoading ? (
               <Skeleton className="h-32 w-full" />
             ) : atRisk.length === 0 ? (
               <EmptyState
@@ -401,7 +433,7 @@ export function TeacherDashboardPage() {
                   },
                   {
                     key: 'gap',
-                    header: 'Số chủ đề GAP',
+                    header: 'Số chủ đề cần củng cố',
                     render: (s) => (
                       <Badge tone={s.gap_count >= 2 ? 'danger' : 'neutral'}>
                         <span className="font-mono-num">{s.gap_count}</span> chủ đề
@@ -447,16 +479,17 @@ export function TeacherDashboardPage() {
               </select>
             </div>
             <p className="text-xs text-[#64748B]">
-              Bạn có thể miễn trừ cảnh báo dương tính giả, hủy bài (VOID), hoặc mở lại bài thi kèm phút bù giờ.
+              Bạn có thể miễn trừ cảnh báo nhầm, hủy bài, hoặc mở lại bài thi kèm phút bù giờ.
             </p>
           </div>
 
-          {!selectedQuizId ? (
+          {quizzesQuery.isError ? <QueryError query={quizzesQuery} label="danh sách đề" /> :
+            quizzesQuery.isLoading ? <Skeleton className="h-40" /> : !selectedQuizId ? (
             <EmptyState
               title="Lớp chưa có bài kiểm tra nào"
               description="Hãy tạo bài kiểm tra để theo dõi nhật ký vi phạm."
             />
-          ) : quizViolationsQuery.isLoading ? (
+          ) : quizViolationsQuery.isError ? <QueryError query={quizViolationsQuery} label="lượt thi vi phạm" /> : quizViolationsQuery.isLoading ? (
             <Skeleton className="h-40 w-full" />
           ) : (quizViolationsQuery.data ?? []).length === 0 ? (
             <EmptyState
@@ -493,7 +526,7 @@ export function TeacherDashboardPage() {
                   header: 'Hiệu lực',
                   render: (r) => (
                     <Badge tone={r.decision === 'VOID' ? 'danger' : 'success'}>
-                      {r.decision}
+                      {r.decision === 'VOID' ? 'Đã hủy' : 'Hợp lệ'}
                     </Badge>
                   ),
                 },
@@ -511,7 +544,7 @@ export function TeacherDashboardPage() {
                   header: 'Thao tác',
                   render: (r) => (
                     <Button size="sm" variant="secondary" onClick={() => setReviewAttempt(r)}>
-                      Xem log & Xử lý
+                      Xem và xử lý
                     </Button>
                   ),
                 },
@@ -543,7 +576,7 @@ export function TeacherDashboardPage() {
                 </p>
               </div>
               <div className="rounded-xl bg-[#FEF2F2] p-3">
-                <p className="text-xs text-[#B91C1C]">Số học sinh yếu (GAP)</p>
+                <p className="text-xs text-[#B91C1C]">Số học sinh cần củng cố</p>
                 <p className="mt-1 font-mono-num text-xl font-bold text-[#B91C1C]">
                   {selectedTopic.weak_student_count}
                 </p>
@@ -551,7 +584,7 @@ export function TeacherDashboardPage() {
               <div className="rounded-xl bg-[#F8FAFC] p-3">
                 <p className="text-xs text-[#64748B]">Học sinh có dữ liệu</p>
                 <p className="mt-1 font-mono-num text-xl font-bold text-[#0F172A]">
-                  {selectedTopic.student_count}
+                  {selectedTopic.evaluated_student_count}
                 </p>
               </div>
             </div>
@@ -567,9 +600,26 @@ export function TeacherDashboardPage() {
         )}
       </Modal>
 
-      {/* Attempt Violations Review Modal */}
+      {reviewAttempt && <ConfirmDialog open={confirmReopen} title="Mở lại lượt thi và bù giờ?"
+        confirmLabel="Xác nhận mở lại" loading={reopenMut.isPending}
+        onClose={() => setConfirmReopen(false)} onConfirm={() => reopenMut.mutate(reviewAttempt.attempt_id)}
+        description={<div className="space-y-2">
+          <p>{reviewAttempt.full_name} · {quizzesQuery.data?.find(q => q.id === selectedQuizId)?.title}</p>
+          <p>Học sinh sẽ được tiếp tục làm bài trong {reopenExtraMin} phút. Điểm có thể thay đổi sau khi nộp lại.</p>
+          <p>Lý do · {reopenReason.trim() || 'Miễn trừ cảnh báo kỹ thuật và bù giờ thi'}</p>
+        </div>} />}
+      {reviewAttempt && <ConfirmDialog open={voidOpen} danger title="Hủy kết quả lượt thi?"
+        loading={decisionMut.isPending} disabled={!reason.trim()} confirmLabel="Hủy kết quả"
+        onClose={() => setVoidOpen(false)}
+        onConfirm={() => decisionMut.mutate({ attemptId: reviewAttempt.attempt_id, decision: 'VOID' })}
+        description={<div className="space-y-3">
+          <p>{reviewAttempt.full_name} · {quizzesQuery.data?.find(q => q.id === selectedQuizId)?.title}</p>
+          <p>Điểm hiện tại {reviewAttempt.final_score == null ? 'chưa có' : formatScore(reviewAttempt.final_score) + '/' + reviewAttempt.max_score}</p>
+          <p>Lượt thi này sẽ bị loại khỏi thống kê. Hệ thống sẽ tính lại năng lực và lộ trình của học sinh.</p>
+          <Input required label="Lý do hủy kết quả" value={reason} onChange={e => setReason(e.target.value)} />
+        </div>} />}
       <Modal
-        open={Boolean(reviewAttempt)}
+        open={Boolean(reviewAttempt) && !voidOpen && !confirmReopen}
         onClose={() => setReviewAttempt(null)}
         title={`Nhật ký vi phạm: ${reviewAttempt?.full_name ?? ''}`}
         maxWidth="max-w-3xl"
@@ -595,33 +645,33 @@ export function TeacherDashboardPage() {
                   size="sm"
                   variant="secondary"
                   loading={decisionMut.isPending}
+                  disabled={reviewAttempt.decision === 'VALID'}
                   onClick={() =>
                     decisionMut.mutate({ attemptId: reviewAttempt.attempt_id, decision: 'VALID' })
                   }
                 >
                   <CheckCircle2 className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
-                  Đánh dấu VALID
+                  Công nhận kết quả
                 </Button>
                 <Button
                   size="sm"
                   variant="danger"
                   loading={decisionMut.isPending}
-                  onClick={() =>
-                    decisionMut.mutate({ attemptId: reviewAttempt.attempt_id, decision: 'VOID' })
-                  }
+                  disabled={reviewAttempt.decision === 'VOID'}
+                  onClick={() => { setReason(''); setVoidOpen(true); }}
                 >
                   <XCircle className="h-4 w-4" aria-hidden="true" />
-                  Hủy bài (VOID)
+                  Hủy bài
                 </Button>
               </div>
             </div>
 
             <div className="space-y-2">
               <h3 className="text-sm font-semibold text-[#0F172A]">Danh sách sự kiện ghi nhận</h3>
-              {attemptLogsQuery.isLoading ? (
+              {attemptLogsQuery.isError ? <QueryError query={attemptLogsQuery} label="nhật ký vi phạm" /> : attemptLogsQuery.isLoading ? (
                 <Skeleton className="h-32 w-full" />
               ) : (attemptLogsQuery.data ?? []).length === 0 ? (
-                <p className="text-sm text-[#64748B]">Không có log vi phạm.</p>
+                <p className="text-sm text-[#64748B]">Chưa ghi nhận vi phạm.</p>
               ) : (
                 <div className="max-h-72 overflow-y-auto divide-y divide-[#E2E8F0] rounded-xl border border-[#E2E8F0]">
                   {(attemptLogsQuery.data ?? []).map((log) => (
@@ -640,10 +690,10 @@ export function TeacherDashboardPage() {
                                   : 'warning'
                             }
                           >
-                            {log.violation_type}
+                            {formatViolation(log.violation_type)}
                           </Badge>
                           <span className="font-mono-num text-xs text-[#475569]">
-                            +{log.weight}đ ({log.severity})
+                            +{log.weight}đ ({log.severity === 'HIGH' ? 'nghiêm trọng' : log.severity === 'MEDIUM' ? 'trung bình' : 'nhẹ'})
                           </span>
                           {log.dismissed && <Badge tone="neutral">Đã miễn trừ</Badge>}
                         </div>
@@ -659,7 +709,7 @@ export function TeacherDashboardPage() {
                           loading={dismissMut.isPending}
                           onClick={() => dismissMut.mutate(log.id)}
                         >
-                          Miễn trừ (Dismiss)
+                          Miễn trừ
                         </Button>
                       )}
                     </div>
@@ -672,7 +722,7 @@ export function TeacherDashboardPage() {
             <div className="rounded-xl border border-[#E2E8F0] bg-[#EFF6FF]/60 p-4 space-y-3">
               <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[#0F172A]">
                 <RotateCcw className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
-                Mở lại bài thi & Bù giờ (UC-06)
+                Mở lại bài thi và bù giờ
               </h3>
               <div className="flex flex-wrap items-end gap-3">
                 <Input
@@ -686,7 +736,7 @@ export function TeacherDashboardPage() {
                 />
                 <div className="min-w-[220px] flex-1">
                   <Input
-                    label="Lý do mở lại (ghi Audit Log)"
+                    label="Lý do mở lại"
                     value={reopenReason}
                     onChange={(e) => setReopenReason(e.target.value)}
                     placeholder="Sự cố mạng / Cảnh báo nhầm…"
@@ -694,9 +744,10 @@ export function TeacherDashboardPage() {
                 </div>
                 <Button
                   loading={reopenMut.isPending}
-                  onClick={() => reopenMut.mutate(reviewAttempt.attempt_id)}
+                  disabled={!Number.isInteger(reopenExtraMin) || reopenExtraMin < 1 || reopenExtraMin > 120}
+                  onClick={() => setConfirmReopen(true)}
                 >
-                  Mở lại & Bù giờ
+                  Mở lại và bù giờ
                 </Button>
               </div>
             </div>
