@@ -1,27 +1,49 @@
+import { QueryError } from '../components/ui/QueryError';
 import React, { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { Eye, Pencil, Plus, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
 import { formatQuestionTypeLabel } from '../lib/displayLabels';
+import { getRichContentSummary } from '../lib/richContent';
+import { resolveInteractionType } from '../types/interaction';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
-import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../components/ui/Primitives';
-import { Modal } from '../components/ui/Modal';
+import { Button, EmptyState, Input, Skeleton } from '../components/ui/Primitives';
+import { ConfirmDialog, Modal } from '../components/ui/Modal';
 
 interface SubjectDto { id: string; code: string; name: string; }
 interface TopicDto { id: string; parentId?: string | null; name: string; slug: string; depth: number; isActive: boolean; }
-interface QuestionDto { id: string; type: string; content: string; difficulty: number; version: number; rowVersion: number; status: string; visibility?: string; createdBy?: string; }
+interface QuestionDto { id: string; type: string; interactionType?: string | null; content: string; difficulty: number; version: number; rowVersion: number; status: string; visibility?: string; createdBy?: string; }
+
+function getTypeBadgeStyle(normType: string): string {
+  switch (normType) {
+    case 'TRUE_FALSE_GROUP':
+      return 'border-indigo-200/80 bg-indigo-50 text-indigo-700';
+    case 'MATCHING':
+      return 'border-cyan-200/80 bg-cyan-50 text-cyan-700';
+    case 'FILL_BLANK':
+      return 'border-violet-200/80 bg-violet-50 text-violet-700';
+    case 'ORDERING':
+      return 'border-teal-200/80 bg-teal-50 text-teal-700';
+    case 'ESSAY':
+    case 'FILE_UPLOAD':
+      return 'border-emerald-200/80 bg-emerald-50 text-emerald-700';
+    default:
+      return 'border-slate-200/80 bg-slate-100 text-slate-700';
+  }
+}
 
 export function QuestionBankPage() {
   const user = useAuthStore((s) => s.user);
   const isAdmin = user?.sysRole === 'ADMIN';
   const pushToast = useToastStore((s) => s.push);
   const qc = useQueryClient();
+  const navigate = useNavigate();
 
   const [subjectId, setSubjectId] = useState('');
   const [topicModal, setTopicModal] = useState(false);
   const [prereqModal, setPrereqModal] = useState(false);
-  const [qModal, setQModal] = useState(false);
 
   const [tName, setTName] = useState('');
   const [tParent, setTParent] = useState('');
@@ -29,19 +51,10 @@ export function QuestionBankPage() {
   const [edgePrereq, setEdgePrereq] = useState('');
   const [dagErr, setDagErr] = useState<string | null>(null);
 
-  const [qType, setQType] = useState<'SINGLE' | 'MULTI' | 'SHORT'>('SINGLE');
-  const [qContent, setQContent] = useState('');
-  const [qDiff, setQDiff] = useState<number>(1);
-  const [qTopicId, setQTopicId] = useState('');
-  const [qTopicWeight, setQTopicWeight] = useState<number>(1.0);
-  const [qOptions, setQOptions] = useState([
-    { label: 'A', content: '', isCorrect: true, position: 1 },
-    { label: 'B', content: '', isCorrect: false, position: 2 },
-  ]);
-  const [qAccepted, setQAccepted] = useState('');
-  const [qRubric, setQRubric] = useState('');
   const [qFilterType, setQFilterType] = useState('ALL');
+  const [qFilterDiff, setQFilterDiff] = useState<'ALL' | '1' | '2' | '3+'>('ALL');
   const [qSearch, setQSearch] = useState('');
+  const [activeTab, setActiveTab] = useState<'questions' | 'topics'>('questions');
 
   const subjectsQuery = useQuery({
     queryKey: ['subjects'],
@@ -101,175 +114,321 @@ export function QuestionBankPage() {
     onError: (e) => {
       setDagErr(
         isApiError(e) && e.errorCode === 'CYCLIC_PREREQUISITE'
-          ? 'Lỗi đồ thị DAG: Quan hệ này tạo vòng lặp tiên quyết!'
+          ? 'Hai chủ đề không thể đồng thời yêu cầu học trước nhau.'
           : isApiError(e)
             ? e.message
-            : 'Không thể thêm cạnh tiên quyết.',
+            : 'Không thể thêm điều kiện học trước.',
       );
     },
   });
 
-  const weightRounded = Math.round(qTopicWeight * 100) / 100;
-  const isWeightValid = weightRounded === 1.0;
-
-  const createQuestionMut = useMutation({
-    mutationFn: () => {
-      const chosenTopic = qTopicId || topicsQuery.data?.[0]?.id;
-      if (!chosenTopic) throw new Error('Vui lòng chọn ít nhất 1 chủ đề.');
-      if (!isWeightValid) throw new Error('Tổng trọng số chủ đề phải bằng đúng 1.00.');
-
-      return apiFetch('/api/v1/questions', {
-        method: 'POST',
-        body: JSON.stringify({
-          subjectId: activeSubjectId,
-          type: qType,
-          content: qContent.trim(),
-          difficulty: qDiff,
-          options: qType === 'SHORT' ? null : qOptions,
-          acceptedAnswers: qType === 'SHORT' ? qAccepted.split(';').map((s) => s.trim()).filter(Boolean) : null,
-          gradingRubric: qType === 'SHORT' && qRubric.trim() ? { criteria: qRubric.trim() } : null,
-          topics: [{ topicId: chosenTopic, weight: weightRounded }],
-        }),
-      });
-    },
-    onSuccess: () => {
-      pushToast({ tone: 'success', title: 'Đã tạo câu hỏi mới' });
-      setQModal(false);
-      setQContent('');
-      void qc.invalidateQueries({ queryKey: ['questions', activeSubjectId] });
-    },
-    onError: (e) => pushToast({ tone: 'error', title: 'Không thể tạo câu hỏi', description: isApiError(e) ? e.message : e instanceof Error ? e.message : '' }),
-  });
-
+  const [archiving, setArchiving] = useState<QuestionDto | null>(null);
   const archiveMut = useMutation({
     mutationFn: (id: string) => apiFetch(`/api/v1/questions/${id}`, { method: 'DELETE' }),
     onSuccess: () => {
-      pushToast({ tone: 'success', title: 'Đã ẩn câu hỏi (ARCHIVED)' });
+      setArchiving(null);
+      pushToast({ tone: 'success', title: 'Đã lưu trữ câu hỏi' });
       void qc.invalidateQueries({ queryKey: ['questions', activeSubjectId] });
     },
+    onError: () => pushToast({ tone: 'error', title: 'Không thể lưu trữ câu hỏi. Vui lòng thử lại.' }),
   });
 
+  if (subjectsQuery.isError) return <QueryError query={subjectsQuery} label="môn học" />;
+  if (subjectsQuery.isLoading) return <Skeleton className="h-44" />;
+  if (!activeSubjectId) return <EmptyState title="Chưa có môn học" description="Hãy thêm môn học để quản lý câu hỏi." />;
+  const activeSubject = availableSubjects.find((s) => s.id === activeSubjectId);
   const filteredQuestions = (questionsQuery.data ?? []).filter((q) => {
-    if (qFilterType !== 'ALL' && q.type !== qFilterType) return false;
-    if (qSearch.trim() && !q.content.toLowerCase().includes(qSearch.trim().toLowerCase())) return false;
+    const normType = resolveInteractionType(q.interactionType, q.type);
+    if (qFilterType !== 'ALL') {
+      if (qFilterType === 'SINGLE' || qFilterType === 'MULTI' || qFilterType === 'SHORT') {
+        if (q.type !== qFilterType) return false;
+      } else if (normType !== qFilterType) {
+        return false;
+      }
+    }
+    if (qFilterDiff === '1' && q.difficulty !== 1) return false;
+    if (qFilterDiff === '2' && q.difficulty !== 2) return false;
+    if (qFilterDiff === '3+' && q.difficulty < 3) return false;
+    if (qSearch.trim() && !getRichContentSummary(q.content).toLowerCase().includes(qSearch.trim().toLowerCase())) return false;
     return true;
   });
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[#0F172A]">Ngân hàng câu hỏi & Sơ đồ kiến thức</h1>
-          <p className="mt-1 text-sm text-[#475569]">
-            Quản lý cây chủ đề ≤ 4 mức, quan hệ tiên quyết DAG và câu hỏi trắc nghiệm / tự luận ngắn.
-          </p>
+      {/* Hero Banner */}
+      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] sm:p-7">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              Không gian biên tập nội dung SmartClass
+            </span>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[26px]">
+                Ngân hàng câu hỏi &amp; Sơ đồ kiến thức
+              </h1>
+              <p className="mt-1 text-sm text-slate-500">
+                Quản lý cây chủ đề, kiến thức cần học trước và câu hỏi trắc nghiệm / tự luận ngắn.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              aria-label="Chọn môn học"
+              value={activeSubjectId}
+              onChange={(e) => setSubjectId(e.target.value)}
+              className="h-10 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm font-medium text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            >
+              {availableSubjects.map((s) => (
+                <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
+              ))}
+            </select>
+            <Button variant="secondary" onClick={() => setTopicModal(true)}>+ Chủ đề</Button>
+            <Button variant="soft" onClick={() => { setDagErr(null); setPrereqModal(true); }}>+ Kiến thức tiên quyết</Button>
+            <Button variant="secondary" onClick={() => navigate('/exams?create=1')}>Tạo đề thi</Button>
+            <Button
+              variant="primary"
+              disabled={!topicsQuery.isSuccess}
+              onClick={() => navigate(`/question-bank/new?subjectId=${encodeURIComponent(activeSubjectId)}`)}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Thêm câu hỏi mới
+            </Button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          <select
-            aria-label="Chọn môn học"
-            value={activeSubjectId}
-            onChange={(e) => setSubjectId(e.target.value)}
-            className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm font-medium"
+        <div className="mt-5 flex items-center gap-2.5 rounded-2xl border border-indigo-100/80 bg-indigo-50/60 px-4 py-2.5 text-xs text-indigo-900">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true" />
+          <span>
+            {isAdmin ? 'Bạn có thể quản lý câu hỏi của tất cả giáo viên.' : <>Bạn có thể sử dụng câu hỏi <strong>Riêng tư</strong> do mình tạo và câu hỏi <strong>Dùng chung</strong> do quản trị viên cung cấp.</>}
+          </span>
+        </div>
+      </section>
+
+      {/* Segmented Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="Chế độ xem ngân hàng câu hỏi" className="inline-flex rounded-full border border-slate-200/80 bg-white p-1.5 shadow-2xs">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'questions'}
+            onClick={() => setActiveTab('questions')}
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-all ${
+              activeTab === 'questions'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
           >
-            {availableSubjects.map((s) => (
-              <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
-            ))}
-          </select>
-          <Button variant="secondary" onClick={() => setTopicModal(true)}>+ Chủ đề</Button>
-          <Button variant="secondary" onClick={() => { setDagErr(null); setPrereqModal(true); }}>+ Tiên quyết DAG</Button>
-          <Button onClick={() => setQModal(true)}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Tạo câu hỏi
-          </Button>
+            Danh sách câu hỏi ({filteredQuestions.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'topics'}
+            onClick={() => setActiveTab('topics')}
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-all ${
+              activeTab === 'topics'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            Cây chủ đề &amp; Tiên quyết ({topicsQuery.data?.length ?? 0})
+          </button>
         </div>
       </div>
 
-      <div className="flex items-start gap-2.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-3.5 text-xs text-[#1E3A8A]">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>
-          {isAdmin ? 'Bạn có thể quản lý câu hỏi của tất cả giáo viên.' : <>Bạn có thể sử dụng câu hỏi <strong>Riêng tư</strong> do mình tạo và câu hỏi <strong>Dùng chung</strong> do quản trị viên cung cấp.</>}
-        </span>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <section className="min-w-0 rounded-xl border border-[#E2E8F0] bg-white p-4">
-          <h2 className="text-sm font-semibold text-[#0F172A]">Cây chủ đề ({(topicsQuery.data ?? []).length})</h2>
-          {topicsQuery.isLoading ? (
-            <Skeleton className="mt-3 h-32 w-full" />
+      {activeTab === 'topics' ? (
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">Cây chủ đề {topicsQuery.isSuccess && <>({topicsQuery.data.length})</>}</h2>
+              <p className="text-xs text-slate-500">Cấu trúc phân cấp chủ đề cho môn {activeSubject?.name ?? ''}.</p>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant="secondary" onClick={() => setTopicModal(true)}>+ Thêm chủ đề</Button>
+              <Button size="sm" variant="soft" onClick={() => { setDagErr(null); setPrereqModal(true); }}>+ Thiết lập tiên quyết</Button>
+            </div>
+          </div>
+          {topicsQuery.isError ? <QueryError query={topicsQuery} label="chủ đề" /> : topicsQuery.isLoading ? (
+            <Skeleton className="mt-4 h-40 w-full" />
           ) : (topicsQuery.data ?? []).length === 0 ? (
-            <p className="mt-3 text-xs text-[#64748B]">Chưa có chủ đề nào cho môn này.</p>
+            <p className="mt-4 text-sm text-slate-500">Chưa có chủ đề nào cho môn này.</p>
           ) : (
-            <ul className="mt-3 space-y-1.5 text-sm">
+            <ul className="mt-4 space-y-2 text-sm">
               {(topicsQuery.data ?? []).map((t) => (
                 <li
                   key={t.id}
-                  style={{ paddingLeft: `${Math.min(t.depth - 1, 3) * 12}px` }}
-                  className="flex min-w-0 items-center justify-between gap-2 rounded-md px-2 py-1 hover:bg-[#F8FAFC]"
+                  style={{ paddingLeft: `${Math.min(t.depth - 1, 3) * 20 + 12}px` }}
+                  className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/50 py-2.5 pr-3 hover:bg-indigo-50/40 transition-colors"
                 >
-                  <span className="min-w-0 flex-1 truncate text-[#0F172A]" title={t.name}>{t.name}</span>
-                  <span className="shrink-0 font-mono-num text-[11px] text-[#64748B]">Mức {t.depth}</span>
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-indigo-500" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate font-medium text-slate-800" title={t.name}>{t.name}</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Link
+                      to={`/question-bank/new?subjectId=${encodeURIComponent(activeSubjectId)}&topicId=${encodeURIComponent(t.id)}`}
+                      className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                    >
+                      + Thêm câu hỏi
+                    </Link>
+                    <span className="rounded-full bg-white border border-slate-200 px-2.5 py-0.5 font-mono-num text-[11px] font-semibold text-slate-600">
+                      Mức {t.depth}
+                    </span>
+                  </div>
                 </li>
               ))}
             </ul>
           )}
         </section>
-
-        <section className="min-w-0 space-y-4 lg:col-span-2">
-          <div className="flex flex-wrap gap-2">
-            <div className="flex-1 min-w-[200px]">
-              <Input label="Tìm nội dung câu hỏi" value={qSearch} onChange={(e) => setQSearch(e.target.value)} placeholder="Nhập từ khóa…" />
+      ) : (
+        <section className="space-y-4">
+          {/* Pill Filter Bar */}
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo độ khó">
+              {(
+                [
+                  ['ALL', 'Tất cả độ khó'],
+                  ['1', 'Dễ'],
+                  ['2', 'Trung bình'],
+                  ['3+', 'Khó (3+)'],
+                ] as const
+              ).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setQFilterDiff(val)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                    qFilterDiff === val
+                      ? 'bg-indigo-600 text-white shadow-xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/75 hover:text-slate-900'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="q-filter-type" className="text-sm font-medium text-[#0F172A]">Loại</label>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative min-w-[220px] flex-1 sm:flex-initial">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                <input
+                  type="text"
+                  aria-label="Tìm nội dung câu hỏi"
+                  value={qSearch}
+                  onChange={(e) => setQSearch(e.target.value)}
+                  placeholder="Tìm nội dung câu hỏi…"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
               <select
                 id="q-filter-type"
+                aria-label="Loại câu hỏi"
                 value={qFilterType}
                 onChange={(e) => setQFilterType(e.target.value)}
-                className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm"
+                className="h-10 rounded-xl border border-slate-200 bg-slate-50/50 px-3 text-sm font-medium text-slate-700 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
               >
-                <option value="ALL">Tất cả</option>
-                <option value="SINGLE">Trắc nghiệm 1 đáp án</option>
-                <option value="MULTI">Trắc nghiệm nhiều đáp án</option>
-                <option value="SHORT">Tự luận ngắn</option>
+                <option value="ALL">Tất cả loại câu</option>
+                <option value="SINGLE_CHOICE">Trắc nghiệm 1 đáp án</option>
+                <option value="MULTI_CHOICE">Nhiều đáp án</option>
+                <option value="TRUE_FALSE">Đúng / Sai</option>
+                <option value="TRUE_FALSE_GROUP">Đúng / Sai nhiều ý</option>
+                <option value="MATCHING">Ghép nối cặp</option>
+                <option value="FILL_BLANK">Điền chỗ trống</option>
+                <option value="ORDERING">Sắp xếp thứ tự</option>
+                <option value="SHORT_ANSWER">Tự luận ngắn</option>
+                <option value="ESSAY">Tự luận dài</option>
+                <option value="FILE_UPLOAD">Nộp tệp bài làm</option>
               </select>
             </div>
           </div>
 
-          {questionsQuery.isLoading ? (
-            <Skeleton className="h-40 w-full" />
+          {questionsQuery.isError ? <QueryError query={questionsQuery} label="ngân hàng câu hỏi" /> : questionsQuery.isLoading ? (
+            <Skeleton className="h-40 w-full rounded-2xl" />
           ) : filteredQuestions.length === 0 ? (
-            <EmptyState title="Chưa có câu hỏi" description="Nhấn Tạo câu hỏi để bổ sung vào ngân hàng môn học." />
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6">
+              <EmptyState title="Chưa có câu hỏi" description="Nhấn Thêm câu hỏi mới hoặc thay đổi bộ lọc để xem câu hỏi trong ngân hàng." />
+            </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
               {filteredQuestions.map((q) => (
-                <div key={q.id} className="flex items-start justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge tone="info">{formatQuestionTypeLabel(q.type)}</Badge>
-                      <Badge tone="neutral">Độ khó {q.difficulty}</Badge>
-                      <Badge tone={q.visibility === 'SHARED' ? 'success' : 'neutral'}>
+                <div key={q.id} className="flex flex-col justify-between gap-4 p-4 transition-colors hover:bg-slate-50/60 sm:flex-row sm:items-start sm:p-5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {activeSubject && (
+                        <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                          {activeSubject.code}
+                        </span>
+                      )}
+                      {(() => {
+                        const normType = resolveInteractionType(q.interactionType, q.type);
+                        return (
+                          <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getTypeBadgeStyle(normType)}`}>
+                            {formatQuestionTypeLabel(normType)}
+                          </span>
+                        );
+                      })()}
+                      <span className="rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+                        Độ khó {q.difficulty}
+                      </span>
+                      <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        q.visibility === 'SHARED'
+                          ? 'border-emerald-200/80 bg-emerald-50 text-emerald-700'
+                          : 'border-sky-200/80 bg-sky-50 text-sky-700'
+                      }`}>
                         {q.visibility === 'SHARED' ? 'Dùng chung' : 'Riêng tư'}
-                      </Badge>
-                      <span className="font-mono-num text-xs text-[#64748B]">v{q.version}</span>
+                      </span>
                     </div>
-                    <p className="mt-2 text-sm text-[#0F172A]">{q.content}</p>
+                    <Link
+                      to={`/question-bank/${q.id}`}
+                      className="mt-2.5 block text-[15px] font-semibold leading-relaxed text-slate-900 transition-colors hover:text-indigo-700"
+                    >
+                      {getRichContentSummary(q.content)}
+                    </Link>
                   </div>
-                  {(isAdmin || q.createdBy === user?.id) && (<button
-                    type="button"
-                    aria-label="Lưu trữ câu hỏi"
-                    onClick={() => archiveMut.mutate(q.id)}
-                    className="rounded-lg p-2 text-[#B91C1C] hover:bg-[#FEF2F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>)}
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Link
+                      to={`/question-bank/${q.id}`}
+                      aria-label="Xem chi tiết câu hỏi"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      Xem
+                    </Link>
+                    {(isAdmin || q.createdBy === user?.id) && (
+                      <>
+                        <Link
+                          to={`/question-bank/${q.id}/edit`}
+                          aria-label="Chỉnh sửa câu hỏi"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          Sửa
+                        </Link>
+                        <button
+                          type="button"
+                          aria-label="Lưu trữ câu hỏi"
+                          onClick={() => setArchiving(q)}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/80 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Lưu trữ
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </section>
-      </div>
+      )}
 
+      <ConfirmDialog open={!!archiving} title="Lưu trữ câu hỏi?" danger confirmLabel="Lưu trữ"
+        description={<>Câu hỏi “{archiving?.content}” sẽ không còn trong danh sách chọn cho đề mới.</>}
+        onClose={() => setArchiving(null)} loading={archiveMut.isPending}
+        onConfirm={() => archiving && archiveMut.mutate(archiving.id)} />
       <Modal
         open={topicModal}
         onClose={() => setTopicModal(false)}
@@ -302,7 +461,7 @@ export function QuestionBankPage() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setPrereqModal(false)}>Hủy</Button>
-            <Button loading={addEdgeMut.isPending} onClick={() => addEdgeMut.mutate()}>Lưu cạnh tiên quyết</Button>
+            <Button loading={addEdgeMut.isPending} onClick={() => addEdgeMut.mutate()}>Lưu điều kiện học trước</Button>
           </>
         }
       >
@@ -322,111 +481,6 @@ export function QuestionBankPage() {
             </select>
           </div>
           {dagErr && <p role="alert" className="text-xs font-medium text-[#B91C1C]">{dagErr}</p>}
-        </div>
-      </Modal>
-
-      <Modal
-        open={qModal}
-        onClose={() => setQModal(false)}
-        title="Tạo câu hỏi mới"
-        maxWidth="max-w-2xl"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setQModal(false)}>Hủy</Button>
-            <Button loading={createQuestionMut.isPending} disabled={!isWeightValid} onClick={() => createQuestionMut.mutate()}>
-              Lưu câu hỏi
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="q-type" className="text-sm font-medium text-[#0F172A]">Loại câu hỏi</label>
-              <select id="q-type" value={qType} onChange={(e) => setQType(e.target.value as 'SINGLE' | 'MULTI' | 'SHORT')} className="h-10 rounded-lg border border-[#CBD5E1] px-3 text-sm">
-                <option value="SINGLE">Trắc nghiệm 1 đáp án</option>
-                <option value="MULTI">Trắc nghiệm nhiều đáp án</option>
-                <option value="SHORT">Tự luận ngắn</option>
-              </select>
-            </div>
-            <Input label="Độ khó (1–3)" type="number" min={1} max={3} value={qDiff} onChange={(e) => setQDiff(Number(e.target.value))} />
-          </div>
-
-          <Textarea label="Nội dung câu hỏi" value={qContent} onChange={(e) => setQContent(e.target.value)} placeholder="Nhập đề bài…" required />
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="q-topic" className="text-sm font-medium text-[#0F172A]">Chủ đề chính</label>
-              <select id="q-topic" value={qTopicId || topicsQuery.data?.[0]?.id || ''} onChange={(e) => setQTopicId(e.target.value)} className="h-10 rounded-lg border border-[#CBD5E1] px-3 text-sm">
-                {(topicsQuery.data ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
-            </div>
-            <Input
-              label="Trọng số chủ đề (tổng phải = 1.00)"
-              type="number"
-              step="0.05"
-              value={qTopicWeight}
-              onChange={(e) => setQTopicWeight(Number(e.target.value))}
-              error={!isWeightValid ? 'Tổng trọng số bắt buộc = 1.00' : undefined}
-            />
-          </div>
-
-          {qType !== 'SHORT' ? (
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-[#0F172A]">Các phương án trả lời</p>
-              {qOptions.map((opt, idx) => (
-                <div key={opt.label} className="flex items-center gap-2">
-                  <span className="w-6 font-mono-num text-sm font-bold">{opt.label}</span>
-                  <input
-                    type="text"
-                    aria-label={`Nội dung đáp án ${opt.label}`}
-                    value={opt.content}
-                    onChange={(e) =>
-                      setQOptions((prev) => prev.map((o, i) => (i === idx ? { ...o, content: e.target.value } : o)))
-                    }
-                    placeholder={`Nội dung đáp án ${opt.label}…`}
-                    className="h-9 flex-1 rounded-lg border border-[#CBD5E1] px-3 text-sm"
-                  />
-                  <label className="flex items-center gap-1 text-xs">
-                    <input
-                      type="checkbox"
-                      aria-label={`Đáp án ${opt.label} đúng`}
-                      checked={opt.isCorrect}
-                      onChange={(e) =>
-                        setQOptions((prev) =>
-                          prev.map((o, i) =>
-                            qType === 'SINGLE'
-                              ? { ...o, isCorrect: i === idx }
-                              : i === idx
-                                ? { ...o, isCorrect: e.target.checked }
-                                : o,
-                          ),
-                        )
-                      }
-                    />
-                    Đúng
-                  </label>
-                </div>
-              ))}
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() =>
-                  setQOptions((prev) => [
-                    ...prev,
-                    { label: String.fromCharCode(65 + prev.length), content: '', isCorrect: false, position: prev.length + 1 },
-                  ])
-                }
-              >
-                + Thêm phương án
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <Input label="Đáp án chấp nhận (cách nhau bằng dấu ;)" value={qAccepted} onChange={(e) => setQAccepted(e.target.value)} placeholder="x = 2; 2…" />
-              <Textarea label="Rubric chấm tự luận ngắn" value={qRubric} onChange={(e) => setQRubric(e.target.value)} placeholder="Tiêu chí cho điểm…" />
-            </div>
-          )}
         </div>
       </Modal>
     </div>
