@@ -85,7 +85,7 @@ describe('TD-01 Extracted Components Characterization Tests', () => {
       />,
     );
 
-    expect(screen.getByText(/Tiêu chí chấm \(Rubric\):/)).toBeTruthy();
+    expect(screen.getByText(/Tiêu chí chấm điểm:/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Lưu điểm/ }));
     expect(onInvalid).toHaveBeenCalledWith(10);
     expect(onSave).not.toHaveBeenCalled();

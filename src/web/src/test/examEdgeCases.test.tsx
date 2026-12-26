@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render, renderHook, act, screen, waitFor } from '@testing-library/react';
+import { render, renderHook, act, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useExamTimer } from '../hooks/useExamTimer';
@@ -159,9 +159,12 @@ describe('Exam Edge Cases & QuizBuilder Direct URL Regression', () => {
     );
 
     await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith('/api/v1/questions?subjectId=subj-auth-1');
+    });
+    fireEvent.click(screen.getByRole('button', { name: /\+ Chọn từ ngân hàng/i }));
+    await waitFor(() => {
       expect(screen.getByText('Direct URL Question Loaded')).toBeTruthy();
     });
-    expect(spy).toHaveBeenCalledWith('/api/v1/questions?subjectId=subj-auth-1');
   });
 
   it('EXAM-05: expiry while offline preserves pending answers and flushes on reconnect before submit', async () => {

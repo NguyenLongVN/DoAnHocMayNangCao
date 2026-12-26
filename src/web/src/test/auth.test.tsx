@@ -91,9 +91,9 @@ describe('Step 1 Auth & Design System', () => {
         <MasteryBadge status="INSUFFICIENT_DATA" />
       </div>,
     );
-    expect(screen.getByText('Chưa nắm')).toBeInTheDocument();
+    expect(screen.getByText('Cần củng cố')).toBeInTheDocument();
     expect(screen.getByText('Chưa vững')).toBeInTheDocument();
-    expect(screen.getByText('Tốt')).toBeInTheDocument();
+    expect(screen.getByText('Thành thạo')).toBeInTheDocument();
     expect(screen.getByText('Chưa đủ dữ liệu')).toBeInTheDocument();
   });
 });

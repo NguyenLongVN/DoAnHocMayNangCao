@@ -12,7 +12,7 @@ describe('Step 4 — Mastery classification & colorblind-safe badges', () => {
 
   it('renders readable status text alongside score percentage', () => {
     render(<MasteryBadge status="GAP" score={0.42} />);
-    expect(screen.getByText('Chưa nắm')).toBeInTheDocument();
+    expect(screen.getByText('Cần củng cố')).toBeInTheDocument();
     expect(screen.getByText('(42%)')).toBeInTheDocument();
   });
 });

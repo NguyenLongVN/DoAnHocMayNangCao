@@ -22,7 +22,7 @@ describe('DashboardKpiCards characterization', () => {
         }}
       />,
     );
-    expect(screen.getByText('Tỷ lệ hoàn thành bài thi')).toBeInTheDocument();
+    expect(screen.getByText('Học sinh đã tham gia kiểm tra')).toBeInTheDocument();
     expect(screen.getByText('15/20')).toBeInTheDocument();
     expect(screen.getByText('2m 05s')).toBeInTheDocument();
   });

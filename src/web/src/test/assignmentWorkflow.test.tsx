@@ -299,9 +299,13 @@ describe('Assignment 4-step Builder & Student Runner', () => {
     );
 
     const submitBtn = await screen.findByRole('button', { name: /^Nộp bài$/i });
+    expect(submitBtn).toBeDisabled();
+    const draft = screen.getByPlaceholderText(/Nhập câu trả lời/);
+    fireEvent.change(draft, { target: { value: 'Bài đang soạn' } });
     fireEvent.click(submitBtn);
 
     expect(await screen.findByText('Lỗi kết nối máy chủ.')).toBeInTheDocument();
+    expect(draft).toHaveValue('Bài đang soạn');
     expect(screen.queryByText('Đã nộp')).toBeNull();
     expect(screen.getByRole('button', { name: /^Nộp bài$/i })).toBeInTheDocument();
   });
@@ -356,7 +360,7 @@ describe('Assignment 4-step Builder & Student Runner', () => {
     const draftBtn = screen.getByRole('button', { name: /Lưu nháp/i });
     fireEvent.click(draftBtn);
     expect(await screen.findByText('Không thể lưu đề kiểm tra')).toBeInTheDocument();
-    expect(screen.getByText(/Không tìm thấy API lưu câu hỏi hoặc đề kiểm tra \(HTTP 404\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Không tìm thấy câu hỏi hoặc đề kiểm tra/i)).toBeInTheDocument();
 
     fireEvent.click(draftBtn);
     await waitFor(() => {
@@ -500,7 +504,7 @@ describe('Assignment 4-step Builder & Student Runner', () => {
 
     expect(await screen.findByText('Nộp bài tập')).toBeInTheDocument();
     expect(screen.getByText('Nội dung bài tập:')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Đánh dấu đã hoàn thành/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Đánh dấu đã hoàn thành/i })).toBeNull();
     expect(screen.queryByText('Làm bài kiểm tra')).not.toBeInTheDocument();
     expect(screen.queryByText('Lịch sử nộp bài & Kết quả')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Quay lại lớp học/i })).toHaveAttribute(
