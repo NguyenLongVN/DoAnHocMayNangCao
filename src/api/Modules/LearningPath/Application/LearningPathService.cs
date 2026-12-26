@@ -7,16 +7,18 @@ using Modules.LearningPath.Infrastructure;
 using Npgsql;
 using Shared.Kernel.Contracts;
 using Shared.Kernel.Exceptions;
+using Shared.Kernel.Interactions;
 using Shared.Kernel.Results;
 
 namespace Modules.LearningPath.Application;
 
 public sealed record UpdatePathItemStatusRequest(string Status);
 public sealed record EditLearningPathItemInput(Guid? Id, Guid TopicId, Guid? TargetMaterialId, Guid? TargetQuizId, string ItemType, int PriorityOrder, string? Reason);
-public sealed record UpdateLearningPathRequest(string Title, string? GoalSummary, List<EditLearningPathItemInput> Items, int RowVersion);
+public sealed record UpdateLearningPathRequest(string Title, string? GoalSummary, List<EditLearningPathItemInput>? Items, int RowVersion);
 
 internal sealed class LearningPathService(
     LearningPathDbContext db,
+    Microsoft.Extensions.Configuration.IConfiguration configuration,
     IQuestionBankSnapshotReader questionBankReader,
     INotificationSender notifications,
     IAuditLogger auditLogger)
@@ -36,12 +38,16 @@ internal sealed class LearningPathService(
             """
             SELECT lpi.id, lpi.learning_path_id, lpi.topic_id, lpi.target_material_id, lpi.target_quiz_id,
                    lpi.item_type, lpi.priority_order, lpi.reason, lpi.status, lpi.completed_at,
+                   t.name AS title, lpi.priority_order AS position, lpi.topic_id AS "topicId",
+                   lpi.item_type AS "itemType", lpi.completed_at AS "completedAt",
+                   array_remove(ARRAY[lpi.target_material_id], NULL) AS "materialIds",
                    CASE
                        WHEN lpi.target_material_id IS NULL THEN NULL
-                       WHEN m.id IS NULL OR m.is_active = false OR m.scan_status = 'REJECTED' THEN 'UNAVAILABLE'
+                       WHEN m.id IS NULL OR m.is_active = false OR m.scan_status <> 'CLEAN' THEN 'UNAVAILABLE'
                        ELSE 'AVAILABLE'
                    END AS material_status
             FROM learning_path_items lpi
+            JOIN topics t ON t.id = lpi.topic_id
             LEFT JOIN materials m ON m.id = lpi.target_material_id
             WHERE lpi.learning_path_id = @PathId
             ORDER BY lpi.priority_order ASC;
@@ -49,6 +55,12 @@ internal sealed class LearningPathService(
             new { PathId = path.Id },
             cancellationToken: ct))).ToList();
 
+        foreach (IDictionary<string, object?> item in items)
+        {
+            var type = (string)item["itemType"]!;
+            item["estimatedMinutes"] = StudentHubService.EstimateMinutes(type, "");
+            item["practiceConfig"] = type == "PRACTICE_QUIZ" ? new { targetQuizId = item["target_quiz_id"] } : null;
+        }
         return new { path, items };
     }
 
@@ -86,18 +98,24 @@ internal sealed class LearningPathService(
 
         // UC-05 step 6: select questions by topic & difficulty 1 level below current mastery
         var mastery = await db.StudentTopicMasteries.AsNoTracking()
-            .Where(m => m.StudentId == studentId && m.ClassId == path.ClassId && m.TopicId == item.TopicId)
+            .Where(m => m.StudentId == studentId && m.ClassId == path.ClassId && m.TopicId == item.TopicId && m.ConfidenceLevel >= MasteryRules.MinimumConfidence)
             .Select(m => (decimal?)m.MasteryScore)
             .FirstOrDefaultAsync(ct) ?? 0.50m;
 
         short maxDifficulty = mastery switch
         {
-            > 0.80m => 2, // STRONG -> medium (1 level below hard)
-            >= 0.50m => 1, // SHAKY -> easy (1 level below medium)
+            >= MasteryRules.Strong => 2, // STRONG -> medium (1 level below hard)
+            >= MasteryRules.Gap => 1, // SHAKY -> easy (1 level below medium)
             _ => 1 // GAP -> foundational
         };
 
-        var practiceQuestions = await questionBankReader.GetAdaptivePracticeQuestionsAsync(item.TopicId, maxDifficulty, 5, ct);
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+        var scope = await conn.QuerySingleAsync<(Guid TeacherId, Guid SubjectId)>(new CommandDefinition(
+            "SELECT owner_teacher_id, subject_id FROM classes WHERE id = @ClassId",
+            new { path.ClassId }, cancellationToken: ct));
+        var practiceQuestions = await questionBankReader.GetAdaptivePracticeQuestionsAsync(
+            scope.TeacherId, scope.SubjectId, item.TopicId, maxDifficulty, 5, ct);
         if (practiceQuestions.Count == 0)
         {
             // UC-05 Exception E3: no practice questions left -> suggest reviewing material only, no error!
@@ -109,12 +127,9 @@ internal sealed class LearningPathService(
             };
         }
 
-        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
-        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
-
-        var quizId = item.TargetQuizId ?? await conn.ExecuteScalarAsync<Guid?>(new CommandDefinition(
-            "SELECT id FROM quizzes WHERE class_id = @ClassId ORDER BY created_at DESC LIMIT 1;",
-            new { path.ClassId },
+        var quizId = await conn.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+            "SELECT id FROM quizzes WHERE class_id = @ClassId AND (@TargetQuizId::uuid IS NULL OR id = @TargetQuizId) ORDER BY created_at DESC LIMIT 1;",
+            new { path.ClassId, item.TargetQuizId },
             cancellationToken: ct));
 
         if (!quizId.HasValue)
@@ -127,17 +142,13 @@ internal sealed class LearningPathService(
             };
         }
 
-        var nextNumber = await conn.ExecuteScalarAsync<int>(new CommandDefinition(
-            "SELECT COALESCE(MAX(attempt_number), 0) + 1 FROM quiz_attempts WHERE quiz_id = @QuizId AND student_id = @StudentId;",
-            new { QuizId = quizId.Value, StudentId = studentId },
-            cancellationToken: ct));
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var dbTx = tx.GetDbTransaction();
+        var nextNumber = await AttemptSession.NextNumberAsync(conn, dbTx, quizId.Value, studentId, ct);
 
         var practiceAttemptId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
         decimal totalPts = practiceQuestions.Count;
-
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var dbTx = tx.GetDbTransaction();
 
         await conn.ExecuteAsync(new CommandDefinition(
             """
@@ -158,13 +169,16 @@ internal sealed class LearningPathService(
             var optsJson = JsonSerializer.Serialize(q.Options.Select(o => new { id = o.Id, label = o.Label, content = o.Content }));
             var correctIds = q.Options.Where(o => o.IsCorrect).Select(o => o.Id).ToArray();
             var twJson = JsonSerializer.Serialize(q.Topics.Select(t => new { topic_id = t.TopicId, weight = t.Weight }));
+            var interactionType = QuestionInteractionTypes.Normalize(q.InteractionType, q.Type);
+            var (pubCfg, ansCfg) = QuestionInteractionSupport.BuildPublicAndAnswerSnapshots(
+                interactionType, q.InteractionConfigJson, Random.Shared);
 
             await conn.ExecuteAsync(new CommandDefinition(
                 """
                 INSERT INTO attempt_question_snapshots
-                    (id, attempt_id, source_question_id, position, type, content_snapshot, options_snapshot, max_points, correct_option_ids, accepted_answers, grading_rubric, explanation, topic_weights_snapshot)
+                    (id, attempt_id, source_question_id, position, type, interaction_type, interaction_config, content_snapshot, options_snapshot, max_points, correct_option_ids, correct_interaction_answer, accepted_answers, grading_rubric, explanation, topic_weights_snapshot)
                 VALUES
-                    (@SnapId, @AttemptId, @SourceId, @Pos, @Type, @Content, CAST(@Opts AS jsonb), 1.00, @CorrectIds, CAST(@Accepted AS jsonb), CAST(@Rubric AS jsonb), @Expl, CAST(@Tw AS jsonb));
+                    (@SnapId, @AttemptId, @SourceId, @Pos, @Type, @InteractionType, CAST(@PubCfg AS jsonb), @Content, CAST(@Opts AS jsonb), 1.00, @CorrectIds, CAST(@AnsCfg AS jsonb), CAST(@Accepted AS jsonb), CAST(@Rubric AS jsonb), @Expl, CAST(@Tw AS jsonb));
                 """,
                 new
                 {
@@ -173,9 +187,12 @@ internal sealed class LearningPathService(
                     SourceId = q.Id,
                     Pos = pos,
                     q.Type,
+                    InteractionType = interactionType,
+                    PubCfg = pubCfg,
                     q.Content,
                     Opts = optsJson,
                     CorrectIds = correctIds,
+                    AnsCfg = ansCfg,
                     Accepted = q.AcceptedAnswersJson,
                     Rubric = q.GradingRubricJson,
                     Expl = q.Explanation,
@@ -190,6 +207,8 @@ internal sealed class LearningPathService(
                 attemptId = practiceAttemptId,
                 position = pos,
                 type = q.Type,
+                interactionType,
+                interactionConfig = string.IsNullOrWhiteSpace(pubCfg) ? (JsonElement?)null : JsonDocument.Parse(pubCfg).RootElement,
                 contentSnapshot = q.Content,
                 optionsSnapshot = JsonDocument.Parse(optsJson).RootElement,
                 maxPoints = 1.00m
@@ -205,6 +224,7 @@ internal sealed class LearningPathService(
             attemptId = practiceAttemptId,
             quizId = quizId.Value,
             attemptMode = "PRACTICE",
+            sessionToken = AttemptSession.PracticeToken(studentId, practiceAttemptId, configuration["Auth:Jwt:SigningKey"]!),
             targetMaxDifficulty = maxDifficulty,
             questions = publicList
         };
@@ -221,17 +241,56 @@ internal sealed class LearningPathService(
         {
             classId,
             studentId,
+            thresholds = MasteryRules.Thresholds,
             topicCount = masteries.Count,
             avgMastery = masteries.Count > 0 ? Math.Round(masteries.Average(m => m.MasteryScore), 3) : 0m,
             masteries
         };
     }
 
-    public async Task<List<LearningPathEntity>> GetClassLearningPathsAsync(Guid classId, CancellationToken ct)
-        => await db.LearningPaths.AsNoTracking()
-            .Where(lp => lp.ClassId == classId)
-            .OrderByDescending(lp => lp.CreatedAt)
-            .ToListAsync(ct);
+    public async Task<List<object>> GetClassLearningPathsAsync(Guid classId, CancellationToken ct)
+    {
+        var paths = await db.LearningPaths.AsNoTracking().Where(lp => lp.ClassId == classId)
+            .OrderByDescending(lp => lp.CreatedAt).ToListAsync(ct);
+        var ids = paths.Select(p => p.Id).ToArray();
+        var items = await db.LearningPathItems.AsNoTracking().Where(i => ids.Contains(i.LearningPathId))
+            .OrderBy(i => i.PriorityOrder).ToListAsync(ct);
+        var names = (await db.Database.GetDbConnection().QueryAsync<(Guid Id, string Name)>(new CommandDefinition(
+            "SELECT id, name FROM topics WHERE id = ANY(@Ids)",
+            new { Ids = items.Select(i => i.TopicId).Distinct().ToArray() }, cancellationToken: ct)))
+            .ToDictionary(t => t.Id, t => t.Name);
+        var students = paths.Where(path => path.Status == "DRAFT").Select(path => path.StudentId).Distinct().ToArray();
+        var current = (await db.StudentTopicMasteries.AsNoTracking()
+            .Where(m => m.ClassId == classId && students.Contains(m.StudentId))
+            .Select(m => new { m.StudentId, m.TopicId, m.MasteryScore }).ToListAsync(ct))
+            .ToDictionary(m => (m.StudentId, m.TopicId), m => m.MasteryScore);
+        decimal Drift(LearningPathEntity path)
+        {
+            if (path.Status != "DRAFT" || string.IsNullOrWhiteSpace(path.MasterySnapshot)) return 0;
+            var snapshot = JsonSerializer.Deserialize<Dictionary<Guid, decimal>>(path.MasterySnapshot) ?? [];
+            return snapshot.Select(pair => current.TryGetValue((path.StudentId, pair.Key), out var score)
+                ? Math.Abs(score - pair.Value) : 0m).DefaultIfEmpty().Max();
+        }
+        var byPath = items.ToLookup(i => i.LearningPathId);
+        return paths.Select(p =>
+        {
+            var drift = Drift(p);
+            return (object)new
+            {
+                isStale = drift > 0.05m, masteryDrift = drift,
+                p.Id, p.ClassId, p.StudentId, p.GeneratedByJobId, p.Title, p.GoalSummary, p.Status, p.Source,
+                p.MasterySnapshot, p.Fingerprint, p.PublishedAt, p.RowVersion, p.CreatedAt, p.UpdatedAt,
+                items = byPath[p.Id].Select(i => new
+                {
+                    i.Id, i.TopicId, i.ItemType, i.PriorityOrder, i.Status, i.CompletedAt, i.Reason,
+                    i.TargetMaterialId, i.TargetQuizId, position = i.PriorityOrder, title = names.GetValueOrDefault(i.TopicId),
+                    materialIds = i.TargetMaterialId is Guid id ? new[] { id } : Array.Empty<Guid>(),
+                    practiceConfig = i.ItemType == "PRACTICE_QUIZ" ? new { i.TargetQuizId } : null,
+                    estimatedMinutes = StudentHubService.EstimateMinutes(i.ItemType, "")
+                })
+            };
+        }).ToList();
+    }
 
     public async Task<LearningPathEntity> UpdateLearningPathAsync(Guid pathId, UpdateLearningPathRequest req, CancellationToken ct)
     {
@@ -246,22 +305,36 @@ internal sealed class LearningPathService(
         path.GoalSummary = req.GoalSummary?.Trim();
         path.Source = "TEACHER_EDITED";
 
-        var oldItems = await db.LearningPathItems.Where(i => i.LearningPathId == pathId).ToListAsync(ct);
-        db.LearningPathItems.RemoveRange(oldItems);
-
-        foreach (var it in req.Items)
+        path.UpdatedAt = DateTimeOffset.UtcNow;
+        if (req.Items != null)
         {
-            db.LearningPathItems.Add(new LearningPathItem
+            var remaining = await db.LearningPathItems.Where(i => i.LearningPathId == pathId)
+                .ToDictionaryAsync(i => i.Id, ct);
+            foreach (var it in req.Items)
             {
-                LearningPathId = pathId,
-                TopicId = it.TopicId,
-                TargetMaterialId = it.TargetMaterialId,
-                TargetQuizId = it.TargetQuizId,
-                ItemType = it.ItemType,
-                PriorityOrder = it.PriorityOrder,
-                Reason = it.Reason,
-                Status = "TODO"
-            });
+                if (it.ItemType is not ("REVIEW_MATERIAL" or "PRACTICE_QUIZ" or "REMEDIAL_ASSIGNMENT"))
+                    throw new BadRequestException("Loại chặng học tập không hợp lệ.");
+                if (it.TopicId == Guid.Empty) throw new BadRequestException("Chặng cần có chủ đề.");
+                LearningPathItem item;
+                if (it.Id is Guid id)
+                {
+                    if (!remaining.Remove(id, out var existing))
+                        throw new BadRequestException("Chặng bị trùng hoặc không thuộc lộ trình.");
+                    item = existing;
+                }
+                else
+                {
+                    item = new LearningPathItem { LearningPathId = pathId };
+                    db.LearningPathItems.Add(item);
+                }
+                item.TopicId = it.TopicId;
+                item.TargetMaterialId = it.TargetMaterialId;
+                item.TargetQuizId = it.TargetQuizId;
+                item.ItemType = it.ItemType;
+                item.PriorityOrder = it.PriorityOrder;
+                item.Reason = it.Reason;
+            }
+            db.LearningPathItems.RemoveRange(remaining.Values);
         }
 
         await db.SaveChangesAsync(ct);
@@ -295,18 +368,6 @@ internal sealed class LearningPathService(
             transaction: dbTx,
             cancellationToken: ct));
 
-        // Warn if current mastery has drifted since DRAFT generation
-        var drifted = false;
-        if (!string.IsNullOrWhiteSpace(path.MasterySnapshot))
-        {
-            var snap = JsonSerializer.Deserialize<Dictionary<string, decimal>>(path.MasterySnapshot) ?? [];
-            var current = await db.StudentTopicMasteries.AsNoTracking()
-                .Where(m => m.StudentId == path.StudentId && m.ClassId == path.ClassId)
-                .ToDictionaryAsync(m => m.TopicId.ToString(), m => m.MasteryScore, ct);
-
-            drifted = snap.Any(kvp => current.TryGetValue(kvp.Key, out var cur) && Math.Abs(cur - kvp.Value) > 0.05m);
-        }
-
         path.Status = "PUBLISHED";
         path.PublishedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
@@ -322,7 +383,7 @@ internal sealed class LearningPathService(
 
         await auditLogger.LogAsync(teacherId, "LEARNING_PATH_PUBLISHED", "LEARNING_PATH", pathId.ToString(), ct: ct);
 
-        return new { path, masteryDriftedWarning = drifted };
+        return new { path };
     }
 
     public async Task<LearningPathEntity> RejectLearningPathAsync(Guid pathId, Guid teacherId, CancellationToken ct)

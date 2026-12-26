@@ -80,7 +80,8 @@ try
                  ?? throw new InvalidOperationException("Missing ConnectionStrings:DefaultConnection.");
     builder.Services.AddDbContext<AppDbContext>((sp, options) =>
     {
-        options.UseNpgsql(pgConn)
+        var connStr = sp.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection") ?? pgConn;
+        options.UseNpgsql(connStr)
                .UseSnakeCaseNamingConvention();
         options.AddInterceptors(sp.GetRequiredService<ConcurrencySaveChangesInterceptor>());
     });

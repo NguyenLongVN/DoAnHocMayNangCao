@@ -1,3 +1,4 @@
+using Shared.Kernel.Contracts;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
 using Modules.LearningPath.Infrastructure;
@@ -190,10 +191,10 @@ internal sealed class StudentHubService(LearningPathDbContext db)
                        t.name AS TopicName,
                        lpi.target_material_id AS TargetMaterialId,
                        CASE
-                           WHEN m.id IS NOT NULL AND m.is_active = true AND m.scan_status <> 'REJECTED' THEN m.title
+                           WHEN m.id IS NOT NULL AND m.is_active = true AND m.scan_status = 'CLEAN' THEN m.title
                            ELSE NULL
                        END AS MaterialTitle,
-                       (m.id IS NOT NULL AND m.is_active = true AND m.scan_status <> 'REJECTED') AS MaterialAvailable,
+                       (m.id IS NOT NULL AND m.is_active = true AND m.scan_status = 'CLEAN') AS MaterialAvailable,
                        lpi.target_quiz_id AS TargetQuizId,
                        lpi.item_type AS ItemType,
                        lpi.priority_order AS PriorityOrder,
@@ -206,8 +207,11 @@ internal sealed class StudentHubService(LearningPathDbContext db)
                            JOIN questions q ON q.id = qt.question_id
                            WHERE qt.topic_id = lpi.topic_id
                              AND q.status = 'ACTIVE'
+                          AND (q.visibility = 'SHARED' OR q.created_by =
+                              (SELECT owner_teacher_id FROM classes WHERE id = lp.class_id))
                        ) AS HasPractice
                 FROM learning_path_items lpi
+                JOIN learning_paths lp ON lp.id = lpi.learning_path_id
                 JOIN topics t ON t.id = lpi.topic_id
                 LEFT JOIN materials m ON m.id = lpi.target_material_id
                 WHERE lpi.learning_path_id = ANY(@PathIds)
@@ -340,11 +344,10 @@ internal sealed class StudentHubService(LearningPathDbContext db)
                 publishedDto));
         }
 
-        // Mastery topic counts (filtered by confidence_level >= 0.30)
-        var confidentMasteries = masteries.Where(m => m.ConfidenceLevel >= 0.30m).ToList();
-        var gapCount = confidentMasteries.Count(m => m.MasteryScore < 0.50m);
-        var shakyCount = confidentMasteries.Count(m => m.MasteryScore is >= 0.50m and <= 0.80m);
-        var strongCount = confidentMasteries.Count(m => m.MasteryScore > 0.80m);
+        var levels = masteries.Select(m => MasteryRules.Classify(m.MasteryScore, m.ConfidenceLevel)).ToList();
+        var gapCount = levels.Count(level => level == "GAP");
+        var shakyCount = levels.Count(level => level == "SHAKY");
+        var strongCount = levels.Count(level => level == "STRONG");
 
         var subjectGroups = classDtos
             .GroupBy(c => new { c.SubjectId, c.SubjectCode, c.SubjectName })
@@ -456,7 +459,9 @@ internal sealed class StudentHubService(LearningPathDbContext db)
                    q.class_id AS ClassId,
                    q.title AS Title,
                    q.open_at AS OpenAt,
-                   q.close_at AS CloseAt,
+                   q.status = 'CLOSED' AS IsClosed,
+                   GREATEST(q.close_at, running.reopened_until) AS CloseAt,
+                   running.id AS ActiveAttemptId,
                    q.max_attempts AS MaxAttempts,
                    q.created_at AS CreatedAt,
                    (SELECT COUNT(*)
@@ -479,10 +484,16 @@ internal sealed class StudentHubService(LearningPathDbContext db)
                     ORDER BY qa.submitted_at DESC NULLS LAST
                     LIMIT 1) AS LatestSubmittedAttemptId
             FROM quizzes q
+            LEFT JOIN LATERAL (
+                SELECT qa.id, qa.reopened_until FROM quiz_attempts qa
+                WHERE qa.quiz_id = q.id AND qa.student_id = @StudentId
+                  AND qa.attempt_mode = 'GRADED' AND qa.status = 'IN_PROGRESS'
+                ORDER BY qa.started_at DESC LIMIT 1
+            ) running ON true
             WHERE q.class_id = ANY(@ClassIds)
-              AND q.status = 'PUBLISHED'
+              AND q.status IN ('PUBLISHED', 'CLOSED')
               AND (q.open_at IS NULL OR q.open_at <= @To)
-              AND (q.close_at IS NULL OR q.close_at >= @From);
+              AND (q.close_at IS NULL OR GREATEST(q.close_at, running.reopened_until) >= @From);
             """,
             new { StudentId = studentId, ClassIds = classIds, From = from, To = to },
             cancellationToken: ct))).ToList();
@@ -491,20 +502,23 @@ internal sealed class StudentHubService(LearningPathDbContext db)
         {
             var cls = classMap[q.ClassId];
             var startAt = q.OpenAt ?? q.CreatedAt;
-            if (!q.OpenAt.HasValue && !q.CloseAt.HasValue && (startAt < from || startAt > to))
+            if (!q.ActiveAttemptId.HasValue && !q.OpenAt.HasValue && !q.CloseAt.HasValue && (startAt < from || startAt > to))
                 continue;
 
             string status;
-            if (q.SubmittedAttempts > 0 || q.TotalAttempts >= q.MaxAttempts)
+            if (q.ActiveAttemptId.HasValue)
+                status = "IN_PROGRESS";
+            else if (q.SubmittedAttempts > 0 || q.TotalAttempts >= q.MaxAttempts)
                 status = "COMPLETED";
-            else if (q.CloseAt.HasValue && q.CloseAt.Value < now)
+            else if (q.IsClosed || (q.CloseAt.HasValue && q.CloseAt.Value <= now))
                 status = "OVERDUE";
             else if ((!q.OpenAt.HasValue || q.OpenAt.Value <= now) && (!q.CloseAt.HasValue || q.CloseAt.Value >= now))
                 status = "OPEN_NOW";
             else
                 status = "UPCOMING";
 
-            var actionUrl = status == "COMPLETED" && q.LatestSubmittedAttemptId.HasValue
+            var actionUrl = q.ActiveAttemptId is Guid activeId ? $"/attempts/{activeId}"
+                : status == "COMPLETED" && q.LatestSubmittedAttemptId.HasValue
                 ? $"/attempts/{q.LatestSubmittedAttemptId.Value}/result"
                 : $"/classes/{cls.ClassId}?tab=quizzes";
 
@@ -537,7 +551,7 @@ internal sealed class StudentHubService(LearningPathDbContext db)
                        FROM submissions s
                        WHERE s.assignment_id = a.id
                          AND s.student_id = @StudentId
-                         AND s.status <> 'DRAFT'
+                         AND s.status <> 'DRAFT' AND s.scan_status IS DISTINCT FROM 'REJECTED'
                    ) AS HasSubmitted
             FROM assignments a
             WHERE a.class_id = ANY(@ClassIds)
@@ -738,13 +752,7 @@ internal sealed class StudentHubService(LearningPathDbContext db)
 
     private static string ClassifyMastery(MasteryRow? row)
     {
-        if (row is null || row.ConfidenceLevel < 0.30m)
-            return "INSUFFICIENT_DATA";
-        if (row.MasteryScore < 0.50m)
-            return "GAP";
-        if (row.MasteryScore <= 0.80m)
-            return "SHAKY";
-        return "STRONG";
+        return MasteryRules.Classify(row?.MasteryScore ?? 0m, row?.ConfidenceLevel ?? 0m);
     }
 
     private static int PriorityBucket(string masteryStatus) => masteryStatus switch
@@ -755,7 +763,7 @@ internal sealed class StudentHubService(LearningPathDbContext db)
         _ => 3
     };
 
-    private static int EstimateMinutes(string itemType, string masteryStatus) => itemType.ToUpperInvariant() switch
+    internal static int EstimateMinutes(string itemType, string masteryStatus) => itemType.ToUpperInvariant() switch
     {
         "REVIEW_MATERIAL" => masteryStatus == "GAP" ? 25 : 20,
         "PRACTICE_QUIZ" => 15,
@@ -823,6 +831,8 @@ internal sealed class StudentHubService(LearningPathDbContext db)
         public DateTimeOffset CreatedAt { get; init; }
         public int TotalAttempts { get; init; }
         public int SubmittedAttempts { get; init; }
+        public bool IsClosed { get; init; }
+        public Guid? ActiveAttemptId { get; init; }
         public Guid? LatestSubmittedAttemptId { get; init; }
     }
 
