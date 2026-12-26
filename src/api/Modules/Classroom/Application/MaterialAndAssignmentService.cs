@@ -32,7 +32,9 @@ public sealed record CreateAssignmentRequest(
     bool? ShowCorrectAnswers = null,
     string? PublishGradesPolicy = null,
     string? Status = null,
-    string? AssignmentType = null);
+    string? AssignmentType = null,
+    bool ShuffleQuestions = false,
+    bool ShuffleOptions = false);
 
 public sealed record UpdateAssignmentRequest(
     string Title,
@@ -48,10 +50,12 @@ public sealed record UpdateAssignmentRequest(
     bool? ShowCorrectAnswers = null,
     string? PublishGradesPolicy = null,
     List<TopicWeightInput>? Topics = null,
-    string? AssignmentType = null);
+    string? AssignmentType = null,
+    bool? ShuffleQuestions = null,
+    bool? ShuffleOptions = null);
 
 public sealed record SubmitAssignmentRequest(string? TextContent, string? AttachmentKey, string? AttachmentMime);
-public sealed record GradeSubmissionRequest(decimal Score, string? Feedback);
+public sealed record GradeSubmissionRequest(decimal? Score, string? Feedback);
 
 internal sealed partial class MaterialAndAssignmentService(
     ClassroomDbContext db,
@@ -70,7 +74,7 @@ internal sealed partial class MaterialAndAssignmentService(
 
     private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        "pdf", "docx", "pptx", "xlsx", "png", "jpg", "jpeg", "mp4"
+        "pdf", "docx", "pptx", "xlsx", "png", "jpg", "jpeg", "webp", "mp4", "mp3", "wav", "m4a", "ogg"
     };
 
     private static readonly HashSet<string> AllowedVideoHosts = new(StringComparer.OrdinalIgnoreCase)
@@ -113,6 +117,12 @@ internal sealed partial class MaterialAndAssignmentService(
             throw new BadRequestException($"File size must be between 1 and {maxBytes} bytes.");
 
         var objectKey = $"uploads/{req.ClassId}/{purpose.ToLowerInvariant()}/{Guid.NewGuid():N}.{ext}";
+        if (purpose == "SUBMISSION")
+        {
+            var stem = System.Text.RegularExpressions.Regex.Replace(
+                Path.GetFileNameWithoutExtension(req.FileName), @"[^\p{L}\p{N} _-]", "_");
+            objectKey = $"uploads/{req.ClassId}/submission/{Guid.NewGuid():N}-{stem[..Math.Min(stem.Length, 100)]}.{ext}";
+        }
         return await storage.CreatePresignedUploadUrlAsync(objectKey, req.ContentType, maxBytes, TimeSpan.FromMinutes(5), ct);
     }
 
@@ -193,8 +203,9 @@ internal sealed partial class MaterialAndAssignmentService(
         var mat = await db.Materials.AsNoTracking().FirstOrDefaultAsync(m => m.Id == materialId && m.IsActive, ct)
                   ?? throw new NotFoundException("Material not found.");
 
-        if (mat.ScanStatus == "REJECTED")
-            throw new BusinessRuleException("Material failed security scan and is unavailable.");
+        if (mat.ScanStatus != "CLEAN")
+            throw new BusinessRuleException(mat.ScanStatus == "PENDING"
+                ? "Đang kiểm tra an toàn." : "Tệp bị từ chối do không đạt kiểm tra an toàn.");
 
         if (string.IsNullOrWhiteSpace(mat.StorageKey))
             return new { downloadUrl = mat.ExternalUrl };
@@ -342,8 +353,8 @@ internal sealed partial class MaterialAndAssignmentService(
         var policy = string.IsNullOrWhiteSpace(req.PublishGradesPolicy)
             ? "AFTER_GRADING"
             : req.PublishGradesPolicy.Trim().ToUpperInvariant();
-        if (policy is not ("AFTER_GRADING" or "MANUAL"))
-            throw new BadRequestException("publish_grades_policy must be AFTER_GRADING or MANUAL.");
+        if (policy is not ("AFTER_GRADING" or "MANUAL" or "IMMEDIATE" or "AFTER_CLOSE" or "NEVER"))
+            throw new BadRequestException("Chính sách công bố điểm không hợp lệ.");
 
         var assignmentType = string.IsNullOrWhiteSpace(req.AssignmentType)
             ? "HOMEWORK"
@@ -364,6 +375,8 @@ internal sealed partial class MaterialAndAssignmentService(
             DueAt = req.DueAt,
             CloseAt = req.CloseAt,
             AllowLate = req.AllowLate,
+            ShuffleQuestions = req.ShuffleQuestions,
+            ShuffleOptions = req.ShuffleOptions,
             ShowCorrectAnswers = req.ShowCorrectAnswers ?? false,
             PublishGradesPolicy = policy,
             Status = normalizedStatus,
@@ -409,9 +422,14 @@ internal sealed partial class MaterialAndAssignmentService(
             throw new BadRequestException("status must be DRAFT, PUBLISHED, or CLOSED.");
 
         var hasSubmitted = await db.Submissions.AnyAsync(
-            s => s.AssignmentId == assignmentId && s.Status != "DRAFT", ct);
+            s => s.AssignmentId == assignmentId, ct);
         if (hasSubmitted && req.MaxScore != assignment.MaxScore)
             throw new ConflictException("Cannot change maxScore after students have submitted.", ErrorCode.AssignmentHasSubmissions);
+
+        if (hasSubmitted &&
+            ((req.ShuffleQuestions.HasValue && req.ShuffleQuestions.Value != assignment.ShuffleQuestions) ||
+             (req.ShuffleOptions.HasValue && req.ShuffleOptions.Value != assignment.ShuffleOptions)))
+            throw new ConflictException("Không thể thay đổi cấu hình đảo câu hỏi hoặc đảo đáp án khi đã có học sinh làm bài.", ErrorCode.AssignmentHasSubmissions);
 
         if (targetStatus == "PUBLISHED")
         {
@@ -428,13 +446,17 @@ internal sealed partial class MaterialAndAssignmentService(
         assignment.DueAt = req.DueAt; // Does NOT change is_late on existing submissions
         assignment.CloseAt = req.CloseAt;
         assignment.AllowLate = req.AllowLate;
+        if (req.ShuffleQuestions.HasValue)
+            assignment.ShuffleQuestions = req.ShuffleQuestions.Value;
+        if (req.ShuffleOptions.HasValue)
+            assignment.ShuffleOptions = req.ShuffleOptions.Value;
         if (req.ShowCorrectAnswers.HasValue)
             assignment.ShowCorrectAnswers = req.ShowCorrectAnswers.Value;
         if (!string.IsNullOrWhiteSpace(req.PublishGradesPolicy))
         {
             var policy = req.PublishGradesPolicy.Trim().ToUpperInvariant();
-            if (policy is not ("AFTER_GRADING" or "MANUAL"))
-                throw new BadRequestException("publish_grades_policy must be AFTER_GRADING or MANUAL.");
+            if (policy is not ("AFTER_GRADING" or "MANUAL" or "IMMEDIATE" or "AFTER_CLOSE" or "NEVER"))
+                throw new BadRequestException("Chính sách công bố điểm không hợp lệ.");
             assignment.PublishGradesPolicy = policy;
         }
         assignment.Status = targetStatus;
@@ -494,6 +516,12 @@ internal sealed partial class MaterialAndAssignmentService(
         var assignment = await db.Assignments.AsNoTracking()
             .FirstOrDefaultAsync(a => a.Id == assignmentId && a.IsActive, ct)
             ?? throw new NotFoundException("Assignment not found.");
+        if (IsBeforeOpening(assignment)) throw new ForbiddenException("Bài kiểm tra chưa mở.");
+        if (string.IsNullOrWhiteSpace(req.TextContent) && string.IsNullOrWhiteSpace(req.AttachmentKey))
+            throw new BadRequestException("Hãy nhập nội dung hoặc chọn tệp để nộp.");
+        if ((assignment.AssignmentType == "EXAM" && await db.AssignmentQuestions.AnyAsync(q => q.AssignmentId == assignmentId && q.IsActive, ct))
+            || await db.Submissions.AnyAsync(s => s.AssignmentId == assignmentId && s.StudentId == studentId && s.Status == "DRAFT", ct))
+            throw new ConflictException("Hãy tiếp tục làm và nộp bài từ bản nháp.");
 
         var cls = await db.Classes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == assignment.ClassId, ct)
                   ?? throw new NotFoundException("Class not found.");
@@ -507,10 +535,10 @@ internal sealed partial class MaterialAndAssignmentService(
             throw new ForbiddenException("Late submissions are not allowed for this assignment.");
 
         var isExam = string.Equals(assignment.AssignmentType, "EXAM", StringComparison.OrdinalIgnoreCase);
-        await using var tx = isExam && db.Database.IsRelational() && db.Database.CurrentTransaction is null
+        await using var tx = db.Database.IsRelational() && db.Database.CurrentTransaction is null
             ? await db.Database.BeginTransactionAsync(ct)
             : null;
-        if (isExam && db.Database.IsRelational())
+        if (db.Database.IsRelational())
         {
             var k1 = BitConverter.ToInt32(assignmentId.ToByteArray(), 0);
             var k2 = BitConverter.ToInt32(studentId.ToByteArray(), 0);
@@ -522,7 +550,7 @@ internal sealed partial class MaterialAndAssignmentService(
             var alreadySubmitted = await db.Submissions.AnyAsync(
                 s => s.AssignmentId == assignmentId &&
                      s.StudentId == studentId &&
-                     (s.Status == "SUBMITTED" || s.Status == "LATE" || s.Status == "GRADED"),
+                     s.ScanStatus != "REJECTED" && (s.Status == "SUBMITTED" || s.Status == "LATE" || s.Status == "GRADED"),
                 ct);
             if (alreadySubmitted)
                 throw new ConflictException(
@@ -538,6 +566,8 @@ internal sealed partial class MaterialAndAssignmentService(
 
         if (!string.IsNullOrWhiteSpace(req.AttachmentKey))
         {
+            if (!req.AttachmentKey.StartsWith($"uploads/{assignment.ClassId}/submission/", StringComparison.Ordinal)
+                || req.AttachmentKey.Contains("..") || req.AttachmentKey.Contains('\\')) throw new ForbiddenException();
             var head = await storage.HeadObjectAsync(req.AttachmentKey, ct);
             if (!head.Exists)
                 throw new BadRequestException("Submission attachment not found in storage.");
@@ -586,11 +616,14 @@ internal sealed partial class MaterialAndAssignmentService(
             .FirstOrDefaultAsync(a => a.Id == submission.AssignmentId, ct)
             ?? throw new NotFoundException("Assignment not found.");
 
-        if (req.Score < 0 || req.Score > assignment.MaxScore)
+        if (submission.ScanStatus != "CLEAN") throw new BusinessRuleException("Tệp chưa đạt kiểm tra an toàn.");
+        if (await db.SubmissionAnswers.AnyAsync(a => a.SubmissionId == submissionId, ct))
+            throw new BusinessRuleException("Hãy chấm từng câu trước khi công bố điểm.");
+        if (!req.Score.HasValue || req.Score < 0 || req.Score > assignment.MaxScore)
             throw new BadRequestException($"score must be within [0, {assignment.MaxScore}].");
 
         var oldScore = submission.Score;
-        submission.Score = Math.Round(req.Score, 2);
+        submission.Score = Math.Round(req.Score.Value, 2);
         submission.Feedback = req.Feedback?.Trim();
         submission.Status = "GRADED";
         submission.GradedBy = teacherId;
