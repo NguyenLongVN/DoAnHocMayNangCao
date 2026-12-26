@@ -14,7 +14,7 @@ export function ToastContainer() {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-full max-w-sm flex-col gap-2 px-4 sm:px-0"
+      className="pointer-events-none fixed inset-x-4 bottom-4 z-[60] flex max-w-sm flex-col gap-2 sm:inset-x-auto sm:right-4 sm:w-full"
     >
       {items.map((t) => {
         const { box, Icon } = styles[t.tone];

@@ -1,3 +1,5 @@
+import type { InteractionType, StudentStructuredAnswer } from './interaction';
+
 export type AssignmentQuestionType =
   | 'SINGLE'
   | 'MULTI'
@@ -36,6 +38,8 @@ export interface AssignmentQuestionDto {
   topicId?: string | null;
   position: number;
   questionType: AssignmentQuestionType;
+  interactionType?: InteractionType | string;
+  interactionConfig?: unknown;
   content: string;
   maxPoints: number;
   version?: number;
@@ -43,6 +47,8 @@ export interface AssignmentQuestionDto {
   acceptedAnswers?: AcceptedAnswersConfig | string[] | null;
   gradingRubric?: { criteria?: string } | null;
   explanation?: string | null;
+  sectionTitle?: string | null;
+  sectionInstructions?: string | null;
 }
 
 export interface AssignmentRecordDto {
@@ -58,6 +64,8 @@ export interface AssignmentRecordDto {
   dueAt?: string | null;
   closeAt?: string | null;
   allowLate?: boolean | null;
+  shuffleQuestions?: boolean;
+  shuffleOptions?: boolean;
   showCorrectAnswers: boolean;
   publishGradesPolicy: 'AFTER_GRADING' | 'MANUAL' | string;
   status: 'DRAFT' | 'PUBLISHED' | 'CLOSED' | string;
@@ -76,6 +84,7 @@ export interface AssignmentDetailResponse {
   topics: Array<{ topicId: string; weight: number }>;
   questions: AssignmentQuestionDto[];
   hasSubmissions: boolean;
+  hasAnyWork?: boolean;
 }
 
 export interface SubmissionAnswerDto {
@@ -87,6 +96,7 @@ export interface SubmissionAnswerDto {
   maxPointsSnapshot: number;
   selectedOptionIds: string[];
   textAnswer?: string | null;
+  structuredAnswer?: StudentStructuredAnswer | null;
   attachmentKey?: string | null;
   attachmentMime?: string | null;
   fileSizeBytes?: number | null;
@@ -99,6 +109,7 @@ export interface SubmissionAnswerDto {
 }
 
 export interface StudentWorkResponse {
+  readOnly?: boolean;
   assignment: AssignmentRecordDto;
   hasSubmitted?: boolean;
   submittedAt?: string | null;
@@ -153,7 +164,8 @@ export interface AssignmentOverviewResponse {
       score?: number | null;
       feedback?: string | null;
       textContent?: string | null;
-      attachmentKey?: string | null;
+      fileName?: string | null;
+      fileSizeBytes?: number | null;
       scanStatus: string;
       submittedAt?: string | null;
       gradedAt?: string | null;
@@ -165,7 +177,9 @@ export interface AssignmentOverviewResponse {
         maxPointsSnapshot: number;
         selectedOptionIdsJson?: string | null;
         textAnswer?: string | null;
-        attachmentKey?: string | null;
+        structuredAnswer?: StudentStructuredAnswer | null;
+        fileName?: string | null;
+        fileSizeBytes?: number | null;
         gradingStatus: string;
         awardedPoints?: number | null;
         isCorrect?: boolean | null;

@@ -58,11 +58,19 @@ const ROLE_LABELS: Record<string, string> = {
 
 const QUESTION_TYPE_LABELS: Record<string, string> = {
   SINGLE: 'Trắc nghiệm 1 đáp án',
+  SINGLE_CHOICE: 'Trắc nghiệm 1 đáp án',
   MULTI: 'Trắc nghiệm nhiều đáp án',
+  MULTI_CHOICE: 'Trắc nghiệm nhiều đáp án',
   TRUE_FALSE: 'Đúng / Sai',
+  TRUE_FALSE_GROUP: 'Đúng / Sai nhiều ý',
+  MATCHING: 'Ghép nối cặp',
+  FILL_BLANK: 'Điền chỗ trống',
+  ORDERING: 'Sắp xếp thứ tự',
   SHORT: 'Tự luận ngắn',
-  ESSAY: 'Tự luận',
-  FILE: 'Nộp tệp',
+  SHORT_ANSWER: 'Tự luận ngắn',
+  ESSAY: 'Tự luận dài',
+  FILE: 'Nộp tệp bài làm',
+  FILE_UPLOAD: 'Nộp tệp bài làm',
 };
 
 const MATERIAL_TYPE_LABELS: Record<string, string> = {
@@ -71,7 +79,24 @@ const MATERIAL_TYPE_LABELS: Record<string, string> = {
   LINK: 'Liên kết',
 };
 
-const AUDIT_ACTION_LABELS: Record<string, string> = {
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  USER_STATUS_LOCKED: 'Khóa tài khoản',
+  USER_STATUS_ACTIVE: 'Mở khóa tài khoản',
+  USER_LOGIN_GOOGLE: 'Đăng nhập bằng Google',
+  TOKEN_REUSE_DETECTED: 'Phát hiện sử dụng lại mã phiên',
+  AI_CONFIG_UPDATED: 'Cập nhật cấu hình AI',
+  ANSWER_REGRADED: 'Sửa điểm câu tự luận',
+  SUBMISSION_REGRADED: 'Sửa điểm bài nộp',
+  ATTEMPT_DECISION_VOID: 'Hủy kết quả lượt thi',
+  ATTEMPT_DECISION_VALID: 'Công nhận kết quả lượt thi',
+  VIOLATION_DISMISSED: 'Bỏ qua vi phạm',
+  PASSWORD_RESET: 'Đặt lại mật khẩu',
+  PASSWORD_CHANGED: 'Đổi mật khẩu',
+  MEMBER_APPROVED: 'Duyệt thành viên',
+  MEMBER_REJECTED: 'Từ chối yêu cầu vào lớp',
+  MEMBER_REMOVED_BY_TEACHER: 'Xóa thành viên khỏi lớp',
+  MEMBER_LEFT: 'Rời lớp',
+  CLASS_RESTORED: 'Khôi phục lớp học',
   USER_LOCKED: 'Khóa tài khoản',
   USER_UNLOCKED: 'Mở khóa tài khoản',
   USER_LOGIN: 'Đăng nhập hệ thống',
@@ -87,13 +112,48 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   MANUAL_GRADE_SAVED: 'Lưu điểm chấm tự luận',
 };
 
+export function formatSourceLabel(source?: string | null) {
+  if (source === 'RULE_BASED') return 'Gợi ý tự động';
+  if (source === 'TEACHER_EDITED') return 'Giáo viên chỉnh sửa';
+  return 'Trợ lý AI';
+}
+
+const violationLabels: Record<string, string> = {
+  EXIT_FULLSCREEN: 'Thoát toàn màn hình', TAB_HIDDEN: 'Chuyển thẻ trình duyệt',
+  WINDOW_BLUR: 'Rời cửa sổ thi', RESIZE_ANOMALY: 'Thay đổi kích thước cửa sổ bất thường',
+  DEVTOOLS_SUSPECTED: 'Nghi mở công cụ nhà phát triển', MULTI_SESSION: 'Mở nhiều phiên thi',
+  CLIPBOARD: 'Sao chép hoặc dán', CLIPBOARD_ATTEMPT: 'Thử sao chép hoặc dán',
+  SHORTCUT: 'Dùng phím tắt', SHORTCUT_BLOCKED: 'Phím tắt bị chặn', HEARTBEAT_LOST: 'Mất kết nối',
+};
+export const formatViolation = (type: string) => violationLabels[type] ?? 'Sự kiện giám sát khác';
+
+const errorPatterns: [RegExp, string][] = [
+  [/invalid or expired join code/i, 'Mã lớp không đúng hoặc đã hết hạn. Hãy hỏi giáo viên để lấy mã mới.'],
+  [/maximum attempts reached/i, 'Bạn đã dùng hết số lượt được phép làm bài.'],
+  [/quiz has not opened yet/i, 'Bài kiểm tra chưa đến giờ mở.'],
+  [/quiz has already closed/i, 'Bài kiểm tra đã đóng.'],
+  [/attempt deadline has passed/i, 'Đã hết thời gian làm bài của lượt thi này.'],
+  [/insufficient active questions|not enough (active )?questions/i, 'Không đủ câu hỏi phù hợp. Hãy giảm số câu hoặc bổ sung câu hỏi vào ngân hàng.'],
+  [/failed to fetch|networkerror|network request failed/i, 'Không thể kết nối. Hãy kiểm tra mạng và thử lại.'],
+];
+
 const ERROR_CODE_MESSAGES: Record<string, string> = {
+  INVALID_JOIN_CODE: 'Mã lớp không đúng hoặc đã hết hạn. Hãy hỏi giáo viên để lấy mã mới.',
+  CLASS_ARCHIVED: 'Lớp đã lưu trữ. Bạn chỉ có thể xem nội dung.',
+  MAX_ACTIVE_CLASSES_REACHED: 'Bạn đã đạt giới hạn 5 lớp đang hoạt động.',
+  QUIZ_LOCKED_BY_ATTEMPTS: 'Đã có học sinh làm bài. Bạn không thể thay đổi cấu trúc đề.',
   EXAM_SESSION_CONFLICT: 'Bài thi đang được mở ở một phiên hoặc tab khác.',
   UNAUTHORIZED: 'Vui lòng đăng nhập để tiếp tục.',
   FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
   NOT_FOUND: 'Không tìm thấy nội dung yêu cầu.',
   INTERNAL_SERVER_ERROR: 'Hệ thống đang gặp sự cố. Vui lòng thử lại sau.',
   INVALID_OR_EXPIRED_RESET_TOKEN: 'Liên kết không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu liên kết mới.',
+  INVALID_CURRENT_PASSWORD: 'Mật khẩu hiện tại không đúng.',
+  PASSWORD_LOGIN_NOT_ENABLED: 'Tài khoản chưa bật đăng nhập bằng mật khẩu.',
+  PASSWORD_TOO_SHORT: 'Mật khẩu mới cần ít nhất 8 ký tự.',
+  PASSWORD_UNCHANGED: 'Mật khẩu mới phải khác mật khẩu hiện tại.',
+  INVALID_FULL_NAME: 'Họ và tên cần từ 2 đến 100 ký tự.',
+  INVALID_AVATAR_URL: 'Đường dẫn ảnh đại diện không hợp lệ.',
   INVALID_CREDENTIALS: 'Email hoặc mật khẩu không đúng.',
   EMAIL_ALREADY_EXISTS: 'Email đã được sử dụng. Hãy đăng nhập bằng tài khoản hiện có.',
   ACCOUNT_LOCKED: 'Tài khoản của bạn đang bị khóa. Vui lòng liên hệ quản trị viên.',
@@ -181,7 +241,10 @@ export function formatUserFriendlyError(
   status?: number,
   fallback = 'Không thể thực hiện thao tác. Vui lòng thử lại.',
 ): string {
-  if (errorCode && ERROR_CODE_MESSAGES[errorCode]) {
+  const msg = typeof rawMessage === 'string' ? rawMessage.trim() : '';
+  const match = errorPatterns.find(([pattern]) => pattern.test(msg));
+  if (match) return match[1];
+  if (errorCode && Object.hasOwn(ERROR_CODE_MESSAGES, errorCode)) {
     return ERROR_CODE_MESSAGES[errorCode];
   }
   if (status === 401) return ERROR_CODE_MESSAGES.UNAUTHORIZED;
@@ -190,11 +253,6 @@ export function formatUserFriendlyError(
   if (status === 429) return ERROR_CODE_MESSAGES.RATE_LIMITED;
   if (status && status >= 500) return ERROR_CODE_MESSAGES.INTERNAL_SERVER_ERROR;
 
-  const msg = (rawMessage ?? '').trim();
-  if (!msg) return fallback;
-  // Filter raw English HTTP/exception messages
-  if (/^(HTTP \d+|Request failed|NetworkError|Failed to fetch|Internal Server Error|Unauthorized|Forbidden|Not Found)/i.test(msg)) {
-    return fallback;
-  }
-  return msg;
+  if (!msg || /^(HTTP |Request failed|NetworkError|Internal Server Error)/i.test(msg)) return fallback;
+  return /[À-ỹ]/u.test(msg) ? msg : fallback;
 }

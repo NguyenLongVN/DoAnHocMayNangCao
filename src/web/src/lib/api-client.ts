@@ -80,12 +80,17 @@ export async function apiFetch<TResponse = unknown>(
       ...init,
       headers,
       credentials: 'include',
+    }).catch((cause: unknown) => {
+      if (init.signal?.aborted) throw cause;
+      throw { statusCode: 0, errorCode: 'NETWORK_ERROR', requestId: '',
+        message: formatUserFriendlyError(null, 'Failed to fetch') } satisfies ApiError;
     });
   };
 
   let res = await doRequest(useAuthStore.getState().accessToken);
 
-  if (res.status === 401 && !skipAuthRefresh && !String(path).startsWith('/api/v1/auth/')) {
+  const canRefresh = !String(path).startsWith('/api/v1/auth/') || path === '/api/v1/auth/change-password';
+  if (res.status === 401 && !skipAuthRefresh && canRefresh) {
     const newToken = await refreshAccessToken();
     if (newToken) {
       res = await doRequest(newToken);
@@ -93,17 +98,16 @@ export async function apiFetch<TResponse = unknown>(
   }
 
   if (!res.ok) {
-    const err = (await res.json().catch(() => ({
-      statusCode: res.status,
-      errorCode: 'HTTP_ERROR',
-      message: res.statusText || 'Lỗi kết nối máy chủ.',
-      requestId: '',
-    }))) as ApiError;
+    const body = await res.json().catch(() => null) as Partial<ApiError> | null;
+    const err: ApiError = {
+      ...body, statusCode: res.status, errorCode: body?.errorCode ?? 'HTTP_ERROR',
+      message: formatUserFriendlyError(body?.errorCode, body?.message, res.status),
+      requestId: body?.requestId ?? '',
+    };
 
     if (path !== '/api/v1/auth/reset-password' && res.status === 403 && err.errorCode === 'ACCOUNT_LOCKED') {
       useAuthStore.getState().setAccountLocked(true);
     }
-    err.message = formatUserFriendlyError(err.errorCode, err.message, res.status);
     throw err;
   }
 

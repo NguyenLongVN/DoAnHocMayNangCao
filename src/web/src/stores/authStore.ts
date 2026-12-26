@@ -5,6 +5,11 @@ export interface AuthUser {
   id: string;
   email: string;
   fullName: string;
+  hasPassword?: boolean;
+  hasGoogleLogin?: boolean;
+  hasGoogleLink?: boolean;
+  lastLoginAt?: string | null;
+  createdAt?: string | null;
   avatarUrl?: string | null;
   sysRole: 'STUDENT' | 'TEACHER' | 'ADMIN';
   status: 'ACTIVE' | 'LOCKED' | string;

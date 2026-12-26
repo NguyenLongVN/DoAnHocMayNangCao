@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE_URL, apiFetch } from '../../lib/api-client';
 import { formatDateTimeVi } from '../../lib/pkce';
 import { useAuthStore } from '../../stores/authStore';
+import { Link } from 'react-router-dom';
 
 interface NotificationItem {
   id: string;
@@ -12,6 +13,20 @@ interface NotificationItem {
   body: string;
   isRead: boolean;
   createdAt: string;
+  payload?: string | { classId?: string; assignmentId?: string };
+}
+
+function destination(n: NotificationItem) {
+  try {
+    const data = typeof n.payload === 'string' ? JSON.parse(n.payload) : n.payload;
+    if (n.type === 'MEMBER_REJECTED') return '/classes';
+    if (!data?.classId) return;
+    const path = `/classes/${encodeURIComponent(data.classId)}`;
+    if (n.type === 'JOIN_REQUESTED') return path + '?tab=members';
+    if (n.type === 'MEMBER_APPROVED') return path;
+    if (n.type === 'SUBMISSION_REJECTED' && data.assignmentId)
+      return `/assignments/${encodeURIComponent(data.assignmentId)}/work?classId=${encodeURIComponent(data.classId)}`;
+  } catch { return; }
 }
 
 export function NotificationBell() {
@@ -112,17 +127,26 @@ export function NotificationBell() {
           <div className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-2.5">
             <span className="text-sm font-semibold text-[#0F172A]">Thông báo</span>
             <span className="text-[11px] text-[#64748B]">
-              {sseConnected ? 'Trực tiếp (SSE)' : 'Tự động đồng bộ'}
+              {sseConnected ? 'Cập nhật trực tiếp' : 'Tự động đồng bộ'}
             </span>
           </div>
           <div className="max-h-80 divide-y divide-[#E2E8F0] overflow-y-auto">
             {items.length === 0 ? (
               <p className="p-4 text-center text-xs text-[#64748B]">Chưa có thông báo nào.</p>
             ) : (
-              items.map((n) => (
-                <div key={n.id} className={`p-3 ${n.isRead ? 'bg-white' : 'bg-[#EFF6FF]/60'}`}>
+              items.map((n) => {
+                const to = destination(n);
+                const content = <><strong className="block text-sm">{n.title}</strong>
+                  <span className="block text-sm text-slate-700">{n.body}</span></>;
+                return (
+                <div key={n.id} className={`p-3 ${n.isRead ? 'bg-white' : 'bg-blue-50'}`}>
                   <div className="flex items-start justify-between gap-2">
-                    <p className="text-xs font-semibold text-[#0F172A]">{n.title}</p>
+                    {to ? <Link className="flex-1 hover:underline" to={to} onClick={() => {
+                      setOpen(false);
+                      if (!n.isRead) void markRead(n.id);
+                      for (const key of ['classes', 'members', 'assignment-my-work'])
+                        void qc.invalidateQueries({ queryKey: [key] });
+                    }}>{content}</Link> : <div>{content}</div>}
                     {!n.isRead && (
                       <button
                         type="button"
@@ -134,12 +158,11 @@ export function NotificationBell() {
                       </button>
                     )}
                   </div>
-                  <p className="mt-0.5 text-xs text-[#475569]">{n.body}</p>
                   <p className="mt-1 font-mono-num text-[10px] text-[#64748B]">
                     {formatDateTimeVi(n.createdAt)}
                   </p>
                 </div>
-              ))
+                ); })
             )}
           </div>
         </div>

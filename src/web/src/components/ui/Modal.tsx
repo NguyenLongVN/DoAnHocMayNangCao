@@ -1,4 +1,4 @@
-import React, { useEffect, useId } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import { Button } from './Primitives';
 
@@ -18,11 +18,34 @@ export function Modal({
   maxWidth?: string;
 }) {
   const titleId = useId();
+  const dialog = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open || !dialog.current) return;
+    const previous = document.activeElement;
+    const panel = dialog.current;
+    panel.querySelector('button')?.focus();
+    return () => {
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
+      const panel = dialog.current;
+      if (!panel || !panel.contains(document.activeElement)) return;
       if (e.key === 'Escape') onClose();
+      if (e.key !== 'Tab') return;
+      const targets = Array.from(panel.querySelectorAll<HTMLElement>(
+        'a[href], button:enabled, input:enabled, textarea:enabled, select:enabled, [tabindex="0"]',
+      )).filter(el => !el.hidden && el.tabIndex >= 0 && el.getClientRects().length);
+      if (!targets.length) return;
+      const first = targets[0], last = targets[targets.length - 1];
+      if (document.activeElement === (e.shiftKey ? first : last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -33,6 +56,7 @@ export function Modal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 p-4 overscroll-contain"
+      ref={dialog}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -122,6 +146,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = 'Xác nhận',
+  disabled = false,
   danger = false,
   loading = false,
 }: {
@@ -129,7 +154,8 @@ export function ConfirmDialog({
   onClose: () => void;
   onConfirm: () => void;
   title: string;
-  description: string;
+  description: React.ReactNode;
+  disabled?: boolean;
   confirmLabel?: string;
   danger?: boolean;
   loading?: boolean;
@@ -147,6 +173,7 @@ export function ConfirmDialog({
           </Button>
           <Button
             variant={danger ? 'danger' : 'primary'}
+            disabled={disabled}
             onClick={onConfirm}
             loading={loading}
           >
@@ -155,7 +182,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p className="text-sm text-[#334155]">{description}</p>
+      <div className="text-sm text-[#334155]">{description}</div>
     </Modal>
   );
 }

@@ -2,6 +2,7 @@ export type HomeworkProgressStatus = 'CHUA_LAM' | 'DANG_LAM' | 'DA_LAM';
 
 export interface SubmissionStatusLike {
   status: string;
+  scanStatus?: string;
 }
 
 export interface HomeworkProgressInput {
@@ -19,7 +20,7 @@ const DONE_STATUSES = new Set(['SUBMITTED', 'LATE', 'GRADED']);
  */
 export function getHomeworkProgressStatus(input: HomeworkProgressInput): HomeworkProgressStatus {
   const normalizedMyStatus = input.mySubmissionStatus?.trim().toUpperCase();
-  const subs = input.submissions ?? [];
+  const subs = (input.submissions ?? []).filter(s => s.scanStatus !== 'REJECTED');
 
   if (
     (normalizedMyStatus && DONE_STATUSES.has(normalizedMyStatus)) ||

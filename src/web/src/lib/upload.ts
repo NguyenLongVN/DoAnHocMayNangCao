@@ -1,7 +1,22 @@
+import { formatUserFriendlyError } from './displayLabels';
 import { API_BASE_URL, apiFetch, type Schemas } from './api-client';
 import { useAuthStore } from '../stores/authStore';
 
-const ALLOWED_EXT = new Set(['pdf', 'docx', 'pptx', 'xlsx', 'png', 'jpg', 'jpeg', 'webp', 'mp4']);
+const ALLOWED_EXT = new Set([
+  'pdf',
+  'docx',
+  'pptx',
+  'xlsx',
+  'png',
+  'jpg',
+  'jpeg',
+  'webp',
+  'mp4',
+  'mp3',
+  'wav',
+  'm4a',
+  'ogg',
+]);
 const ALLOWED_IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'webp']);
 const ALLOWED_IMAGE_MIME = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
 export const MAX_MATERIAL_BYTES = 50 * 1024 * 1024;
@@ -29,6 +44,7 @@ export function validateQuestionImageFile(file: File): string | null {
 export async function uploadQuestionImage(
   classId: string,
   file: File,
+  purpose: 'QUESTION' | 'SUBMISSION_IMAGE' = 'QUESTION',
 ): Promise<{ objectKey: string; mimeType: string; sizeBytes: number }> {
   const err = validateQuestionImageFile(file);
   if (err) throw new Error(err);
@@ -40,7 +56,7 @@ export async function uploadQuestionImage(
   const headers = new Headers();
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
-  const res = await fetch(`${API_BASE_URL}/api/v1/classes/${classId}/question-images`, {
+  const res = await fetch(`${API_BASE_URL}/api/v1/classes/${classId}/${purpose === 'SUBMISSION_IMAGE' ? 'submission-images' : 'question-images'}`, {
     method: 'POST',
     headers,
     body: form,
@@ -49,7 +65,41 @@ export async function uploadQuestionImage(
 
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { message?: string } | null;
-    throw new Error(body?.message || `Tải ảnh lên thất bại (HTTP ${res.status}).`);
+    throw new Error(formatUserFriendlyError(null, body?.message, res.status, 'Tải ảnh lên thất bại. Hãy thử lại.'));
+  }
+
+  return (await res.json()) as { objectKey: string; mimeType: string; sizeBytes: number };
+}
+
+export async function uploadQuestionBankMedia(
+  file: File,
+  kind: 'image' | 'audio',
+): Promise<{ objectKey: string; mimeType: string; sizeBytes: number }> {
+  if (kind === 'image') {
+    const err = validateQuestionImageFile(file);
+    if (err) throw new Error(err);
+  } else {
+    const err = validateUploadFile(file, 'MATERIAL');
+    if (err) throw new Error(err);
+  }
+
+  const form = new FormData();
+  form.append('file', file);
+
+  const token = useAuthStore.getState().accessToken;
+  const headers = new Headers();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/questions/media`, {
+    method: 'POST',
+    headers,
+    body: form,
+    credentials: 'include',
+  });
+
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(formatUserFriendlyError(null, body?.message, res.status, 'Tải tệp minh họa lên thất bại.'));
   }
 
   return (await res.json()) as { objectKey: string; mimeType: string; sizeBytes: number };
@@ -61,7 +111,7 @@ export function validateUploadFile(file: File, purpose: 'MATERIAL' | 'SUBMISSION
   }
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
   if (!ALLOWED_EXT.has(ext)) {
-    return 'Định dạng không hỗ trợ. Chỉ chấp nhận PDF, DOCX, PPTX, XLSX, PNG, JPG, WebP, MP4.';
+    return 'Định dạng không hỗ trợ. Chỉ chấp nhận PDF, DOCX, PPTX, XLSX, PNG, JPG, WebP, MP4, MP3, WAV, M4A, OGG.';
   }
   const limit = purpose === 'MATERIAL' ? MAX_MATERIAL_BYTES : MAX_SUBMISSION_BYTES;
   if (file.size > limit) {
@@ -100,7 +150,7 @@ export async function presignAndUploadFile(
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('Máy chủ không phản hồi yêu cầu cấp quyền tải lên (timeout).');
+      throw new Error('Máy chủ không phản hồi yêu cầu cấp quyền tải lên.');
     }
     throw err;
   } finally {
@@ -127,11 +177,11 @@ export async function presignAndUploadFile(
         onProgress?.(100);
         resolve();
       } else {
-        reject(new Error(`Tải tệp lên thất bại (HTTP ${xhr.status}).`));
+        reject(new Error('Không thể tải tệp lên. Vui lòng thử lại.'));
       }
     };
     xhr.onerror = () => reject(new Error('Mất kết nối khi tải tệp lên kho lưu trữ.'));
-    xhr.ontimeout = () => reject(new Error('Quá thời gian tải tệp lên máy chủ (timeout).'));
+    xhr.ontimeout = () => reject(new Error('Quá thời gian tải tệp lên máy chủ.'));
     xhr.onabort = () => reject(new Error('Đã hủy tải tệp lên.'));
     xhr.send(file);
   });

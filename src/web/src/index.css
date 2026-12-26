@@ -1,13 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #F7F9FC;
+  --bg-canvas: #F8F9FC;
   --bg-surface: #FFFFFF;
   --ink-primary: #0F172A;
   --ink-muted: #475569;
-  --brand-primary: #1D4ED8;
-  --brand-primary-hover: #1E40AF;
+  --brand-primary: #4F46E5;
+  --brand-primary-hover: #4338CA;
+  --brand-soft: #EEF2FF;
   --border-subtle: #E2E8F0;
+  --card-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.06);
 }
 
 @layer base {
