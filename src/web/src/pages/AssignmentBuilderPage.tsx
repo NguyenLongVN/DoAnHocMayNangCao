@@ -1,24 +1,25 @@
+import { toDatetimeLocalValue, vietnamInputToIso } from '../lib/vietnamTime';
+import { AnalysisScope } from '../components/ui/AnalysisScope';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
-  ArrowDown,
   ArrowLeft,
-  ArrowUp,
   CheckCircle2,
   Database,
   Eye,
+  FileText,
+  FileUp,
   Lock,
-  Pencil,
   Plus,
   Save,
   Send,
-  Trash2,
+  Shuffle,
 } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
-import { formatQuestionTypeLabel, formatStatusLabel } from '../lib/displayLabels';
-import { formatDateTimeVi } from '../lib/pkce';
+import { formatQuestionTypeLabel, formatStatusLabel, formatUserFriendlyError } from '../lib/displayLabels';
+import { formatDateTimeVi, formatScore } from '../lib/pkce';
 import { useToastStore } from '../stores/toastStore';
 import type { ClassItemDto } from '../components/layout/AppShell';
 import type {
@@ -27,10 +28,37 @@ import type {
   AssignmentRecordDto,
 } from '../types/assignment';
 import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../components/ui/Primitives';
-import { AssignmentQuestionEditorModal } from '../components/assignment/AssignmentQuestionEditorModal';
+import { Modal } from '../components/ui/Modal';
 import { QuestionBankPickerModal } from '../components/assignment/QuestionBankPickerModal';
 import { AssignmentGradingPanel } from '../components/assignment/AssignmentGradingPanel';
 import { RichContentRenderer } from '../components/assignment/RichContentRenderer';
+import {
+  builderKindToInteractionType,
+  buildShuffledPreview,
+  createDefaultDraft,
+  detectBuilderKind,
+  ExamQuestionCardEditor,
+  hydrateDraftContentFields,
+  parseAcceptedAnswersList,
+  parseRubricText,
+  serializeDraftContentFields,
+  serializeDraftToAssignmentQuestion,
+  toBackendQuestionType,
+  type BuilderQuestionDraft,
+  type BuilderQuestionKind,
+  type ExamSection,
+} from '../components/exam/ExamQuestionCardEditor';
+import { QuestionInteractionView } from '../components/question/QuestionInteractionView';
+import {
+  isInteractiveStructuredType,
+  type FillBlankConfig,
+  type InteractionConfig,
+  type MatchingConfig,
+  type OrderingConfig,
+  type TrueFalseGroupConfig,
+} from '../types/interaction';
+import { SectionTabsBar } from '../components/exam/SectionTabsBar';
+import { DocumentImportModal, type DocumentImportInsertPayload } from '../components/exam/DocumentImportModal';
 
 interface TopicDto {
   id: string;
@@ -38,12 +66,65 @@ interface TopicDto {
   depth: number;
 }
 
-function toDatetimeLocalValue(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function hydrateSectionsAndDrafts(loadedQuestions: AssignmentQuestionDto[]): {
+  sections: ExamSection[];
+  drafts: BuilderQuestionDraft[];
+} {
+  if (loadedQuestions.length === 0) {
+    return {
+      sections: [{ id: 'sec-1', title: 'Phần 1', instructions: '' }],
+      drafts: [],
+    };
+  }
+
+  const builtSections: ExamSection[] = [];
+  const keyToId = new Map<string, string>();
+
+  const drafts: BuilderQuestionDraft[] = loadedQuestions.map((q, idx) => {
+    const secTitle = q.sectionTitle?.trim() || 'Phần 1';
+    const secInstr = q.sectionInstructions?.trim() || '';
+    const key = `${secTitle}::${secInstr}`;
+    let secId = keyToId.get(key);
+    if (!secId) {
+      secId = `sec-${builtSections.length + 1}`;
+      keyToId.set(key, secId);
+      builtSections.push({ id: secId, title: secTitle, instructions: secInstr });
+    }
+
+    const isUnresolvedBankRef = Boolean(q.sourceQuestionId && !q.content?.trim());
+
+    const hydratedMedia = hydrateDraftContentFields(q.content ?? '');
+    return {
+      localId: q.id ?? `aq-${idx}-${Date.now()}`,
+      sectionId: secId,
+      assignmentQuestionId: q.id,
+      sourceQuestionId: q.sourceQuestionId ?? null,
+      isFromBank: Boolean(q.sourceQuestionId),
+      isReadOnlyBank: isUnresolvedBankRef,
+      topicId: q.topicId ?? '',
+      difficulty: 1,
+      kind: detectBuilderKind(q.questionType, q.options, q.interactionType),
+      interactionConfig: (q.interactionConfig as InteractionConfig | null | undefined) ?? null,
+      content: hydratedMedia.content,
+      imageUrl: hydratedMedia.imageUrl,
+      audioUrl: hydratedMedia.audioUrl,
+      existingImages: hydratedMedia.existingImages,
+      existingAttachments: hydratedMedia.existingAttachments,
+      options: (q.options ?? []).map((o, oIdx) => ({
+        ...o,
+        position: o.position || oIdx + 1,
+      })),
+      acceptedAnswers: parseAcceptedAnswersList(q.acceptedAnswers),
+      gradingRubric: parseRubricText(q.gradingRubric),
+      explanation: q.explanation ?? '',
+      maxPoints: q.maxPoints,
+    };
+  });
+
+  return {
+    sections: builtSections.length > 0 ? builtSections : [{ id: 'sec-1', title: 'Phần 1', instructions: '' }],
+    drafts,
+  };
 }
 
 export function AssignmentBuilderPage() {
@@ -66,14 +147,22 @@ export function AssignmentBuilderPage() {
   const [dueAt, setDueAt] = useState('');
   const [closeAt, setCloseAt] = useState('');
   const [allowLate, setAllowLate] = useState<boolean>(true);
-  const [publishGradesPolicy, setPublishGradesPolicy] = useState<'AFTER_GRADING' | 'MANUAL'>('AFTER_GRADING');
+  const [shuffleQuestions, setShuffleQuestions] = useState<boolean>(false);
+  const [shuffleOptions, setShuffleOptions] = useState<boolean>(false);
+  const [publishGradesPolicy, setPublishGradesPolicy] = useState('IMMEDIATE');
   const [showCorrectAnswers, setShowCorrectAnswers] = useState(false);
-  const [questions, setQuestions] = useState<AssignmentQuestionDto[]>([]);
+
+  const [sections, setSections] = useState<ExamSection[]>(() => [
+    { id: 'sec-1', title: 'Phần 1', instructions: '' },
+  ]);
+  const [activeSectionId, setActiveSectionId] = useState('sec-1');
+  const [drafts, setDrafts] = useState<BuilderQuestionDraft[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [docImportOpen, setDocImportOpen] = useState(false);
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
+  const [previewModalOpen, setPreviewModalOpen] = useState(false);
+  const [previewShuffleSeed, setPreviewShuffleSeed] = useState(0);
   const [previewShowAnswers, setPreviewShowAnswers] = useState(true);
   const [saveErrorMsg, setSaveErrorMsg] = useState<string | null>(null);
   const [isConflictError, setIsConflictError] = useState(false);
@@ -99,7 +188,7 @@ export function AssignmentBuilderPage() {
 
   const effectiveSubjectId = classQuery.data?.subjectId ?? '';
   const isArchived = classQuery.data?.status === 'ARCHIVED';
-  const hasSubmissions = detailQuery.data?.hasSubmissions ?? false;
+  const hasSubmissions = detailQuery.data?.hasAnyWork ?? detailQuery.data?.hasSubmissions ?? false;
   const assignmentStatus = detailQuery.data?.assignment.status ?? 'DRAFT';
 
   const topicsQuery = useQuery({
@@ -120,50 +209,89 @@ export function AssignmentBuilderPage() {
     setDueAt(toDatetimeLocalValue(assignment.dueAt));
     setCloseAt(toDatetimeLocalValue(assignment.closeAt));
     setAllowLate(assignment.allowLate ?? true);
+    setShuffleQuestions(Boolean(assignment.shuffleQuestions));
+    setShuffleOptions(Boolean(assignment.shuffleOptions));
     setPublishGradesPolicy(
-      assignment.publishGradesPolicy === 'MANUAL' ? 'MANUAL' : 'AFTER_GRADING',
+      assignment.publishGradesPolicy === 'AFTER_GRADING'
+        ? 'IMMEDIATE'
+        : assignment.publishGradesPolicy ?? 'IMMEDIATE',
     );
     setShowCorrectAnswers(Boolean(assignment.showCorrectAnswers));
-    setQuestions(loadedQuestions);
+
+    const { sections: nextSecs, drafts: nextDrafts } = hydrateSectionsAndDrafts(loadedQuestions);
+    setSections(nextSecs);
+    setActiveSectionId(nextSecs[0].id);
+    setDrafts(nextDrafts);
     setHydrated(true);
   }, [detailQuery.data, hydrated]);
 
+  const orderedDrafts = useMemo(
+    () => sections.flatMap((sec) => drafts.filter((d) => d.sectionId === sec.id)),
+    [sections, drafts],
+  );
+
   const totalQuestionPoints = useMemo(
-    () => Math.round(questions.reduce((acc, q) => acc + (Number(q.maxPoints) || 0), 0) * 100) / 100,
-    [questions],
+    () => Math.round(orderedDrafts.reduce((acc, q) => acc + (Number(q.maxPoints) || 0), 0) * 100) / 100,
+    [orderedDrafts],
   );
 
   const validationErrors = useMemo(() => {
     const errs: string[] = [];
     if (!title.trim()) errs.push('Thiếu tiêu đề bài tập.');
     if (!Number.isFinite(maxScore) || maxScore <= 0) errs.push('Điểm tối đa phải lớn hơn 0.');
-    if (questions.length === 0 && !instructions.trim()) {
+    if (orderedDrafts.length === 0 && !instructions.trim()) {
       errs.push('Cần có ít nhất 1 câu hỏi hoặc hướng dẫn làm bài hợp lệ.');
     }
-    if (questions.length > 0 && Math.round(maxScore * 100) !== Math.round(totalQuestionPoints * 100)) {
+    if (orderedDrafts.length > 0 && Math.round(maxScore * 100) !== Math.round(totalQuestionPoints * 100)) {
       errs.push(`Tổng điểm các câu (${totalQuestionPoints}) chưa khớp điểm tối đa (${maxScore}).`);
     }
-    questions.forEach((q, idx) => {
+    orderedDrafts.forEach((q, idx) => {
       if (q.maxPoints <= 0) errs.push(`Câu ${idx + 1} có điểm không hợp lệ.`);
-      if (q.questionType === 'SINGLE' || q.questionType === 'MULTI' || q.questionType === 'TRUE_FALSE') {
-        if (!q.sourceQuestionId || q.content) {
+      if (!q.isReadOnlyBank && !q.content.trim()) {
+        errs.push(`Câu ${idx + 1} chưa có nội dung.`);
+      }
+      if (q.kind === 'SINGLE' || q.kind === 'MULTI' || q.kind === 'TRUE_FALSE_PRESET') {
+        if (!q.sourceQuestionId || q.content.trim()) {
           const opts = q.options ?? [];
           if (opts.length < 2) errs.push(`Câu ${idx + 1} cần ít nhất 2 lựa chọn.`);
+          if (opts.some((o) => !o.content.trim() && !(o.images && o.images.length > 0))) {
+            errs.push(`Câu ${idx + 1} có phương án còn trống.`);
+          }
           if (!opts.some((o) => o.isCorrect)) errs.push(`Câu ${idx + 1} chưa chọn đáp án đúng.`);
+        }
+      } else if (q.kind === 'TRUE_FALSE_GROUP') {
+        const st = (q.interactionConfig as TrueFalseGroupConfig | null)?.statements ?? [];
+        if (st.length < 2 || st.some((s) => !s.text.trim())) {
+          errs.push(`Câu ${idx + 1} (Đúng/Sai nhiều ý) cần ít nhất 2 mệnh đề có nội dung.`);
+        }
+      } else if (q.kind === 'MATCHING') {
+        const m = q.interactionConfig as MatchingConfig | null;
+        if (!m || m.leftItems.length < 2 || m.rightItems.length < 2 || m.leftItems.some((l) => !l.text.trim()) || m.rightItems.some((r) => !r.text.trim())) {
+          errs.push(`Câu ${idx + 1} (Ghép nối) cần ít nhất 2 cặp có nội dung.`);
+        }
+      } else if (q.kind === 'FILL_BLANK') {
+        const fb = q.interactionConfig as FillBlankConfig | null;
+        if (!fb || fb.blanks.length < 1 || fb.blanks.some((b) => !b.acceptedAnswers.some((a) => a.trim()))) {
+          errs.push(`Câu ${idx + 1} (Điền khuyết) cần đáp án cho mỗi ô trống.`);
+        }
+      } else if (q.kind === 'ORDERING') {
+        const ord = q.interactionConfig as OrderingConfig | null;
+        if (!ord || ord.items.length < 3 || ord.items.some((x) => !x.text.trim())) {
+          errs.push(`Câu ${idx + 1} (Sắp xếp) cần ít nhất 3 bước có nội dung.`);
         }
       }
     });
-    if (openAt && closeAt && new Date(closeAt) <= new Date(openAt)) {
+    if (openAt && closeAt && closeAt <= openAt) {
       errs.push('Thời gian đóng bài phải sau thời gian mở bài.');
     }
-    if (openAt && dueAt && new Date(dueAt) <= new Date(openAt)) {
+    if (openAt && dueAt && dueAt <= openAt) {
       errs.push('Hạn nộp phải sau thời gian mở bài.');
     }
-    if (dueAt && closeAt && new Date(closeAt) < new Date(dueAt)) {
+    if (dueAt && closeAt && closeAt < dueAt) {
       errs.push('Thời gian đóng bài không được trước hạn nộp.');
     }
     return errs;
-  }, [title, maxScore, questions, instructions, totalQuestionPoints, openAt, dueAt, closeAt]);
+  }, [title, maxScore, orderedDrafts, instructions, totalQuestionPoints, openAt, dueAt, closeAt]);
 
   const saveMutation = useMutation({
     mutationFn: async (targetStatus: 'DRAFT' | 'PUBLISHED') => {
@@ -174,9 +302,9 @@ export function AssignmentBuilderPage() {
       }
 
       const topicsPayload = topicId ? [{ topicId, weight: 1.0 }] : [];
-      const openIso = openAt ? new Date(openAt).toISOString() : null;
-      const dueIso = dueAt ? new Date(dueAt).toISOString() : null;
-      const closeIso = closeAt ? new Date(closeAt).toISOString() : null;
+      const openIso = openAt ? vietnamInputToIso(openAt) : null;
+      const dueIso = dueAt ? vietnamInputToIso(dueAt) : null;
+      const closeIso = closeAt ? vietnamInputToIso(closeAt) : null;
 
       let targetId = assignmentId || createdExamRef.current?.id;
       let currentRowVersion =
@@ -196,6 +324,8 @@ export function AssignmentBuilderPage() {
               dueAt: dueIso,
               closeAt: closeIso,
               allowLate,
+              shuffleQuestions,
+              shuffleOptions,
               showCorrectAnswers,
               publishGradesPolicy,
               status: 'DRAFT',
@@ -209,31 +339,25 @@ export function AssignmentBuilderPage() {
         createdExamRef.current = { id: created.id, rowVersion: created.rowVersion };
       }
 
-      if (!hasSubmissions && (questions.length > 0 || isEditMode)) {
+      if (!hasSubmissions && (orderedDrafts.length > 0 || isEditMode)) {
+        const sectionMap = new Map(sections.map((s) => [s.id, s]));
         const synced = await apiFetch<
           { rowVersion: number; questions: AssignmentQuestionDto[] } | AssignmentQuestionDto[]
         >(`/api/v1/assignments/${targetId}/questions`, {
           method: 'PUT',
           body: JSON.stringify({
-            questions: questions.map((q, idx) => ({
-              id: q.id ?? null,
-              sourceQuestionId: q.sourceQuestionId ?? null,
-              topicId: q.topicId ?? (topicId || null),
-              position: idx + 1,
-              questionType: q.questionType,
-              content: q.content,
-              options: q.options ?? null,
-              acceptedAnswers: q.acceptedAnswers ?? null,
-              gradingRubric: q.gradingRubric ?? null,
-              explanation: q.explanation ?? null,
-              maxPoints: q.maxPoints,
-            })),
+            questions: orderedDrafts.map((d, idx) =>
+              serializeDraftToAssignmentQuestion(d, idx + 1, sectionMap.get(d.sectionId), topicId),
+            ),
           }),
         });
-        if (Array.isArray(synced)) {
-          setQuestions(synced);
-        } else {
-          setQuestions(synced.questions);
+
+        const returnedQuestions = Array.isArray(synced) ? synced : synced.questions;
+        const { sections: nextSecs, drafts: nextDrafts } = hydrateSectionsAndDrafts(returnedQuestions);
+        setSections(nextSecs);
+        setActiveSectionId((prev) => (nextSecs.some((s) => s.id === prev) ? prev : nextSecs[0].id));
+        setDrafts(nextDrafts);
+        if (!Array.isArray(synced)) {
           currentRowVersion = synced.rowVersion;
           createdExamRef.current = { id: targetId, rowVersion: synced.rowVersion };
         }
@@ -250,6 +374,8 @@ export function AssignmentBuilderPage() {
           dueAt: dueIso,
           closeAt: closeIso,
           allowLate,
+          shuffleQuestions,
+          shuffleOptions,
           showCorrectAnswers,
           publishGradesPolicy,
           status: targetStatus,
@@ -281,15 +407,14 @@ export function AssignmentBuilderPage() {
         else if (e.statusCode === 401) desc = 'Chưa đăng nhập hoặc phiên đã hết hạn.';
         else if (e.statusCode === 403) desc = 'Bạn không có quyền tạo hoặc chỉnh sửa đề kiểm tra.';
         else if (e.statusCode === 404)
-          desc = 'Không tìm thấy API lưu câu hỏi hoặc đề kiểm tra (HTTP 404). Vui lòng kiểm tra phiên bản backend.';
+          desc = 'Không tìm thấy câu hỏi hoặc đề kiểm tra. Hãy tải lại trang và thử lại.';
         else if (e.statusCode === 409) {
           desc = `Xung đột dữ liệu: ${e.message}`;
           setIsConflictError(true);
-        }
-        else if (e.statusCode >= 500) desc = `Lỗi máy chủ (HTTP ${e.statusCode}). Vui lòng thử lại sau.`;
+        } else if (e.statusCode >= 500) desc = 'Không thể lưu đề lúc này. Vui lòng thử lại sau.';
         else desc = e.message;
       } else if (e instanceof Error && e.message) {
-        desc = e.message;
+        desc = formatUserFriendlyError(null, e.message, undefined, desc);
       }
       setSaveErrorMsg(desc);
       pushToast({
@@ -300,16 +425,55 @@ export function AssignmentBuilderPage() {
     },
   });
 
-  const moveQuestion = (idx: number, dir: -1 | 1) => {
-    const target = idx + dir;
-    if (target < 0 || target >= questions.length) return;
-    setQuestions((prev) => {
-      const next = [...prev];
-      const temp = next[idx];
-      next[idx] = next[target];
-      next[target] = temp;
-      return next.map((q, i) => ({ ...q, position: i + 1 }));
+  const activeSection = sections.find((s) => s.id === activeSectionId) ?? sections[0];
+  const activeSectionDrafts = drafts.filter((d) => d.sectionId === activeSection.id);
+
+  const addInlineQuestion = (kind: BuilderQuestionKind) => {
+    setDrafts((prev) => [...prev, createDefaultDraft(kind, activeSection.id, topicId)]);
+  };
+
+  const updateDraft = (localId: string, updated: BuilderQuestionDraft) => {
+    setDrafts((prev) => prev.map((d) => (d.localId === localId ? updated : d)));
+  };
+
+  const moveDraftInSection = (localId: string, dir: -1 | 1) => {
+    const activeSecId = activeSection?.id;
+    if (!activeSecId) return;
+    setDrafts((prev) => {
+      const secDrafts = prev.filter((d) => d && d.sectionId === activeSecId);
+      const idx = secDrafts.findIndex((d) => d.localId === localId);
+      const targetIdx = idx + dir;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= secDrafts.length) return prev;
+      const reordered = [...secDrafts];
+      const tmp = reordered[idx];
+      reordered[idx] = reordered[targetIdx];
+      reordered[targetIdx] = tmp;
+
+      let pointer = 0;
+      return prev.map((d) => {
+        if (!d || d.sectionId !== activeSecId) return d;
+        const replacement = reordered[pointer++];
+        return replacement ?? d;
+      });
     });
+  };
+
+  const duplicateDraft = (localId: string) => {
+    const idx = drafts.findIndex((d) => d.localId === localId);
+    if (idx < 0) return;
+    const src = drafts[idx];
+    const copy: BuilderQuestionDraft = {
+      ...src,
+      localId: `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      assignmentQuestionId: undefined,
+      options: src.options.map((o) => ({ ...o, id: undefined })),
+      acceptedAnswers: [...src.acceptedAnswers],
+    };
+    setDrafts((prev) => [...prev.slice(0, idx + 1), copy, ...prev.slice(idx + 1)]);
+  };
+
+  const deleteDraft = (localId: string) => {
+    setDrafts((prev) => prev.filter((d) => d.localId !== localId));
   };
 
   if (isEditMode && detailQuery.isLoading) {
@@ -321,65 +485,209 @@ export function AssignmentBuilderPage() {
     );
   }
 
+  const renderSectionedPreview = () => {
+    if (orderedDrafts.length === 0) {
+      return <p className="text-sm text-slate-500">Chưa có câu hỏi nào trong đề.</p>;
+    }
+    const previewGroups = buildShuffledPreview(
+      sections,
+      orderedDrafts,
+      shuffleQuestions,
+      shuffleOptions,
+      previewShuffleSeed,
+    );
+    let globalCounter = 0;
+    return previewGroups.map(({ section: sec, drafts: secDrafts }) => (
+        <div key={sec.id} className="space-y-3">
+          <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 px-4 py-2.5">
+            <p className="text-sm font-bold text-indigo-900">{sec.title}</p>
+            {sec.instructions && <p className="mt-0.5 text-xs text-indigo-700">{sec.instructions}</p>}
+          </div>
+          {secDrafts.map((q) => {
+            const num = ++globalCounter;
+            const interactionType = builderKindToInteractionType(q.kind);
+            const displayType = formatQuestionTypeLabel(interactionType);
+            return (
+              <div key={q.localId} className="space-y-2 rounded-2xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-indigo-700">
+                    Câu {num} ({displayType})
+                  </span>
+                  <span className="font-mono-num font-semibold text-slate-900">{q.maxPoints} điểm</span>
+                </div>
+                {q.kind !== 'FILL_BLANK' && (
+                  q.content || q.imageUrl || q.audioUrl ? (
+                    <RichContentRenderer content={serializeDraftContentFields(q)} classId={effectiveClassId} />
+                  ) : (
+                    <p className="text-xs text-slate-500">(Câu hỏi từ ngân hàng — nội dung nạp tự động khi lưu)</p>
+                  )
+                )}
+                {(isInteractiveStructuredType(interactionType) ||
+                  q.kind === 'ESSAY' ||
+                  q.kind === 'FILE') && (
+                  <QuestionInteractionView
+                    interactionType={interactionType}
+                    mode="preview"
+                    content={q.content}
+                    interactionConfig={q.interactionConfig}
+                    showAnswer={previewShowAnswers}
+                    classId={effectiveClassId}
+                  />
+                )}
+                {q.options && q.options.length > 0 && (
+                  <ul className="space-y-1.5 text-xs">
+                    {q.options.map((o, oIdx) => (
+                      <li
+                        key={o.id ?? oIdx}
+                        className={`rounded-xl border px-3 py-2 ${
+                          previewShowAnswers && o.isCorrect
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                            : 'border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2">
+                          <strong className="mt-0.5 shrink-0">{o.label}.</strong>
+                          <div className="min-w-0 flex-1">
+                            <RichContentRenderer
+                              content={o.content}
+                              images={o.images}
+                              classId={effectiveClassId}
+                              compact
+                            />
+                          </div>
+                          {previewShowAnswers && o.isCorrect && (
+                            <span className="shrink-0 font-semibold text-emerald-700">✓</span>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {previewShowAnswers && q.explanation && (
+                  <div className="rounded-xl bg-indigo-50/70 px-3 py-2 text-xs text-indigo-900">
+                    <strong className="mb-1 block">Giải thích:</strong>
+                    <RichContentRenderer content={q.explanation} classId={effectiveClassId} compact />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ));
+  };
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link
-            to={effectiveClassId ? `/classes/${effectiveClassId}?tab=quizzes` : '/classes'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm font-medium text-[#334155] hover:bg-[#F8FAFC]"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Quay lại lớp học
-          </Link>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold text-[#0F172A]">
-                {isEditMode ? title || 'Chỉnh sửa bài kiểm tra' : 'Soạn bài kiểm tra'}
-              </h1>
-              <Badge tone={assignmentStatus === 'PUBLISHED' ? 'success' : 'neutral'}>
-                {formatStatusLabel(assignmentStatus)}
-              </Badge>
+    <div className="mx-auto max-w-6xl space-y-6 pb-12">
+      {/* Sticky Top Action Bar */}
+      <div className="sticky top-14 z-20 rounded-2xl border border-slate-200/80 bg-white/95 px-4 py-3.5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] backdrop-blur-md sm:px-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link
+              to={effectiveClassId ? `/classes/${effectiveClassId}?tab=quizzes` : '/classes'}
+              aria-label="Quay lại lớp học"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-indigo-600"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
+                  {isEditMode ? title || 'Soạn đề kiểm tra tổng hợp' : 'Soạn đề kiểm tra tổng hợp'}
+                </h1>
+                <AnalysisScope />
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                    assignmentStatus === 'PUBLISHED'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      : 'border-amber-200 bg-amber-50 text-amber-700'
+                  }`}
+                >
+                  {formatStatusLabel(assignmentStatus)}
+                </span>
+              </div>
+              <p className="truncate text-xs text-slate-500">
+                {classQuery.data?.name ?? 'Lớp học'} • {sections.length} phần thi • {orderedDrafts.length} câu hỏi • Tổng {totalQuestionPoints}/{maxScore} điểm
+              </p>
             </div>
-            <p className="text-xs text-[#64748B]">
-              {classQuery.data?.name ?? 'Lớp học'}
-            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {isEditMode && (
+              <div className="inline-flex rounded-full border border-slate-200 bg-slate-50/70 p-1">
+                <button
+                  type="button"
+                  onClick={() => setSearchParams({})}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    activePanel === 'builder' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Soạn bài (4 bước)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSearchParams({ panel: 'grading' })}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                    activePanel === 'grading' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Quản lý &amp; Chấm bài
+                </button>
+              </div>
+            )}
+
+            {activePanel === 'builder' && (
+              <>
+                <Link
+                  to={effectiveClassId ? `/classes/${effectiveClassId}?tab=quizzes` : '/classes'}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                  Danh sách đề
+                </Link>
+                <Button
+                  size="sm"
+                  variant="soft"
+                  onClick={() => {
+                    setPreviewShuffleSeed(0);
+                    setPreviewModalOpen(true);
+                  }}
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  Xem trước
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={isArchived || saveMutation.isPending}
+                  loading={saveMutation.isPending}
+                  onClick={() => saveMutation.mutate('DRAFT')}
+                >
+                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                  Lưu nháp
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={isArchived || saveMutation.isPending || validationErrors.length > 0}
+                  loading={saveMutation.isPending}
+                  onClick={() => saveMutation.mutate('PUBLISHED')}
+                >
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  Giao bài cho lớp
+                </Button>
+              </>
+            )}
           </div>
         </div>
-
-        {isEditMode && (
-          <div className="flex rounded-lg border border-[#E2E8F0] bg-white p-1">
-            <button
-              type="button"
-              onClick={() => setSearchParams({})}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
-                activePanel === 'builder' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] hover:bg-[#F8FAFC]'
-              }`}
-            >
-              Soạn bài (4 bước)
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchParams({ panel: 'grading' })}
-              className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
-                activePanel === 'grading' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] hover:bg-[#F8FAFC]'
-              }`}
-            >
-              Quản lý & Chấm bài
-            </button>
-          </div>
-        )}
       </div>
 
       {activePanel === 'grading' && assignmentId ? (
         <AssignmentGradingPanel assignmentId={assignmentId} readOnly={isArchived} />
       ) : (
-        <>
+        <fieldset className="min-w-0 space-y-6" disabled={isArchived}>
           {saveErrorMsg && (
             <div
               role="alert"
-              className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs font-medium text-[#991B1B]"
+              className="flex flex-wrap items-start justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-xs font-medium text-rose-800"
             >
               <div className="flex items-start gap-2">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -406,6 +714,7 @@ export function AssignmentBuilderPage() {
               )}
             </div>
           )}
+
           {/* 4-step stepper */}
           <nav aria-label="Các bước soạn bài tập" className="grid gap-2 sm:grid-cols-4">
             {(
@@ -420,10 +729,10 @@ export function AssignmentBuilderPage() {
                 key={num}
                 type="button"
                 onClick={() => setStep(num)}
-                className={`rounded-xl border px-3 py-2.5 text-left text-sm font-semibold transition ${
+                className={`rounded-2xl border px-3.5 py-2.5 text-left text-sm font-semibold transition-all ${
                   step === num
-                    ? 'border-[#1D4ED8] bg-[#EFF6FF] text-[#1D4ED8]'
-                    : 'border-[#E2E8F0] bg-white text-[#475569] hover:bg-[#F8FAFC]'
+                    ? 'border-indigo-200 bg-indigo-50/90 text-indigo-700 shadow-2xs'
+                    : 'border-slate-200/80 bg-white text-slate-600 hover:bg-slate-50'
                 }`}
               >
                 {label}
@@ -433,8 +742,22 @@ export function AssignmentBuilderPage() {
 
           {/* STEP 1 */}
           {step === 1 && (
-            <section className="space-y-4 rounded-2xl border border-[#E2E8F0] bg-white p-6">
-              <h2 className="text-base font-semibold text-[#0F172A]">Bước 1: Thông tin bài tập</h2>
+            <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-xs font-bold text-white">
+                    1
+                  </span>
+                  <h2 className="text-sm font-bold uppercase tracking-wide text-slate-900">
+                    1. THÔNG TIN CHUNG ĐỀ THI
+                  </h2>
+                </div>
+                <span className="rounded-full bg-slate-100 px-3 py-1 font-mono-num text-xs font-medium text-slate-600">
+                  Tổng số câu: <strong className="text-slate-900">{orderedDrafts.length} câu</strong> • Tổng điểm:{' '}
+                  <strong className="text-indigo-700">{totalQuestionPoints} / {maxScore} điểm</strong>
+                </span>
+              </div>
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <Input
@@ -465,14 +788,14 @@ export function AssignmentBuilderPage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="ab-topic" className="text-sm font-medium text-[#0F172A]">
+                  <label htmlFor="ab-topic" className="text-sm font-medium text-slate-900">
                     Chủ đề kiến thức chính
                   </label>
                   <select
                     id="ab-topic"
                     value={topicId}
                     onChange={(e) => setTopicId(e.target.value)}
-                    className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm"
+                    className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                   >
                     <option value="">Không gắn chủ đề</option>
                     {(topicsQuery.data ?? []).map((t) => (
@@ -512,23 +835,48 @@ export function AssignmentBuilderPage() {
                   onChange={(e) => setCloseAt(e.target.value)}
                 />
                 <div className="flex items-center pt-6">
-                  <label className="flex items-center gap-2 text-sm text-[#0F172A]">
+                  <label className="flex items-center gap-2 text-sm text-slate-900">
                     <input
                       type="checkbox"
                       checked={allowLate}
                       onChange={(e) => setAllowLate(e.target.checked)}
-                      className="h-4 w-4 accent-[#1D4ED8]"
+                      className="h-4 w-4 accent-indigo-600"
                     />
                     Cho phép nộp muộn sau hạn nộp
+                  </label>
+                </div>
+
+                <div className="sm:col-span-2 grid gap-3 pt-1 sm:grid-cols-2">
+                  <label className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 text-sm text-slate-900">
+                    <input
+                      type="checkbox"
+                      disabled={hasSubmissions}
+                      checked={shuffleQuestions}
+                      onChange={(e) => setShuffleQuestions(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-indigo-600"
+                    />
+                    <span>
+                      <strong className="block font-medium">Đảo thứ tự câu hỏi khi học sinh làm bài</strong>
+                      <span className="text-xs text-slate-500">Giữ nguyên thứ tự các Phần thi.</span>
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 text-sm text-slate-900">
+                    <input
+                      type="checkbox"
+                      disabled={hasSubmissions}
+                      checked={shuffleOptions}
+                      onChange={(e) => setShuffleOptions(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-indigo-600"
+                    />
+                    <span>
+                      <strong className="block font-medium">Đảo thứ tự đáp án trắc nghiệm (A, B, C, D)</strong>
+                      <span className="text-xs text-slate-500">Giữ nguyên thứ tự Đúng / Sai.</span>
+                    </span>
                   </label>
                 </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
-                <Button variant="secondary" disabled={isArchived || saveMutation.isPending} loading={saveMutation.isPending} onClick={() => saveMutation.mutate('DRAFT')}>
-                  <Save className="h-4 w-4" aria-hidden="true" />
-                  Lưu nháp
-                </Button>
                 <Button onClick={() => setStep(2)}>Tiếp tục: Xây dựng câu hỏi</Button>
               </div>
             </section>
@@ -536,137 +884,137 @@ export function AssignmentBuilderPage() {
 
           {/* STEP 2 */}
           {step === 2 && (
-            <section className="space-y-4 rounded-2xl border border-[#E2E8F0] bg-white p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-semibold text-[#0F172A]">
-                    Bước 2: Xây dựng câu hỏi ({questions.length} câu • Tổng {totalQuestionPoints}đ)
-                  </h2>
-                  <p className="text-xs text-[#64748B]">
-                    Tạo câu hỏi trực tiếp hoặc chọn từ ngân hàng câu hỏi môn học.
-                  </p>
-                </div>
-
-                {!hasSubmissions && (
-                  <div className="flex flex-wrap gap-2">
-                    <Button variant="secondary" onClick={() => setBankPickerOpen(true)}>
-                      <Database className="h-4 w-4" aria-hidden="true" />
-                      Chọn từ ngân hàng
-                    </Button>
-                    <Button
-                      onClick={() => {
-                        setEditingIndex(null);
-                        setEditorOpen(true);
-                      }}
-                    >
-                      <Plus className="h-4 w-4" aria-hidden="true" />
-                      Tạo câu hỏi mới
-                    </Button>
+            <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-xs font-bold text-white">
+                    2
+                  </span>
+                  <div>
+                    <h2 className="text-sm font-bold uppercase tracking-wide text-slate-900">
+                      2. CẤU HÌNH PHẦN THI &amp; CÂU HỎI ({orderedDrafts.length} câu • Tổng {totalQuestionPoints}đ)
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Soạn trực tiếp theo từng phần thi hoặc chèn từ Ngân hàng câu hỏi.
+                    </p>
                   </div>
-                )}
+                </div>
               </div>
 
               {hasSubmissions && (
-                <div className="flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
-                  <Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
                   <span>
                     Bài tập đã có học sinh làm hoặc nộp bài. Hệ thống khóa chỉnh sửa/xóa câu hỏi để bảo vệ dữ liệu bài làm đã nộp.
                   </span>
                 </div>
               )}
 
-              {questions.length === 0 ? (
-                <EmptyState
-                  title="Chưa có câu hỏi nào"
-                  description="Hãy tạo câu hỏi mới hoặc chọn từ Ngân hàng câu hỏi để xây dựng nội dung bài tập."
-                />
+              <SectionTabsBar
+                sections={sections}
+                activeSectionId={activeSection.id}
+                questions={drafts}
+                disabled={hasSubmissions}
+                onSelectSection={setActiveSectionId}
+                onAddSection={() => {
+                  const nextNum = sections.length + 1;
+                  const created: ExamSection = {
+                    id: `sec-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                    title: `Phần ${nextNum}`,
+                    instructions: '',
+                  };
+                  setSections((prev) => [...prev, created]);
+                  setActiveSectionId(created.id);
+                }}
+                onUpdateSection={(secId, patch) =>
+                  setSections((prev) => prev.map((s) => (s.id === secId ? { ...s, ...patch } : s)))
+                }
+                onDeleteSection={(secId) => {
+                  const remaining = sections.filter((s) => s.id !== secId);
+                  setSections(remaining);
+                  setDrafts((prev) => prev.filter((d) => d.sectionId !== secId));
+                  if (remaining.length > 0) setActiveSectionId(remaining[0].id);
+                }}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-700">
+                  <FileText className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                  <span>
+                    DANH SÁCH CÂU HỎI: {activeSection.title} ({activeSectionDrafts.length} CÂU)
+                  </span>
+                </div>
+                {!hasSubmissions && (
+                  <button
+                    type="button"
+                    onClick={() => setBankPickerOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    <Database className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                    Chọn từ ngân hàng
+                  </button>
+                )}
+              </div>
+
+              {activeSectionDrafts.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-6">
+                  <EmptyState
+                    title={`Chưa có câu hỏi trong ${activeSection.title}`}
+                    description="Chọn một trong 3 nút bên dưới để thêm câu hỏi mới hoặc nhập từ file Word/PDF."
+                  />
+                </div>
               ) : (
-                <div className="space-y-3">
-                  {questions.map((q, idx) => (
-                    <div key={q.id ?? `${idx}-${q.sourceQuestionId ?? 'new'}`} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-bold text-[#1D4ED8]">Câu {idx + 1}</span>
-                            <Badge tone="info">{formatQuestionTypeLabel(q.questionType)}</Badge>
-                            {q.sourceQuestionId && <Badge tone="neutral">Từ ngân hàng</Badge>}
-                          </div>
-                          {q.content ? (
-                            <RichContentRenderer content={q.content} classId={effectiveClassId} compact />
-                          ) : (
-                            <p className="text-sm text-[#64748B]">
-                              (Câu hỏi từ ngân hàng — nội dung sẽ được nạp tự động khi lưu)
-                            </p>
-                          )}
-                        </div>
+                <div className="space-y-4">
+                  {activeSectionDrafts.map((q, idx) => {
+                    const globalNum = orderedDrafts.findIndex((x) => x.localId === q.localId) + 1;
+                    return (
+                      <ExamQuestionCardEditor
+                        key={q.localId}
+                        displayNumber={globalNum > 0 ? globalNum : idx + 1}
+                        indexInSection={idx}
+                        totalInSection={activeSectionDrafts.length}
+                        mode="assignment"
+                        classId={effectiveClassId}
+                        topics={topicsQuery.data ?? []}
+                        draft={q}
+                        disabled={hasSubmissions}
+                        onChange={(next) => updateDraft(q.localId, next)}
+                        onMoveUp={() => moveDraftInSection(q.localId, -1)}
+                        onMoveDown={() => moveDraftInSection(q.localId, 1)}
+                        onDuplicate={() => duplicateDraft(q.localId)}
+                        onDelete={() => deleteDraft(q.localId)}
+                      />
+                    );
+                  })}
+                </div>
+              )}
 
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <input
-                            type="number"
-                            step="0.25"
-                            min="0.25"
-                            disabled={hasSubmissions}
-                            aria-label={`Điểm câu ${idx + 1}`}
-                            value={q.maxPoints}
-                            onChange={(e) => {
-                              const val = Math.max(0.25, Number(e.target.value) || 0.25);
-                              setQuestions((prev) =>
-                                prev.map((item, i) => (i === idx ? { ...item, maxPoints: val } : item)),
-                              );
-                            }}
-                            className="h-8 w-20 rounded-lg border border-[#CBD5E1] bg-white px-2 text-center text-xs font-semibold"
-                          />
-                          <span className="text-xs text-[#64748B]">đ</span>
-
-                          {!hasSubmissions && (
-                            <>
-                              <button
-                                type="button"
-                                aria-label="Di chuyển lên"
-                                disabled={idx === 0}
-                                onClick={() => moveQuestion(idx, -1)}
-                                className="rounded p-1.5 text-[#475569] hover:bg-white disabled:opacity-40"
-                              >
-                                <ArrowUp className="h-4 w-4" aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label="Di chuyển xuống"
-                                disabled={idx === questions.length - 1}
-                                onClick={() => moveQuestion(idx, 1)}
-                                className="rounded p-1.5 text-[#475569] hover:bg-white disabled:opacity-40"
-                              >
-                                <ArrowDown className="h-4 w-4" aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label="Sửa câu hỏi"
-                                onClick={() => {
-                                  setEditingIndex(idx);
-                                  setEditorOpen(true);
-                                }}
-                                className="rounded p-1.5 text-[#1D4ED8] hover:bg-white"
-                              >
-                                <Pencil className="h-4 w-4" aria-hidden="true" />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label="Xóa câu hỏi"
-                                onClick={() =>
-                                  setQuestions((prev) =>
-                                    prev.filter((_, i) => i !== idx).map((item, i) => ({ ...item, position: i + 1 })),
-                                  )
-                                }
-                                className="rounded p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2]"
-                              >
-                                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+              {!hasSubmissions && (
+                <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-slate-200/90 bg-slate-50/35 px-4 py-5">
+                  <button
+                    type="button"
+                    onClick={() => addInlineQuestion('ESSAY')}
+                    className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-sm font-medium text-amber-800 transition hover:bg-amber-100/80"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>+ Thêm câu tự luận / nộp tệp</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addInlineQuestion('SINGLE')}
+                    className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/90 px-4 py-2.5 text-sm font-medium text-indigo-700 transition hover:bg-indigo-100/80"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>+ Thêm câu hỏi</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDocImportOpen(true)}
+                    className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-2.5 text-sm font-medium text-sky-700 transition hover:bg-sky-100/80"
+                  >
+                    <FileUp className="h-4 w-4" aria-hidden="true" />
+                    <span>+ Nhập từ Word / PDF</span>
+                  </button>
                 </div>
               )}
 
@@ -674,31 +1022,34 @@ export function AssignmentBuilderPage() {
                 <Button variant="secondary" onClick={() => setStep(1)}>
                   Quay lại Bước 1
                 </Button>
-                <div className="flex gap-2">
-                  <Button variant="secondary" disabled={isArchived || saveMutation.isPending} loading={saveMutation.isPending} onClick={() => saveMutation.mutate('DRAFT')}>
-                    Lưu nháp
-                  </Button>
-                  <Button onClick={() => setStep(3)}>Tiếp tục: Cấu hình chấm điểm</Button>
-                </div>
+                <Button onClick={() => setStep(3)}>Tiếp tục: Cấu hình chấm điểm</Button>
               </div>
             </section>
           )}
 
           {/* STEP 3 */}
           {step === 3 && (
-            <section className="space-y-5 rounded-2xl border border-[#E2E8F0] bg-white p-6">
-              <h2 className="text-base font-semibold text-[#0F172A]">Bước 3: Cấu hình chấm điểm & Công bố kết quả</h2>
+            <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-xs font-bold text-white">
+                  3
+                </span>
+                <h2 className="text-sm font-bold uppercase tracking-wide text-slate-900">
+                  Bước 3: Cấu hình chấm điểm &amp; Công bố kết quả
+                </h2>
+              </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
                 <div>
-                  <p className="text-sm font-semibold text-[#0F172A]">
-                    Tổng điểm câu hỏi: <span className="font-mono-num text-[#1D4ED8]">{totalQuestionPoints}</span> / Điểm tối đa bài tập: <span className="font-mono-num">{maxScore}</span>
+                  <p className="text-sm font-semibold text-slate-900">
+                    Tổng điểm câu hỏi: <span className="font-mono-num text-indigo-700">{totalQuestionPoints}</span> / Điểm tối đa bài tập:{' '}
+                    <span className="font-mono-num">{maxScore}</span>
                   </p>
-                  <p className="mt-0.5 text-xs text-[#64748B]">
+                  <p className="mt-0.5 text-xs text-slate-500">
                     Khi xuất bản bài có câu hỏi, tổng điểm các câu phải khớp với điểm tối đa bài tập.
                   </p>
                 </div>
-                {questions.length > 0 && Math.round(totalQuestionPoints * 100) !== Math.round(maxScore * 100) && !hasSubmissions && (
+                {orderedDrafts.length > 0 && Math.round(totalQuestionPoints * 100) !== Math.round(maxScore * 100) && !hasSubmissions && (
                   <Button variant="secondary" size="sm" onClick={() => setMaxScore(totalQuestionPoints)}>
                     Đồng bộ Điểm tối đa = {totalQuestionPoints}
                   </Button>
@@ -707,51 +1058,57 @@ export function AssignmentBuilderPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="ab-policy" className="text-sm font-medium text-[#0F172A]">
+                  <label htmlFor="ab-policy" className="text-sm font-medium text-slate-900">
                     Chính sách công bố điểm
                   </label>
                   <select
                     id="ab-policy"
                     value={publishGradesPolicy}
-                    onChange={(e) => setPublishGradesPolicy(e.target.value as 'AFTER_GRADING' | 'MANUAL')}
-                    className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm"
+                    onChange={(e) => setPublishGradesPolicy(e.target.value)}
+                    className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm"
                   >
-                    <option value="AFTER_GRADING">Tự động công bố khi đã chấm xong toàn bộ câu</option>
+                    <option value="IMMEDIATE">Ngay sau khi chấm xong</option>
+                    <option value="AFTER_CLOSE">Sau giờ đóng bài kiểm tra</option>
+                    <option value="NEVER">Không công bố kết quả</option>
                     <option value="MANUAL">Giáo viên duyệt & công bố thủ công</option>
                   </select>
                 </div>
 
                 <div className="flex items-center pt-6">
-                  <label className="flex items-center gap-2 text-sm text-[#0F172A]">
+                  <label className="flex items-center gap-2 text-sm text-slate-900">
                     <input
                       type="checkbox"
                       checked={showCorrectAnswers}
                       onChange={(e) => setShowCorrectAnswers(e.target.checked)}
-                      className="h-4 w-4 accent-[#1D4ED8]"
+                      className="h-4 w-4 accent-indigo-600"
                     />
                     Cho phép học sinh xem đáp án đúng sau khi bài đã chấm xong
                   </label>
                 </div>
               </div>
 
-              {questions.length > 0 && (
-                <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+              {orderedDrafts.length > 0 && (
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-[#F8FAFC] text-[#475569]">
+                    <thead className="bg-slate-50 text-slate-600">
                       <tr>
                         <th className="px-3 py-2">Câu</th>
+                        <th className="px-3 py-2">Phần thi</th>
                         <th className="px-3 py-2">Loại</th>
                         <th className="px-3 py-2">Điểm</th>
                         <th className="px-3 py-2">Phương thức chấm</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E2E8F0]">
-                      {questions.map((q, i) => {
-                        const isAuto = ['SINGLE', 'MULTI', 'TRUE_FALSE', 'SHORT'].includes(q.questionType);
+                    <tbody className="divide-y divide-slate-200">
+                      {orderedDrafts.map((q, i) => {
+                        const backendType = toBackendQuestionType(q.kind);
+                        const isAuto = ['SINGLE', 'MULTI', 'SHORT'].includes(backendType);
+                        const secTitle = sections.find((s) => s.id === q.sectionId)?.title ?? 'Phần 1';
                         return (
-                          <tr key={q.id ?? i}>
+                          <tr key={q.localId}>
                             <td className="px-3 py-2 font-semibold">Câu {i + 1}</td>
-                            <td className="px-3 py-2">{formatQuestionTypeLabel(q.questionType)}</td>
+                            <td className="px-3 py-2 text-slate-600">{secTitle}</td>
+                            <td className="px-3 py-2">{formatQuestionTypeLabel(backendType)}</td>
                             <td className="px-3 py-2 font-mono-num">{q.maxPoints}đ</td>
                             <td className="px-3 py-2">
                               <Badge tone={isAuto ? 'success' : 'warning'}>
@@ -770,36 +1127,34 @@ export function AssignmentBuilderPage() {
                 <Button variant="secondary" onClick={() => setStep(2)}>
                   Quay lại Bước 2
                 </Button>
-                <div className="flex gap-2">
-                  <Button variant="secondary" disabled={isArchived || saveMutation.isPending} loading={saveMutation.isPending} onClick={() => saveMutation.mutate('DRAFT')}>
-                    Lưu nháp
-                  </Button>
-                  <Button onClick={() => setStep(4)}>Tiếp tục: Xem trước & Giao bài</Button>
-                </div>
+                <Button onClick={() => setStep(4)}>Tiếp tục: Xem trước &amp; Giao bài</Button>
               </div>
             </section>
           )}
 
           {/* STEP 4 */}
           {step === 4 && (
-            <section className="space-y-5 rounded-2xl border border-[#E2E8F0] bg-white p-6">
+            <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Eye className="h-5 w-5 text-[#1D4ED8]" aria-hidden="true" />
-                  <h2 className="text-base font-semibold text-[#0F172A]">Bước 4: Xem trước giao diện học sinh & Giao bài</h2>
+                  <Eye className="h-5 w-5 text-indigo-600" aria-hidden="true" />
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Bước 4: Xem trước giao diện học sinh &amp; Giao bài
+                  </h2>
                 </div>
-                <label className="flex items-center gap-2 text-xs font-medium text-[#475569]">
+                <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
                   <input
                     type="checkbox"
                     checked={previewShowAnswers}
                     onChange={(e) => setPreviewShowAnswers(e.target.checked)}
+                    className="h-4 w-4 accent-indigo-600"
                   />
-                  Hiển thị đáp án & giải thích (chế độ giáo viên)
+                  Hiển thị đáp án &amp; giải thích (chế độ giáo viên)
                 </label>
               </div>
 
               {validationErrors.length > 0 ? (
-                <div className="space-y-1 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs text-[#991B1B]">
+                <div className="space-y-1 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900">
                   <div className="flex items-center gap-1.5 font-semibold">
                     <AlertTriangle className="h-4 w-4" aria-hidden="true" />
                     Chưa đủ điều kiện xuất bản:
@@ -811,116 +1166,125 @@ export function AssignmentBuilderPage() {
                   </ul>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3 text-xs font-medium text-[#166534]">
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900">
                   <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                   Bài tập hợp lệ, sẵn sàng lưu nháp hoặc giao cho lớp.
                 </div>
               )}
 
               {/* Preview card */}
-              <div className="space-y-4 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-5">
-                <div className="border-b border-[#E2E8F0] pb-3">
-                  <h3 className="text-lg font-bold text-[#0F172A]">{title || '(Chưa có tiêu đề)'}</h3>
-                  {description && <p className="mt-1 text-sm text-[#475569]">{description}</p>}
-                  <p className="mt-2 text-xs text-[#64748B]">
-                    Điểm tối đa: <strong>{maxScore}</strong> • Hạn nộp: {dueAt ? formatDateTimeVi(new Date(dueAt).toISOString()) : 'Không giới hạn'}
+              <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
+                <div className="border-b border-slate-200 pb-3">
+                  <h3 className="text-lg font-bold text-slate-900">{title || '(Chưa có tiêu đề)'}</h3>
+                  {description && <p className="mt-1 text-sm text-slate-600">{description}</p>}
+                  <p className="mt-2 text-xs text-slate-500">
+                    Điểm tối đa: <strong>{maxScore}</strong> • Hạn nộp:{' '}
+                    {dueAt ? formatDateTimeVi(vietnamInputToIso(dueAt)) : 'Không giới hạn'}
                   </p>
                   {instructions && (
-                    <div className="mt-3 rounded-lg border border-[#E2E8F0] bg-white p-3 text-xs text-[#334155] whitespace-pre-wrap">
+                    <div className="mt-3 whitespace-pre-wrap rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700">
                       <strong>Hướng dẫn:</strong> {instructions}
                     </div>
                   )}
                 </div>
 
-                {questions.map((q, idx) => (
-                  <div key={q.id ?? idx} className="space-y-2 rounded-lg border border-[#E2E8F0] bg-white p-4">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-[#1D4ED8]">Câu {idx + 1} ({formatQuestionTypeLabel(q.questionType)})</span>
-                      <span className="font-mono-num font-semibold text-[#0F172A]">{q.maxPoints} điểm</span>
-                    </div>
-                    <RichContentRenderer content={q.content} classId={effectiveClassId} />
-                    {q.options && q.options.length > 0 && (
-                      <ul className="space-y-1.5 text-xs">
-                        {q.options.map((o, oIdx) => (
-                          <li
-                            key={o.id ?? oIdx}
-                            className={`rounded border px-2.5 py-2 ${
-                              previewShowAnswers && o.isCorrect
-                                ? 'border-[#86EFAC] bg-[#F0FDF4] text-[#166534]'
-                                : 'border-[#E2E8F0] text-[#334155]'
-                            }`}
-                          >
-                            <div className="flex items-start gap-2">
-                              <strong className="mt-0.5 shrink-0">{o.label}.</strong>
-                              <div className="min-w-0 flex-1">
-                                <RichContentRenderer
-                                  content={o.content}
-                                  images={o.images}
-                                  classId={effectiveClassId}
-                                  compact
-                                />
-                              </div>
-                              {previewShowAnswers && o.isCorrect && (
-                                <span className="shrink-0 font-semibold text-[#15803D]">✓</span>
-                              )}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {previewShowAnswers && q.explanation && (
-                      <div className="rounded bg-[#EFF6FF] px-3 py-2 text-xs text-[#1E3A8A]">
-                        <strong className="block mb-1">Giải thích:</strong>
-                        <RichContentRenderer content={q.explanation} classId={effectiveClassId} compact />
-                      </div>
-                    )}
-                  </div>
-                ))}
+                {renderSectionedPreview()}
               </div>
 
               <div className="flex flex-wrap justify-between gap-2 pt-2">
                 <Button variant="secondary" onClick={() => setStep(3)}>
                   Quay lại chỉnh sửa
                 </Button>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="secondary"
-                    disabled={isArchived || saveMutation.isPending}
-                    loading={saveMutation.isPending}
-                    onClick={() => saveMutation.mutate('DRAFT')}
-                  >
-                    <Save className="h-4 w-4" aria-hidden="true" />
-                    Lưu bản nháp
-                  </Button>
-                  <Button
-                    disabled={isArchived || saveMutation.isPending || validationErrors.length > 0}
-                    loading={saveMutation.isPending}
-                    onClick={() => saveMutation.mutate('PUBLISHED')}
-                  >
-                    <Send className="h-4 w-4" aria-hidden="true" />
-                    Giao bài cho lớp
-                  </Button>
-                </div>
               </div>
             </section>
           )}
-        </>
+        </fieldset>
       )}
 
-      <AssignmentQuestionEditorModal
-        open={editorOpen}
-        classId={effectiveClassId}
-        initial={editingIndex !== null ? questions[editingIndex] ?? null : null}
+      {/* Preview Modal */}
+      <Modal
+        open={previewModalOpen}
+        onClose={() => setPreviewModalOpen(false)}
+        title={`Xem trước đề: ${title || 'Đề kiểm tra mới'}`}
+        maxWidth="max-w-3xl"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+            <span>
+              Điểm tối đa: <strong>{formatScore(maxScore)}</strong> • Số phần thi: <strong>{sections.length}</strong> • Tổng câu:{' '}
+              <strong>{orderedDrafts.length}</strong>
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {shuffleQuestions && <Badge tone="info">Đang bật đảo câu</Badge>}
+              {shuffleOptions && <Badge tone="info">Đang bật đảo đáp án</Badge>}
+              {(shuffleQuestions || shuffleOptions) && orderedDrafts.length > 0 && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="soft"
+                    onClick={() => setPreviewShuffleSeed((s) => s + 1)}
+                  >
+                    <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                    Thử đảo đề mẫu
+                  </Button>
+                  {previewShuffleSeed > 0 && (
+                    <Button size="sm" variant="secondary" onClick={() => setPreviewShuffleSeed(0)}>
+                      Thứ tự gốc
+                    </Button>
+                  )}
+                </>
+              )}
+              <label className="flex items-center gap-2 font-medium">
+                <input
+                  type="checkbox"
+                  checked={previewShowAnswers}
+                  onChange={(e) => setPreviewShowAnswers(e.target.checked)}
+                  className="h-4 w-4 accent-indigo-600"
+                />
+                Hiện đáp án đúng
+              </label>
+            </div>
+          </div>
+          {renderSectionedPreview()}
+        </div>
+      </Modal>
+
+      <DocumentImportModal
+        open={docImportOpen}
+        mode="assignment"
+        maxScore={maxScore}
         topics={topicsQuery.data ?? []}
         defaultTopicId={topicId}
-        onClose={() => setEditorOpen(false)}
-        onSave={(saved) => {
-          setQuestions((prev) => {
-            if (editingIndex !== null) {
-              return prev.map((item, i) => (i === editingIndex ? { ...saved, position: i + 1 } : item));
+        onClose={() => setDocImportOpen(false)}
+        onInsert={(payload: DocumentImportInsertPayload) => {
+          if (payload.insertMode === 'replace' || (drafts.length === 0 && sections.length === 1 && !sections[0].instructions)) {
+            setSections(payload.sections);
+            setActiveSectionId(payload.sections[0].id);
+            setDrafts(payload.drafts);
+            return;
+          }
+          const nextSections = [...sections];
+          const secIdMap = new Map<string, string>();
+          for (const impSec of payload.sections) {
+            const matchExisting = nextSections.find(
+              (s) => s.title.trim().toLowerCase() === impSec.title.trim().toLowerCase(),
+            );
+            if (matchExisting) {
+              secIdMap.set(impSec.id, matchExisting.id);
+            } else {
+              nextSections.push(impSec);
+              secIdMap.set(impSec.id, impSec.id);
             }
-            return [...prev, { ...saved, position: prev.length + 1 }];
-          });
+          }
+          setSections(nextSections);
+          setActiveSectionId(secIdMap.get(payload.sections[0].id) ?? nextSections[0].id);
+          setDrafts((prev) => [
+            ...prev,
+            ...payload.drafts.map((d) => ({
+              ...d,
+              sectionId: secIdMap.get(d.sectionId) ?? d.sectionId,
+            })),
+          ]);
         }}
       />
 
@@ -928,13 +1292,21 @@ export function AssignmentBuilderPage() {
         open={bankPickerOpen}
         subjectId={effectiveSubjectId}
         existingSourceIds={
-          new Set(questions.map((q) => q.sourceQuestionId).filter((x): x is string => Boolean(x)))
+          new Set(drafts.map((q) => q.sourceQuestionId).filter((x): x is string => Boolean(x)))
         }
         onClose={() => setBankPickerOpen(false)}
         onImport={(imported) => {
-          setQuestions((prev) => [
+          const { drafts: converted } = hydrateSectionsAndDrafts(
+            imported.map((item, i) => ({
+              ...item,
+              position: drafts.length + i + 1,
+              sectionTitle: activeSection.title,
+              sectionInstructions: activeSection.instructions,
+            })),
+          );
+          setDrafts((prev) => [
             ...prev,
-            ...imported.map((item, i) => ({ ...item, position: prev.length + i + 1 })),
+            ...converted.map((d) => ({ ...d, sectionId: activeSection.id })),
           ]);
         }}
       />

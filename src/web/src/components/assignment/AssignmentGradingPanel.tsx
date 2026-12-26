@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clock, FileText, Users } from 'lucide-react';
-import { apiFetch, isApiError } from '../../lib/api-client';
+import { API_BASE_URL, apiFetch, isApiError } from '../../lib/api-client';
 import { formatQuestionTypeLabel, formatStatusLabel } from '../../lib/displayLabels';
 import { formatDateTimeVi, formatScore } from '../../lib/pkce';
 import { useToastStore } from '../../stores/toastStore';
 import type { AssignmentOverviewResponse } from '../../types/assignment';
+import { isInteractiveStructuredType, resolveInteractionType } from '../../types/interaction';
+import { QuestionInteractionView } from '../question/QuestionInteractionView';
 import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../ui/Primitives';
 import { RichContentRenderer } from './RichContentRenderer';
 
@@ -15,6 +17,36 @@ interface Props {
 }
 
 type FilterMode = 'ALL' | 'SUBMITTED' | 'UNSUBMITTED' | 'NEEDS_MANUAL' | 'GRADED';
+
+function SubmissionFile({ submissionId, answerId, name, bytes, status }: {
+  submissionId: string; answerId?: string; name: string; bytes?: number | null; status: string;
+}) {
+  const pushToast = useToastStore(s => s.push);
+  const download = useMutation({
+    mutationFn: async () => {
+      const query = answerId ? `?answerId=${answerId}` : '';
+      const { url } = await apiFetch<{ url: string }>(`/api/v1/submissions/${submissionId}/download${query}`);
+      const response = await fetch(new URL(url, API_BASE_URL));
+      if (!response.ok) throw new Error('Không thể tải tệp bài nộp.');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(await response.blob());
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    },
+    onError: () => pushToast({ tone: 'error', title: 'Không thể tải tệp bài nộp.' }),
+  });
+  return (
+    <div className="space-y-2 break-words">
+      <p>{name} {bytes != null && `· ${bytes.toLocaleString('vi-VN')} byte`} · {
+        status === 'CLEAN' ? 'Đã quét an toàn' : status === 'REJECTED' ? 'Tệp bị từ chối' : 'Đang quét'
+      }</p>
+      <Button disabled={status !== 'CLEAN'} loading={download.isPending} onClick={() => download.mutate()}>
+        Xem / Tải tệp bài nộp
+      </Button>
+    </div>
+  );
+}
 
 export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props) {
   const pushToast = useToastStore((s) => s.push);
@@ -70,13 +102,19 @@ export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props
     }
   };
 
+  const missing = selectedStudent?.latestSubmission?.answers.filter(a =>
+    !(answerGrades[a.id]?.score ?? a.awardedPoints?.toString())?.trim()).length ?? 0;
+
   const gradeAnswersMut = useMutation({
     mutationFn: () => {
       const sub = selectedStudent?.latestSubmission;
       if (!sub) throw new Error('Không có bài nộp.');
-      const payload = sub.answers.map((a) => {
+      if (missing && publishGrades) throw new Error(`Còn ${missing} câu chưa nhập điểm`);
+      if (missing) pushToast({ tone: 'warning', title: `Còn ${missing} câu chưa nhập điểm` });
+      const payload = sub.answers.flatMap((a) => {
         const g = answerGrades[a.id];
-        const rawScore = g ? g.score : a.awardedPoints?.toString() ?? '0';
+        const rawScore = g?.score ?? a.awardedPoints?.toString() ?? '';
+        if (!rawScore.trim()) return [];
         const parsed = Number(rawScore);
         if (!Number.isFinite(parsed) || parsed < 0 || parsed > a.maxPointsSnapshot) {
           throw new Error(`Điểm câu hỏi phải trong khoảng [0, ${a.maxPointsSnapshot}].`);
@@ -112,6 +150,7 @@ export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props
     mutationFn: () => {
       const sub = selectedStudent?.latestSubmission;
       if (!sub) throw new Error('Không có bài nộp.');
+      if (!legacyScore.trim()) throw new Error('Còn 1 câu chưa nhập điểm');
       return apiFetch(`/api/v1/submissions/${sub.id}/grade`, {
         method: 'PUT',
         body: JSON.stringify({
@@ -128,7 +167,7 @@ export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props
       pushToast({
         tone: 'error',
         title: 'Không thể lưu điểm',
-        description: isApiError(e) ? e.message : '',
+        description: isApiError(e) || e instanceof Error ? e.message : '',
       }),
   });
 
@@ -312,12 +351,17 @@ export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props
                       }
                     }
 
+                    const it = qObj
+                      ? resolveInteractionType(qObj.interactionType, qObj.questionType, qObj.options)
+                      : resolveInteractionType(null, ans.questionTypeSnapshot, null);
+                    const isInteractive = isInteractiveStructuredType(it);
+
                     return (
                       <div key={ans.id} className="space-y-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-[#1D4ED8]">Câu {idx + 1}</span>
-                            <Badge tone="neutral">{formatQuestionTypeLabel(ans.questionTypeSnapshot)}</Badge>
+                            <Badge tone="neutral">{formatQuestionTypeLabel(it)}</Badge>
                             <Badge tone={ans.gradingStatus === 'NEEDS_MANUAL' ? 'warning' : 'success'}>
                               {formatStatusLabel(ans.gradingStatus)}
                             </Badge>
@@ -327,9 +371,24 @@ export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props
                           </span>
                         </div>
 
-                        <RichContentRenderer content={ans.contentSnapshot} classId={assignment.classId} compact />
+                        {it !== 'FILL_BLANK' && (
+                          <RichContentRenderer content={ans.contentSnapshot} classId={assignment.classId} compact />
+                        )}
 
-                        {qObj?.options && qObj.options.length > 0 && (
+                        {isInteractive && qObj ? (
+                          <QuestionInteractionView
+                            interactionType={it}
+                            mode="result"
+                            content={ans.contentSnapshot}
+                            interactionConfig={qObj.interactionConfig}
+                            correctInteractionAnswer={qObj.interactionConfig}
+                            structuredAnswer={ans.structuredAnswer ?? null}
+                            textAnswer={ans.textAnswer}
+                            showAnswer
+                            classId={assignment.classId}
+                          />
+                        ) : (
+                          qObj?.options && qObj.options.length > 0 && (
                           <ul className="space-y-1 text-xs">
                             {qObj.options.map((o) => {
                               const picked = o.id ? selectedIds.includes(o.id) : false;
@@ -364,19 +423,17 @@ export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props
                               );
                             })}
                           </ul>
+                        )
                         )}
 
                         {ans.textAnswer && (
                           <div className="rounded-lg border border-[#E2E8F0] bg-white p-3 text-sm text-[#0F172A] whitespace-pre-wrap">
-                            {ans.textAnswer}
+                              <RichContentRenderer content={ans.textAnswer} classId={assignment.classId} compact />
                           </div>
                         )}
 
-                        {ans.attachmentKey && (
-                          <p className="text-xs text-[#1D4ED8]">
-                            Tệp đính kèm: <code className="rounded bg-white px-1.5 py-0.5">{ans.attachmentKey}</code>
-                          </p>
-                        )}
+                          {ans.fileName && <SubmissionFile submissionId={sub.id} answerId={ans.id}
+                            name={ans.fileName} bytes={ans.fileSizeBytes} status={sub.scanStatus} />}
 
                         {!readOnly && (
                           <div className="grid gap-2 pt-1 sm:grid-cols-4">
@@ -430,7 +487,8 @@ export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props
                         />
                         Công bố điểm cho học sinh sau khi chấm xong toàn bộ câu
                       </label>
-                      <Button loading={gradeAnswersMut.isPending} onClick={() => gradeAnswersMut.mutate()}>
+                    {missing > 0 && <p role="status">Còn {missing} câu chưa nhập điểm</p>}
+                    <Button disabled={publishGrades && missing > 0} loading={gradeAnswersMut.isPending} onClick={() => gradeAnswersMut.mutate()}>
                         Lưu kết quả chấm
                       </Button>
                     </div>
@@ -444,6 +502,8 @@ export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props
                       <RichContentRenderer content={sub.textContent} classId={assignment.classId} compact />
                     </div>
                   )}
+                  {sub.fileName && <SubmissionFile submissionId={sub.id}
+                    name={sub.fileName} bytes={sub.fileSizeBytes} status={sub.scanStatus} />}
                   {!readOnly && (
                     <div className="flex flex-wrap items-end gap-3 pt-2">
                       <Input
@@ -461,7 +521,7 @@ export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props
                           onChange={(e) => setOverallFeedback(e.target.value)}
                         />
                       </div>
-                      <Button loading={legacyGradeMut.isPending} onClick={() => legacyGradeMut.mutate()}>
+                      <Button disabled={!!sub.fileName && sub.scanStatus !== 'CLEAN'} loading={legacyGradeMut.isPending} onClick={() => legacyGradeMut.mutate()}>
                         Lưu điểm
                       </Button>
                     </div>

@@ -3,21 +3,35 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, CheckCircle2, Clock, EyeOff, XCircle } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
-import { formatQuestionTypeLabel } from '../lib/displayLabels';
+import { formatStatusLabel, formatQuestionTypeLabel } from '../lib/displayLabels';
 import { formatDateTimeVi, formatScore } from '../lib/pkce';
 import { Badge, EmptyState, Skeleton } from '../components/ui/Primitives';
+import { RichContentRenderer } from '../components/assignment/RichContentRenderer';
+import { QuestionInteractionView } from '../components/question/QuestionInteractionView';
+import {
+  isInteractiveStructuredType,
+  resolveInteractionType,
+  type StudentStructuredAnswer,
+} from '../types/interaction';
 
 interface ResultItemDto {
   snapshotId: string;
   position: number;
   type: string;
+  interactionType?: string | null;
+  interactionConfig?: unknown;
   contentSnapshot: string;
   maxPoints: number;
+  optionsSnapshot?: { id: string; label: string; content: string }[];
+  gradingStatus?: string;
+  feedback?: string | null;
   selectedOptionIds?: string[] | null;
   textAnswer?: string | null;
+  structuredAnswer?: StudentStructuredAnswer | null;
   awardedPoints?: number | null;
   isCorrect?: boolean | null;
   correctOptionIds?: string[] | null;
+  correctInteractionAnswer?: unknown;
   acceptedAnswers?: unknown;
   explanation?: string | null;
 }
@@ -33,7 +47,16 @@ interface AttemptResultDto {
   submittedAt?: string | null;
   resultsHidden?: boolean;
   policy?: string;
+  closeAt?: string | null;
   items?: ResultItemDto[];
+}
+
+function describeChoices(item: ResultItemDto, ids?: string[] | null) {
+  const options = (item.optionsSnapshot ?? [])
+    .map((o, idx) => ({ ...o, displayLabel: String.fromCharCode(65 + idx) }))
+    .filter((o) => ids?.includes(o.id));
+  return options.map((o) => `${o.displayLabel}. ${o.content}`).join(' · ') ||
+    (ids?.length ? 'Không còn nội dung phương án' : '(Bỏ trống)');
 }
 
 export function AttemptResultPage() {
@@ -78,7 +101,7 @@ export function AttemptResultPage() {
           Về danh sách lớp
         </Link>
         <Badge tone={r.decision === 'VOID' ? 'danger' : 'info'}>
-          {r.attemptMode || 'GRADED'} • {r.status}
+          {r.attemptMode === 'PRACTICE' ? 'Luyện tập' : 'Kiểm tra tính điểm'} • {formatStatusLabel(r.status)}
         </Badge>
       </div>
 
@@ -87,15 +110,15 @@ export function AttemptResultPage() {
           <EyeOff className="mx-auto h-10 w-10 text-[#64748B]" aria-hidden="true" />
           <h1 className="text-xl font-bold text-[#0F172A]">
             {r.decision === 'VOID'
-              ? 'Bài làm đã bị hủy hiệu lực (VOID)'
+              ? 'Kết quả bài làm đã bị hủy'
               : 'Kết quả chưa được mở hiển thị'}
           </h1>
           <p className="text-sm text-[#475569]">
             {r.decision === 'VOID'
               ? 'Giáo viên đã xác nhận vi phạm quy chế cho lượt thi này.'
               : r.policy === 'AFTER_CLOSE'
-                ? 'Theo cấu hình đề thi, điểm và chi tiết sẽ hiển thị sau khi bài kiểm tra đóng.'
-                : 'Theo cấu hình đề thi, giáo viên không hiển thị chi tiết đáp án cho lượt thi này.'}
+                ? r.closeAt ? `Kết quả mở lúc ${formatDateTimeVi(r.closeAt)} (giờ Việt Nam)` : 'Kết quả được công bố sau khi đóng đề.'
+                : 'Giáo viên không công bố điểm và đáp án của đề này.'}
           </p>
           {r.submittedAt && (
             <p className="text-xs text-[#64748B]">Nộp lúc: {formatDateTimeVi(r.submittedAt)}</p>
@@ -113,9 +136,13 @@ export function AttemptResultPage() {
               </div>
 
               <div className="rounded-xl bg-[#EFF6FF] px-5 py-3 text-right">
-                <p className="text-xs font-medium text-[#1E40AF]">Tổng điểm</p>
+                <p className="text-xs font-medium text-[#1E40AF]">{r.needsManualGrading ? 'Điểm trắc nghiệm tạm tính' : 'Tổng điểm'}</p>
                 <p className="font-mono-num text-3xl font-bold text-[#1D4ED8]">
-                  {formatScore(r.finalScore)} / {formatScore(r.maxScore)}
+                  {formatScore(r.needsManualGrading
+                    ? r.items?.filter(i => i.gradingStatus !== 'NEEDS_MANUAL').reduce((n, i) => n + (i.awardedPoints ?? 0), 0)
+                    : r.finalScore)} / {formatScore(r.needsManualGrading
+                    ? r.items?.filter(i => i.gradingStatus !== 'NEEDS_MANUAL').reduce((n, i) => n + i.maxPoints, 0)
+                    : r.maxScore)}
                 </p>
               </div>
             </div>
@@ -124,7 +151,7 @@ export function AttemptResultPage() {
               <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">
                 <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>
-                  Bài thi có câu trả lời tự luận đang chờ giáo viên chấm. Điểm tổng kết và lộ trình AI sẽ tự động cập nhật sau khi chấm xong.
+                  Đang chờ giáo viên chấm tự luận
                 </span>
               </div>
             )}
@@ -132,62 +159,81 @@ export function AttemptResultPage() {
 
           <section className="space-y-3">
             <h2 className="text-lg font-semibold text-[#0F172A]">Chi tiết từng câu hỏi</h2>
-            {(r.items ?? []).map((item) => (
-              <div
-                key={item.snapshotId}
-                className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-2"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-[#0F172A]">Câu {item.position}</span>
-                    <Badge tone="neutral">{formatQuestionTypeLabel(item.type)}</Badge>
-                    {item.isCorrect === true && (
-                      <Badge tone="success">
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        Đúng
-                      </Badge>
-                    )}
-                    {item.isCorrect === false && (
-                      <Badge tone="danger">
-                        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                        Chưa đúng
-                      </Badge>
-                    )}
-                  </div>
-                  <span className="font-mono-num text-sm font-semibold text-[#0F172A]">
-                    {formatScore(item.awardedPoints)} / {formatScore(item.maxPoints)} điểm
-                  </span>
-                </div>
-
-                <p className="text-sm text-[#0F172A]">{item.contentSnapshot}</p>
-
-                {item.type === 'SHORT' ? (
-                  <p className="rounded-lg bg-[#F8FAFC] p-2.5 text-sm text-[#334155]">
-                    <strong>Câu trả lời của bạn:</strong> {item.textAnswer || '(Bỏ trống)'}
-                  </p>
-                ) : (
-                  <p className="text-xs text-[#64748B]">
-                    Số lựa chọn đã chọn:{' '}
-                    <span className="font-mono-num font-semibold">
-                      {item.selectedOptionIds?.length ?? 0}
+            {(r.items ?? []).map((item) => {
+              const interactionType = resolveInteractionType(
+                item.interactionType,
+                item.type,
+                item.optionsSnapshot,
+              );
+              const isInteractive =
+                isInteractiveStructuredType(interactionType) ||
+                interactionType === 'ESSAY' ||
+                interactionType === 'FILE_UPLOAD';
+              return (
+                <div
+                  key={item.snapshotId}
+                  className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-[#0F172A]">Câu {item.position}</span>
+                      <Badge tone="neutral">{formatQuestionTypeLabel(interactionType)}</Badge>
+                      {item.isCorrect === true && (
+                        <Badge tone="success">
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Đúng
+                        </Badge>
+                      )}
+                      {item.isCorrect === false && (
+                        <Badge tone="danger">
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          Chưa đúng
+                        </Badge>
+                      )}
+                    </div>
+                    <span className="font-mono-num text-sm font-semibold text-[#0F172A]">
+                      {item.gradingStatus === 'NEEDS_MANUAL'
+                        ? 'Chờ chấm'
+                        : `${formatScore(item.awardedPoints)} / ${formatScore(item.maxPoints)} điểm`}
                     </span>
-                    {item.correctOptionIds && item.correctOptionIds.length > 0 && (
-                      <>
-                        {' '}
-                        • Đáp án đúng (ID):{' '}
-                        <code className="font-mono-num">{item.correctOptionIds.join(', ')}</code>
-                      </>
-                    )}
-                  </p>
-                )}
-
-                {item.explanation && (
-                  <div className="rounded-lg bg-[#DCFCE7]/50 p-3 text-xs text-[#14532D]">
-                    <strong>Giải thích:</strong> {item.explanation}
                   </div>
-                )}
-              </div>
-            ))}
+
+                  {interactionType !== 'FILL_BLANK' && (
+                    <RichContentRenderer content={item.contentSnapshot} classId="" />
+                  )}
+
+                  {isInteractive ? (
+                    <QuestionInteractionView
+                      interactionType={interactionType}
+                      mode="result"
+                      content={item.contentSnapshot}
+                      interactionConfig={item.interactionConfig}
+                      correctInteractionAnswer={item.correctInteractionAnswer}
+                      structuredAnswer={item.structuredAnswer ?? null}
+                      textAnswer={item.textAnswer ?? ''}
+                      showAnswer={Boolean(item.correctInteractionAnswer)}
+                      classId=""
+                    />
+                  ) : item.type === 'SHORT' ? (
+                    <p className="rounded-lg bg-[#F8FAFC] p-2.5 text-sm text-[#334155]">
+                      <strong>Câu trả lời của bạn:</strong> {item.textAnswer || '(Bỏ trống)'}
+                    </p>
+                  ) : (
+                    <div className="space-y-1 text-sm">
+                      <p>Bạn chọn · {describeChoices(item, item.selectedOptionIds)}</p>
+                      {!!item.correctOptionIds?.length && <p>Đáp án đúng · {describeChoices(item, item.correctOptionIds)}</p>}
+                    </div>
+                  )}
+
+                  {item.feedback && <p className="text-sm text-slate-700">Nhận xét · {item.feedback}</p>}
+                  {item.explanation && (
+                    <div className="rounded-lg bg-[#DCFCE7]/50 p-3 text-xs text-[#14532D]">
+                      <strong>Giải thích:</strong> {item.explanation}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </section>
         </>
       )}

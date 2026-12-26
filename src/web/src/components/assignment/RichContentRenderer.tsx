@@ -1,8 +1,15 @@
+import { formatUserFriendlyError } from '../../lib/displayLabels';
 import React, { useEffect, useMemo, useState } from 'react';
 import katex from 'katex';
-import { AlertCircle, RefreshCw, X, ZoomIn } from 'lucide-react';
+import { AlertCircle, ExternalLink, FileAudio, Paperclip, RefreshCw, X, ZoomIn } from 'lucide-react';
 import { API_BASE_URL } from '../../lib/api-client';
-import { parseRichContent } from '../../lib/richContent';
+import {
+  extractClassIdFromObjectKey,
+  isAudioMediaUrl,
+  isQuestionBankMediaKey,
+  isUploadedObjectKey,
+  parseRichContent,
+} from '../../lib/richContent';
 import { useAuthStore } from '../../stores/authStore';
 import type { QuestionImageRef } from '../../types/assignment';
 
@@ -17,7 +24,8 @@ interface SecureImageProps {
 
 function SecureQuestionImage({ classId, image, compact, onZoom }: SecureImageProps) {
   const token = useAuthStore((s) => s.accessToken);
-  const cacheKey = `${classId}:${image.objectKey}`;
+  const effectiveClassId = classId || extractClassIdFromObjectKey(image.objectKey);
+  const cacheKey = `${effectiveClassId}:${image.objectKey}`;
   const [src, setSrc] = useState<string | null>(() => blobUrlCache.get(cacheKey) ?? null);
   const [loading, setLoading] = useState<boolean>(() => !blobUrlCache.has(cacheKey));
   const [error, setError] = useState<string | null>(null);
@@ -36,14 +44,16 @@ function SecureQuestionImage({ classId, image, compact, onZoom }: SecureImagePro
     setLoading(true);
     setError(null);
 
-    const url = `${API_BASE_URL}/api/v1/classes/${classId}/question-images?objectKey=${encodeURIComponent(image.objectKey)}`;
+    const url = isQuestionBankMediaKey(image.objectKey)
+      ? `${API_BASE_URL}/api/v1/questions/media?objectKey=${encodeURIComponent(image.objectKey)}`
+      : `${API_BASE_URL}/api/v1/classes/${effectiveClassId}/question-images?objectKey=${encodeURIComponent(image.objectKey)}`;
     const headers = new Headers();
     if (token) headers.set('Authorization', `Bearer ${token}`);
 
     fetch(url, { headers, credentials: 'include' })
       .then(async (res) => {
         if (!res.ok) {
-          throw new Error(res.status === 403 ? 'Không có quyền xem ảnh này.' : `Lỗi tải ảnh (HTTP ${res.status}).`);
+          throw new Error(res.status === 403 ? 'Không có quyền xem ảnh này.' : 'Không thể tải tệp. Vui lòng thử lại.');
         }
         return res.blob();
       })
@@ -56,14 +66,14 @@ function SecureQuestionImage({ classId, image, compact, onZoom }: SecureImagePro
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : 'Không thể tải hình ảnh.');
+        setError(formatUserFriendlyError(null, err instanceof Error ? err.message : null, undefined, 'Không thể tải hình ảnh.'));
         setLoading(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [cacheKey, classId, image.objectKey, token, retrySeq]);
+  }, [cacheKey, effectiveClassId, image.objectKey, token, retrySeq]);
 
   const altText = image.alt || 'Hình ảnh câu hỏi';
 
@@ -145,6 +155,93 @@ function renderMathTextSegments(text: string): React.ReactNode[] {
   });
 }
 
+interface QuestionAudioOrFileProps {
+  classId: string;
+  url: string;
+}
+
+export function QuestionAudioOrFilePreview({ classId, url }: QuestionAudioOrFileProps) {
+  const token = useAuthStore((s) => s.accessToken);
+  const isUploaded = isUploadedObjectKey(url);
+  const effectiveClassId = classId || extractClassIdFromObjectKey(url);
+  const cacheKey = `file:${effectiveClassId}:${url}`;
+  const [resolvedSrc, setResolvedSrc] = useState<string | null>(() =>
+    isUploaded ? (blobUrlCache.get(cacheKey) ?? null) : url,
+  );
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    if (!isUploaded) {
+      setResolvedSrc(url);
+      setError(false);
+      return;
+    }
+    const cached = blobUrlCache.get(cacheKey);
+    if (cached) {
+      setResolvedSrc(cached);
+      setError(false);
+      return;
+    }
+    let cancelled = false;
+    setError(false);
+    const headers = new Headers();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const mediaEndpoint = isQuestionBankMediaKey(url)
+      ? `${API_BASE_URL}/api/v1/questions/media?objectKey=${encodeURIComponent(url)}`
+      : `${API_BASE_URL}/api/v1/classes/${effectiveClassId}/files?objectKey=${encodeURIComponent(url)}`;
+    fetch(mediaEndpoint, {
+      headers,
+      credentials: 'include',
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('fetch failed');
+        return res.blob();
+      })
+      .then((blob) => {
+        if (cancelled) return;
+        const objUrl = URL.createObjectURL(blob);
+        blobUrlCache.set(cacheKey, objUrl);
+        setResolvedSrc(objUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cacheKey, effectiveClassId, isUploaded, token, url]);
+
+  if (isAudioMediaUrl(url)) {
+    if (error) {
+      return <p className="text-xs text-rose-600">Không tải được tệp âm thanh.</p>;
+    }
+    if (!resolvedSrc) {
+      return <div className="h-9 w-full max-w-sm animate-pulse rounded-lg bg-slate-100" />;
+    }
+    return (
+      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2">
+        <FileAudio className="h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true" />
+        <audio controls preload="metadata" src={resolvedSrc} className="h-8 w-full max-w-md" />
+      </div>
+    );
+  }
+
+  const fileName = url.split('/').pop()?.split('?')[0] || 'Tệp minh họa';
+  return resolvedSrc ? (
+    <a
+      href={resolvedSrc}
+      target="_blank"
+      rel="noopener noreferrer"
+      download={isUploaded ? fileName : undefined}
+      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+    >
+      <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
+      <span className="max-w-[260px] truncate">{fileName}</span>
+      <ExternalLink className="h-3 w-3 opacity-70" aria-hidden="true" />
+    </a>
+  ) : null;
+}
+
 interface RichContentRendererProps {
   content?: string | null;
   images?: QuestionImageRef[];
@@ -163,10 +260,15 @@ export function RichContentRenderer({
   const [zoomed, setZoomed] = useState<{ url: string; alt: string } | null>(null);
 
   const parsed = useMemo(() => parseRichContent(content), [content]);
+  const externalImageUrl = parsed.mediaImageUrl && !isUploadedObjectKey(parsed.mediaImageUrl) ? parsed.mediaImageUrl : null;
   const allImages = useMemo(() => {
-    const merged = [...parsed.images, ...(extraImages ?? [])];
+    const mediaUploaded: QuestionImageRef[] =
+      parsed.mediaImageUrl && isUploadedObjectKey(parsed.mediaImageUrl)
+        ? [{ objectKey: parsed.mediaImageUrl, mimeType: 'image/png', sizeBytes: 0, alt: 'Hình minh họa' }]
+        : [];
+    const merged = [...parsed.images, ...mediaUploaded, ...(extraImages ?? [])];
     return merged.filter((img) => Boolean(img?.objectKey));
-  }, [parsed.images, extraImages]);
+  }, [parsed.images, parsed.mediaImageUrl, extraImages]);
 
   useEffect(() => {
     if (!zoomed) return;
@@ -185,7 +287,7 @@ export function RichContentRenderer({
         </div>
       )}
 
-      {allImages.length > 0 && (
+      {(allImages.length > 0 || externalImageUrl) && (
         <div className="flex flex-wrap gap-2.5">
           {allImages.map((img, idx) => (
             <SecureQuestionImage
@@ -196,7 +298,25 @@ export function RichContentRenderer({
               onZoom={(url, alt) => setZoomed({ url, alt })}
             />
           ))}
+          {externalImageUrl && (
+            <button
+              type="button"
+              onClick={() => setZoomed({ url: externalImageUrl, alt: 'Hình ảnh minh họa' })}
+              className="group relative inline-block overflow-hidden rounded-lg border border-[#E2E8F0] bg-white text-left"
+              title="Nhấn để phóng to ảnh"
+            >
+              <img
+                src={externalImageUrl}
+                alt="Hình ảnh minh họa"
+                className={`${compact ? 'max-h-36' : 'max-h-72'} w-auto max-w-full object-contain`}
+              />
+            </button>
+          )}
         </div>
+      )}
+
+      {parsed.mediaAudioUrl && (
+        <QuestionAudioOrFilePreview classId={classId} url={parsed.mediaAudioUrl} />
       )}
 
       {zoomed && (

@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 export interface UseExamTimerOptions {
   enabled: boolean;
   enteredExam: boolean;
   deadlineAt?: string | null;
+  receivedAt?: number;
   serverTime?: string | null;
   onTimeExpired: () => void;
 }
@@ -17,17 +18,19 @@ export function useExamTimer({
   enteredExam,
   deadlineAt,
   serverTime,
+  receivedAt,
   onTimeExpired,
 }: UseExamTimerOptions): number {
   const [remainingSec, setRemainingSec] = useState(0);
   const autoSubmitTriggeredRef = useRef(false);
   const onTimeExpiredRef = useRef(onTimeExpired);
   onTimeExpiredRef.current = onTimeExpired;
+  const serverOffsetMs = useMemo(() => serverTime ? Date.parse(serverTime) - (receivedAt ?? Date.now()) : 0, [serverTime, receivedAt]);
+  useEffect(() => { autoSubmitTriggeredRef.current = false; }, [deadlineAt]);
 
   useEffect(() => {
     if (!enabled || !deadlineAt || !serverTime) return;
     const deadlineMs = new Date(deadlineAt).getTime();
-    const serverOffsetMs = new Date(serverTime).getTime() - Date.now();
 
     const tick = () => {
       const syncedNow = Date.now() + serverOffsetMs;
@@ -42,7 +45,7 @@ export function useExamTimer({
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
-  }, [enabled, enteredExam, deadlineAt, serverTime]);
+  }, [enabled, enteredExam, deadlineAt, serverTime, serverOffsetMs]);
 
   return remainingSec;
 }

@@ -1,5 +1,5 @@
-import { CheckCircle2 } from 'lucide-react';
-import { formatStatusLabel } from '../../lib/displayLabels';
+import { CheckCircle2, FileText } from 'lucide-react';
+import { formatQuestionTypeLabel, formatStatusLabel } from '../../lib/displayLabels';
 import { Badge, Button, EmptyState, Input, Skeleton } from '../ui/Primitives';
 
 export interface ManualGradeQueueItem {
@@ -9,9 +9,22 @@ export interface ManualGradeQueueItem {
   max_points: number;
   status: string;
   content_snapshot: string;
+  interaction_type?: string | null;
+  interaction_config?: string | null;
   grading_rubric?: string | null;
   text_answer?: string | null;
+  structured_answer?: string | null;
   awarded_points?: number | null;
+}
+
+function parseStructured(raw?: string | null): { fileKey?: string; fileName?: string; fileSizeBytes?: number } | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as { fileKey?: string; fileName?: string; fileSizeBytes?: number }) : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface GradeInputState {
@@ -34,6 +47,16 @@ export interface ManualGradingPanelProps {
   }) => void;
 }
 
+function rubricText(raw: string) {
+  try {
+    const parsed = JSON.parse(raw);
+    if (typeof parsed === 'string') return parsed;
+    return typeof parsed?.criteria === 'string' ? parsed.criteria : 'Xem hướng dẫn của giáo viên.';
+  } catch {
+    return raw;
+  }
+}
+
 export function ManualGradingPanel({
   isLoading,
   items,
@@ -43,13 +66,16 @@ export function ManualGradingPanel({
   onInvalidPoints,
   onSaveGrade,
 }: ManualGradingPanelProps) {
+  const missing = items.filter(item =>
+    !(gradeInputs[item.answer_id]?.points ?? item.awarded_points?.toString())?.trim()).length;
   return (
     <section className="space-y-4">
       <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-        <h2 className="text-base font-semibold text-[#0F172A]">Hàng đợi câu trả lời tự luận (SHORT)</h2>
+        <h2 className="text-base font-semibold text-[#0F172A]">Hàng đợi câu trả lời tự luận</h2>
         <p className="mt-1 text-xs text-[#64748B]">
           Điểm tự luận hỗ trợ tối đa 2 chữ số thập phân. Sau khi chấm hết các câu chờ, hệ thống tự động đưa bài thi vào hàng đợi phân tích AI.
         </p>
+        {missing > 0 && <p role="status">Còn {missing} câu chưa nhập điểm</p>}
       </div>
 
       {isLoading ? (
@@ -57,7 +83,7 @@ export function ManualGradingPanel({
       ) : items.length === 0 ? (
         <EmptyState
           title="Không có câu trả lời chờ chấm"
-          description="Các câu hỏi tự luận (SHORT) hoặc chưa tự động khớp đáp án sẽ hiển thị tại đây."
+          description="Các câu hỏi tự luận hoặc chưa tự động khớp đáp án sẽ hiển thị tại đây."
         />
       ) : (
         <div className="space-y-3">
@@ -66,6 +92,8 @@ export function ManualGradingPanel({
               points: item.awarded_points != null ? String(item.awarded_points) : '',
               feedback: '',
             };
+            const structured = parseStructured(item.structured_answer);
+            const isFileUpload = item.interaction_type === 'FILE_UPLOAD' || Boolean(structured?.fileKey);
             return (
               <div
                 key={item.answer_id}
@@ -76,6 +104,9 @@ export function ManualGradingPanel({
                     <Badge tone={item.status === 'GRADED' ? 'success' : 'warning'}>
                       {formatStatusLabel(item.status)}
                     </Badge>
+                    {item.interaction_type && (
+                      <Badge tone="neutral">{formatQuestionTypeLabel(item.interaction_type)}</Badge>
+                    )}
                     <span className="text-sm font-semibold text-[#0F172A]">
                       Câu #{item.position} • Điểm tối đa: <span className="font-mono-num">{item.max_points}</span>
                     </span>
@@ -89,13 +120,24 @@ export function ManualGradingPanel({
 
                 {item.grading_rubric && (
                   <div className="rounded-lg bg-[#EFF6FF] p-3 text-xs text-[#1E3A8A]">
-                    <span className="font-semibold">Tiêu chí chấm (Rubric):</span> {item.grading_rubric}
+                    <span className="font-semibold">Tiêu chí chấm điểm:</span> {rubricText(item.grading_rubric)}
                   </div>
                 )}
 
-                <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-sm text-[#0F172A]">
+                <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-sm text-[#0F172A] space-y-2">
                   <span className="block text-xs font-semibold text-[#64748B]">Bài làm học sinh:</span>
-                  <p className="mt-1 whitespace-pre-wrap">{item.text_answer || '(Bỏ trống)'}</p>
+                  {isFileUpload && structured?.fileKey ? (
+                    <div className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700">
+                      <FileText className="h-4 w-4" aria-hidden="true" />
+                      <span>{structured.fileName ?? structured.fileKey}</span>
+                      {structured.fileSizeBytes ? (
+                        <span className="text-[#64748B]">({(structured.fileSizeBytes / 1024).toFixed(1)} KB)</span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {(!isFileUpload || item.text_answer) && (
+                    <p className="whitespace-pre-wrap">{item.text_answer || '(Bỏ trống)'}</p>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-end gap-3 pt-1">
@@ -122,10 +164,11 @@ export function ManualGradingPanel({
                     />
                   </div>
                   <Button
+                disabled={!cur.points.trim()}
                     loading={isSubmitting}
                     onClick={() => {
                       const parsed = Number(cur.points);
-                      if (Number.isNaN(parsed) || parsed < 0 || parsed > item.max_points) {
+                  if (!cur.points.trim() || !Number.isFinite(parsed) || parsed < 0 || parsed > item.max_points) {
                         onInvalidPoints(item.max_points);
                         return;
                       }

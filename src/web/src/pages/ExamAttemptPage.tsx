@@ -1,5 +1,6 @@
+import { formatVietnamTime } from '../lib/vietnamTime';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType, useParams } from 'react-router-dom';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -14,6 +15,12 @@ import {
 } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
 import { formatQuestionTypeLabel } from '../lib/displayLabels';
+import { presignAndUploadFile } from '../lib/upload';
+import {
+  isInteractiveStructuredType,
+  resolveInteractionType,
+  type StudentStructuredAnswer,
+} from '../types/interaction';
 import {
   ClientSeqManager,
   clearAttemptOfflineQueue,
@@ -29,6 +36,8 @@ import { Badge, Button, Skeleton, Textarea } from '../components/ui/Primitives';
 import { Modal } from '../components/ui/Modal';
 import { ExamTopBar } from '../components/exam/ExamTopBar';
 import { ExamQuestionNavigator } from '../components/exam/ExamQuestionNavigator';
+import { RichContentRenderer } from '../components/assignment/RichContentRenderer';
+import { QuestionInteractionView } from '../components/question/QuestionInteractionView';
 
 export interface PublicOptionDto {
   id: string;
@@ -41,6 +50,8 @@ export interface AttemptQuestionDto {
   attemptId: string;
   position: number;
   type: 'SINGLE' | 'MULTI' | 'SHORT';
+  interactionType?: string | null;
+  interactionConfig?: unknown;
   contentSnapshot: string;
   optionsSnapshot: PublicOptionDto[];
   maxPoints: number;
@@ -50,6 +61,7 @@ export interface SavedAnswerDto {
   snapshotId: string;
   selectedOptionIds: string[];
   textAnswer?: string | null;
+  structuredAnswer?: StudentStructuredAnswer | null;
   clientSeq: number;
   updatedAt: string;
 }
@@ -57,12 +69,19 @@ export interface SavedAnswerDto {
 export interface AttemptPayload {
   attemptId: string;
   quizId: string;
+  classId?: string;
   status: string;
   attemptMode: 'GRADED' | 'PRACTICE';
   startedAt: string;
   deadlineAt: string;
   serverTime: string;
+  server_time?: string;
+  receivedAt?: number;
   remainingSeconds: number;
+  maxViolations: number;
+  violationScore: number;
+  remainingViolationPoints: number;
+  autoSubmitOnLimit: boolean;
   sessionToken?: string | null;
   questions: AttemptQuestionDto[];
   savedAnswers: SavedAnswerDto[];
@@ -71,6 +90,7 @@ export interface AttemptPayload {
 interface AnswerDraft {
   selectedOptionIds: string[];
   textAnswer: string;
+  structuredAnswer?: StudentStructuredAnswer | null;
 }
 
 function formatCountdown(seconds: number): string {
@@ -82,17 +102,25 @@ function formatCountdown(seconds: number): string {
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
+const syncError = (count: number) =>
+  `Chưa đồng bộ được ${count} câu trả lời. Đang giữ trên thiết bị, vui lòng thử nộp lại.`;
+
 export function ExamAttemptPage() {
   const { attemptId = '' } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const pushToast = useToastStore((s) => s.push);
 
-  const initialFromNav = (location.state as { initialAttempt?: AttemptPayload } | null)?.initialAttempt;
+  const navState = useNavigationType() === 'POP'
+    ? null
+    : (location.state as { initialAttempt?: AttemptPayload; rulesAccepted?: boolean } | null);
+  const initialFromNav = navState?.initialAttempt;
+  const rulesAcceptedFromClass = Boolean(navState?.rulesAccepted);
+  const flagsStorageKey = attemptId ? `smartclass_exam_flags_${attemptId}` : '';
 
   const [attempt, setAttempt] = useState<AttemptPayload | null>(initialFromNav ?? null);
   const [sessionToken, setSessionToken] = useState<string | null>(initialFromNav?.sessionToken ?? null);
-  const [loading, setLoading] = useState(!initialFromNav);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [preExamGateOpen, setPreExamGateOpen] = useState<boolean>(
@@ -103,7 +131,19 @@ export function ExamAttemptPage() {
   );
 
   const [drafts, setDrafts] = useState<Record<string, AnswerDraft>>({});
-  const [flaggedIds, setFlaggedIds] = useState<Set<string>>(() => new Set());
+  const [flaggedIds, setFlaggedIds] = useState<Set<string>>(() => {
+    if (!attemptId) return new Set();
+    try {
+      const raw = window.localStorage.getItem(`smartclass_exam_flags_${attemptId}`);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return new Set(arr.filter((x): x is string => typeof x === 'string'));
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return new Set();
+  });
   const [currentIdx, setCurrentIdx] = useState(0);
 
   const [isOffline, setIsOffline] = useState<boolean>(
@@ -114,25 +154,23 @@ export function ExamAttemptPage() {
   const [isSessionConflict, setIsSessionConflict] = useState(false);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingFileQId, setUploadingFileQId] = useState<string | null>(null);
 
   const seqManagerRef = useRef<ClientSeqManager>(new ClientSeqManager(attemptId));
   const retryCountRef = useRef(0);
   const debounceFlushRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const autoSubmitTriggeredRef = useRef(false);
+  const writing = useRef(Promise.resolve());
+  const savingFailed = useRef(new Set<string>());
+  const submittingRef = useRef(false);
+  const submitRef = useRef<() => void>(() => {});
 
   const isGraded = attempt?.attemptMode === 'GRADED';
   const lockdownEnabled = enteredExam && isGraded && attempt?.status === 'IN_PROGRESS' && !isSessionConflict;
 
-  const handleAutoSubmitted = useCallback(() => {
-    pushToast({
-      tone: 'warning',
-      title: 'Bài thi đã được nộp tự động',
-      description: 'Đạt ngưỡng vi phạm hoặc hết thời gian làm bài.',
-    });
-    void clearAttemptOfflineQueue(attemptId);
-    navigate(`/attempts/${attemptId}/result`, { replace: true });
-  }, [attemptId, navigate, pushToast]);
+  const handleAutoSubmitted = useCallback(() => submitRef.current(), []);
+  const handleBlockedShortcut = useCallback((msg: string) =>
+    pushToast({ tone: 'warning', title: 'Thao tác bị khóa', description: msg }), [pushToast]);
 
   const handleSessionConflict = useCallback(() => {
     setIsSessionConflict(true);
@@ -145,10 +183,11 @@ export function ExamAttemptPage() {
     requireFullscreen: isGraded,
     blockClipboard: isGraded,
     blurGraceSeconds: 3,
+    initialViolationScore: attempt?.violationScore,
+    initialRemainingViolations: attempt?.remainingViolationPoints ?? Math.max(0, (attempt?.maxViolations ?? 0) - (attempt?.violationScore ?? 0)),
     onAutoSubmitted: handleAutoSubmitted,
     onSessionConflict: handleSessionConflict,
-    onBlockedShortcut: (msg) =>
-      pushToast({ tone: 'warning', title: 'Thao tác bị khóa', description: msg }),
+    onBlockedShortcut: handleBlockedShortcut,
   });
 
   // Load state & hydrate savedAnswers + IndexedDB offline drafts on mount
@@ -157,12 +196,22 @@ export function ExamAttemptPage() {
     async function hydrate() {
       try {
         let data = initialFromNav ?? null;
-        if (!data) {
+        if (!data || (data.attemptMode === 'PRACTICE' && !data.sessionToken)) {
           data = await apiFetch<AttemptPayload>(`/api/v1/attempts/${attemptId}/state`);
         }
         if (!active) return;
 
         if (data.status !== 'IN_PROGRESS') {
+          const pending = await getPendingAnswers(attemptId);
+          const confirmed = pending.every(p => data?.savedAnswers?.some(a =>
+            a.snapshotId === p.snapshotId && a.clientSeq === p.clientSeq &&
+            (a.textAnswer ?? null) === p.textAnswer &&
+            JSON.stringify(a.selectedOptionIds ?? []) === JSON.stringify(p.selectedOptionIds)));
+          if (!confirmed) {
+            setLoadError(syncError(pending.length));
+            return;
+          }
+          await clearAttemptOfflineQueue(attemptId, pending);
           navigate(`/attempts/${attemptId}/result`, { replace: true });
           return;
         }
@@ -176,12 +225,19 @@ export function ExamAttemptPage() {
           data = resumed;
         }
 
-        setAttempt(data);
+        if (!data.sessionToken || data.attemptId !== attemptId) {
+          setLoadError('Không thể xác thực phiên làm bài. Vui lòng tải lại.');
+          return;
+        }
+        setAttempt({ ...data, receivedAt: data.receivedAt ?? Date.now() });
         setSessionToken(data.sessionToken ?? null);
 
         const initialMode = data.attemptMode === 'PRACTICE';
-        setPreExamGateOpen(!initialMode);
-        setEnteredExam(initialMode);
+        const alreadyFullscreen = typeof document !== 'undefined' && Boolean(document.fullscreenElement);
+        const bypassSecondRulesGate =
+          !initialMode && rulesAcceptedFromClass && (!document.fullscreenEnabled || alreadyFullscreen);
+        setPreExamGateOpen(!initialMode && !bypassSecondRulesGate);
+        setEnteredExam(initialMode || bypassSecondRulesGate);
 
         // Build draft map from server + IndexedDB offline queue
         const map: Record<string, AnswerDraft> = {};
@@ -191,6 +247,7 @@ export function ExamAttemptPage() {
           map[sa.snapshotId] = {
             selectedOptionIds: sa.selectedOptionIds ?? [],
             textAnswer: sa.textAnswer ?? '',
+            structuredAnswer: sa.structuredAnswer ?? null,
           };
         }
 
@@ -200,6 +257,7 @@ export function ExamAttemptPage() {
           map[lp.snapshotId] = {
             selectedOptionIds: lp.selectedOptionIds ?? [],
             textAnswer: lp.textAnswer ?? '',
+            structuredAnswer: lp.structuredAnswer ?? null,
           };
         }
 
@@ -220,14 +278,13 @@ export function ExamAttemptPage() {
     };
   }, [attemptId, initialFromNav, navigate]);
 
-  const flushAnswersNow = useCallback(async () => {
-    if (!attemptId || isSessionConflict) return;
+  const flushAnswersNow = useCallback(async (): Promise<boolean> => {
     const tok = sessionToken;
-    if (isGraded && !tok) return;
+    if (!attemptId || isSessionConflict || !tok || submittingRef.current) return false;
 
     try {
       await flushPendingAnswers(attemptId, async (batch) => {
-        await apiFetch(`/api/v1/attempts/${attemptId}/answers`, {
+        const result = await apiFetch<{ saved: number }>(`/api/v1/attempts/${attemptId}/answers`, {
           method: 'PATCH',
           headers: tok ? { 'X-Exam-Session': tok } : {},
           body: JSON.stringify({
@@ -236,26 +293,30 @@ export function ExamAttemptPage() {
               snapshotId: b.snapshotId,
               selectedOptionIds: b.selectedOptionIds,
               textAnswer: b.textAnswer,
+              structuredAnswer: b.structuredAnswer ?? null,
               clientSeq: b.clientSeq,
             })),
           }),
         });
+        if (result.saved !== batch.length || submittingRef.current) throw new Error('Chưa xác nhận đủ đáp án.');
       });
 
       retryCountRef.current = 0;
       setIsOffline(false);
       const rem = await getPendingAnswers(attemptId);
       setPendingAnswerCount(rem.length);
-      setLastSavedAt(new Date().toLocaleTimeString('vi-VN'));
+      setLastSavedAt(formatVietnamTime(new Date()));
+      return rem.length === 0;
     } catch (err) {
+      if (submittingRef.current) return false;
       if (isApiError(err)) {
         if (err.errorCode === 'EXAM_SESSION_CONFLICT') {
           setIsSessionConflict(true);
-          return;
+          return false;
         }
         if (err.statusCode === 409 || err.statusCode === 400) {
           // Attempt already closed/submitted
-          return;
+          return false;
         }
       }
       // Network or transient error -> exponential backoff retry (1s, 2s, 4s... max 30s)
@@ -264,18 +325,38 @@ export function ExamAttemptPage() {
       const delay = computeBackoffDelayMs(retryCountRef.current);
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
       retryTimerRef.current = setTimeout(() => void flushAnswersNow(), delay);
+      return false;
     }
-  }, [attemptId, isGraded, isSessionConflict, sessionToken]);
+  }, [attemptId, isSessionConflict, sessionToken]);
 
   const handleSubmitExam = useCallback(
     async (reason: 'USER_CLICK' | 'TIME_EXPIRED') => {
-      if (submitting) return;
+      if (submittingRef.current || !sessionToken) return;
+      submittingRef.current = true;
       setSubmitting(true);
+      let count = 0;
       try {
-        await flushAnswersNow();
+        await writing.current;
+        if (savingFailed.current.size) throw new Error('Không lưu được đáp án trên thiết bị.');
+        const finalAnswers = await getPendingAnswers(attemptId);
+        count = finalAnswers.length;
         await lockdown.flushEvents();
-        await apiFetch(`/api/v1/attempts/${attemptId}/submit`, { method: 'POST' });
-        await clearAttemptOfflineQueue(attemptId);
+        const result = await apiFetch<{ status: string; confirmedAnswerCount: number }>(
+          `/api/v1/attempts/${attemptId}/submit`, {
+            method: 'POST',
+            headers: { 'X-Exam-Session': sessionToken },
+            body: JSON.stringify({ finalAnswers }),
+          });
+        if (result.status !== 'SUBMITTED' || result.confirmedAnswerCount !== count)
+          throw new Error('Chưa xác nhận đủ đáp án.');
+        await clearAttemptOfflineQueue(attemptId, finalAnswers);
+        if (flagsStorageKey) {
+          try {
+            window.localStorage.removeItem(flagsStorageKey);
+          } catch {
+            // ignore storage errors
+          }
+        }
         if (document.fullscreenElement && document.exitFullscreen) {
           void document.exitFullscreen().catch(() => {});
         }
@@ -285,29 +366,27 @@ export function ExamAttemptPage() {
         });
         navigate(`/attempts/${attemptId}/result`, { replace: true });
       } catch (e) {
-        if (isApiError(e) && e.statusCode === 409) {
-          await clearAttemptOfflineQueue(attemptId);
-          navigate(`/attempts/${attemptId}/result`, { replace: true });
-          return;
-        }
-        pushToast({
-          tone: 'error',
-          title: 'Lỗi khi nộp bài',
-          description: isApiError(e) ? e.message : 'Vui lòng thử lại.',
-        });
+        if (isApiError(e) && e.errorCode === 'EXAM_SESSION_CONFLICT') setIsSessionConflict(true);
+        const description = savingFailed.current.size
+          ? 'Không lưu được đáp án trên thiết bị. Hãy nhập lại câu vừa sửa trước khi nộp.'
+          : count ? syncError(count) : isApiError(e) ? e.message : 'Vui lòng thử nộp lại.';
+        pushToast({ tone: 'error', title: 'Lỗi khi nộp bài', description });
       } finally {
+        submittingRef.current = false;
         setSubmitting(false);
         setConfirmSubmitOpen(false);
       }
     },
-    [attemptId, flushAnswersNow, lockdown, navigate, pushToast, submitting],
+    [attemptId, sessionToken, lockdown.flushEvents, navigate, pushToast],
   );
+  submitRef.current = () => void handleSubmitExam('TIME_EXPIRED');
 
   const remainingSec = useExamTimer({
-    enabled: Boolean(attempt && attempt.status === 'IN_PROGRESS' && !isSessionConflict),
+    enabled: Boolean(!loading && attempt && attempt.status === 'IN_PROGRESS' && !isSessionConflict),
     enteredExam,
     deadlineAt: attempt?.deadlineAt,
-    serverTime: attempt?.serverTime,
+    serverTime: attempt?.serverTime ?? attempt?.server_time,
+    receivedAt: attempt?.receivedAt,
     onTimeExpired: () => {
       void handleSubmitExam('TIME_EXPIRED');
     },
@@ -360,29 +439,36 @@ export function ExamAttemptPage() {
     flushAnswersNow,
     isGraded,
     isSessionConflict,
-    lockdown,
+    lockdown.flushEvents,
     sessionToken,
   ]);
 
   const updateAnswer = async (snapshotId: string, updater: (prev: AnswerDraft) => AnswerDraft) => {
+    if (submittingRef.current) return;
     const prev = drafts[snapshotId] ?? { selectedOptionIds: [], textAnswer: '' };
     const next = updater(prev);
     setDrafts((cur) => ({ ...cur, [snapshotId]: next }));
 
-    const seq = await seqManagerRef.current.next();
-    await enqueuePendingAnswer({
-      attemptId,
-      snapshotId,
-      selectedOptionIds: next.selectedOptionIds,
-      textAnswer: next.textAnswer.trim() ? next.textAnswer : null,
-      clientSeq: seq,
-      updatedAt: new Date().toISOString(),
+    writing.current = writing.current.then(async () => {
+      const seq = await seqManagerRef.current.next();
+      await enqueuePendingAnswer({
+        attemptId,
+        snapshotId,
+        selectedOptionIds: next.selectedOptionIds,
+        textAnswer: next.textAnswer.trim() ? next.textAnswer : null,
+        structuredAnswer: next.structuredAnswer ?? null,
+        clientSeq: seq,
+        updatedAt: new Date().toISOString(),
+      });
+      savingFailed.current.delete(snapshotId);
+      const pending = await getPendingAnswers(attemptId);
+      setPendingAnswerCount(pending.length);
+      if (debounceFlushRef.current) clearTimeout(debounceFlushRef.current);
+      debounceFlushRef.current = setTimeout(() => void flushAnswersNow(), 1500);
+    }).catch(() => {
+      savingFailed.current.add(snapshotId);
+      pushToast({ tone: 'error', title: 'Không lưu được đáp án. Hãy nhập lại câu vừa sửa.' });
     });
-    const pending = await getPendingAnswers(attemptId);
-    setPendingAnswerCount(pending.length);
-
-    if (debounceFlushRef.current) clearTimeout(debounceFlushRef.current);
-    debounceFlushRef.current = setTimeout(() => void flushAnswersNow(), 1500);
   };
 
   const toggleOption = (q: AttemptQuestionDto, optionId: string) => {
@@ -443,10 +529,21 @@ export function ExamAttemptPage() {
   const isAnswered = (q: AttemptQuestionDto) => {
     const d = drafts[q.id];
     if (!d) return false;
-    return q.type === 'SHORT'
-      ? d.textAnswer.trim().length > 0
-      : d.selectedOptionIds.length > 0;
+    const it = resolveInteractionType(q.interactionType, q.type, q.optionsSnapshot);
+    if (it === 'TRUE_FALSE_GROUP') return Object.keys(d.structuredAnswer?.choices ?? {}).length > 0;
+    if (it === 'MATCHING') return Object.keys(d.structuredAnswer?.pairs ?? {}).length > 0;
+    if (it === 'FILL_BLANK') {
+      return Object.values(d.structuredAnswer?.blanks ?? {}).some((v) => v.trim().length > 0);
+    }
+    if (it === 'ORDERING') return (d.structuredAnswer?.orderedIds ?? []).length > 0;
+    if (it === 'FILE_UPLOAD') return Boolean(d.structuredAnswer?.fileKey);
+    if (it === 'SHORT_ANSWER' || it === 'ESSAY') return d.textAnswer.trim().length > 0;
+    return d.selectedOptionIds.length > 0;
   };
+
+  const activeInteractionType = activeQ
+    ? resolveInteractionType(activeQ.interactionType, activeQ.type, activeQ.optionsSnapshot)
+    : 'SINGLE_CHOICE';
 
   const answeredCount = questions.filter(isAnswered).length;
   const fsSupported = typeof document !== 'undefined' ? document.fullscreenEnabled : true;
@@ -476,18 +573,11 @@ export function ExamAttemptPage() {
             role="alert"
             className="lg:col-span-4 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm font-medium text-[#B91C1C]"
           >
-            Bạn đã vượt quá ngưỡng vi phạm quy chế phòng thi. Bài làm đã được đánh dấu để giáo viên xem xét.
+            {attempt.autoSubmitOnLimit ? 'Đã đạt ngưỡng vi phạm. Hệ thống tự động nộp bài.'
+              : 'Đã đạt ngưỡng vi phạm. Bài làm được đánh dấu để giáo viên xem xét.'}
           </div>
         )}
-        <ExamQuestionNavigator
-          questions={questions}
-          currentIdx={currentIdx}
-          flaggedIds={flaggedIds}
-          isAnswered={isAnswered}
-          onSelectIndex={setCurrentIdx}
-        />
-
-        <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6 lg:col-span-3">
+        <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-6 lg:order-1 lg:col-span-3">
           {activeQ ? (
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-4">
@@ -495,7 +585,7 @@ export function ExamAttemptPage() {
                   <span className="text-lg font-bold text-[#0F172A]">
                     Câu {activeQ.position}
                   </span>
-                  <Badge tone="neutral">{formatQuestionTypeLabel(activeQ.type)}</Badge>
+                  <Badge tone="neutral">{formatQuestionTypeLabel(activeInteractionType)}</Badge>
                   <span className="text-xs text-[#64748B]">
                     (<span className="font-mono-num">{activeQ.maxPoints}</span> điểm)
                   </span>
@@ -509,6 +599,13 @@ export function ExamAttemptPage() {
                       const next = new Set(prev);
                       if (next.has(activeQ.id)) next.delete(activeQ.id);
                       else next.add(activeQ.id);
+                      if (flagsStorageKey) {
+                        try {
+                          window.localStorage.setItem(flagsStorageKey, JSON.stringify(Array.from(next)));
+                        } catch {
+                          // ignore storage errors
+                        }
+                      }
                       return next;
                     })
                   }
@@ -518,11 +615,64 @@ export function ExamAttemptPage() {
                 </Button>
               </div>
 
-              <div className="text-base leading-relaxed text-[#0F172A] whitespace-pre-wrap">
-                {activeQ.contentSnapshot}
-              </div>
+              {activeInteractionType !== 'FILL_BLANK' && (
+                <RichContentRenderer content={activeQ.contentSnapshot} classId={attempt.classId ?? ''} />
+              )}
 
-              {activeQ.type === 'SHORT' ? (
+              {isInteractiveStructuredType(activeInteractionType) ||
+              activeInteractionType === 'ESSAY' ||
+              activeInteractionType === 'FILE_UPLOAD' ? (
+                <QuestionInteractionView
+                  interactionType={activeInteractionType}
+                  mode="attempt"
+                  content={activeQ.contentSnapshot}
+                  interactionConfig={activeQ.interactionConfig}
+                  structuredAnswer={drafts[activeQ.id]?.structuredAnswer ?? null}
+                  textAnswer={drafts[activeQ.id]?.textAnswer ?? ''}
+                  classId={attempt.classId ?? ''}
+                  uploadingFile={uploadingFileQId === activeQ.id}
+                  onChangeStructured={(nextStructured) => {
+                    void updateAnswer(activeQ.id, (prev) => ({
+                      ...prev,
+                      structuredAnswer: nextStructured,
+                    }));
+                  }}
+                  onChangeText={(val) => {
+                    void updateAnswer(activeQ.id, (prev) => ({
+                      ...prev,
+                      textAnswer: val,
+                    }));
+                  }}
+                  onUploadFile={async (file) => {
+                    if (!attempt.classId) {
+                      pushToast({ tone: 'error', title: 'Không xác định được lớp học để tải tệp.' });
+                      return;
+                    }
+                    setUploadingFileQId(activeQ.id);
+                    try {
+                      const res = await presignAndUploadFile(attempt.classId, 'SUBMISSION', file);
+                      void updateAnswer(activeQ.id, (prev) => ({
+                        ...prev,
+                        structuredAnswer: {
+                          ...(prev.structuredAnswer ?? {}),
+                          fileKey: res.objectKey,
+                          fileName: file.name,
+                          fileSizeBytes: file.size,
+                          attachmentMime: res.mimeType,
+                        },
+                      }));
+                    } catch (err) {
+                      pushToast({
+                        tone: 'error',
+                        title: 'Tải tệp thất bại',
+                        description: err instanceof Error ? err.message : '',
+                      });
+                    } finally {
+                      setUploadingFileQId(null);
+                    }
+                  }}
+                />
+              ) : activeQ.type === 'SHORT' ? (
                 <Textarea
                   label="Câu trả lời tự luận của bạn"
                   rows={5}
@@ -538,7 +688,8 @@ export function ExamAttemptPage() {
                 />
               ) : (
                 <div className="space-y-2.5" role={activeQ.type === 'SINGLE' ? 'radiogroup' : 'group'}>
-                  {(activeQ.optionsSnapshot ?? []).map((opt) => {
+                  {(activeQ.optionsSnapshot ?? []).map((opt, optIdx) => {
+                    const displayLabel = String.fromCharCode(65 + optIdx);
                     const selected = (drafts[activeQ.id]?.selectedOptionIds ?? []).includes(opt.id);
                     return (
                       <label
@@ -557,7 +708,7 @@ export function ExamAttemptPage() {
                           className="mt-1 h-4 w-4 accent-[#1D4ED8]"
                         />
                         <div className="text-sm text-[#0F172A]">
-                          <span className="font-bold">{opt.label}.</span> {opt.content}
+                          <span className="font-bold">{displayLabel}.</span> {opt.content}
                         </div>
                       </label>
                     );
@@ -586,6 +737,13 @@ export function ExamAttemptPage() {
             <p className="text-sm text-[#475569]">Không có câu hỏi nào trong đề.</p>
           )}
         </section>
+        <ExamQuestionNavigator
+          questions={questions}
+          currentIdx={currentIdx}
+          flaggedIds={flaggedIds}
+          isAnswered={isAnswered}
+          onSelectIndex={setCurrentIdx}
+        />
       </main>
 
       {/* Pre-exam Fullscreen Gate Modal */}
@@ -596,36 +754,59 @@ export function ExamAttemptPage() {
           aria-modal="true"
           aria-labelledby="pre-exam-title"
         >
-          <div className="max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xl space-y-4">
-            <div className="flex items-center gap-3">
-              <ShieldCheck className="h-8 w-8 text-[#1D4ED8]" aria-hidden="true" />
+          {rulesAcceptedFromClass ? (
+            <div className="max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-6 text-center shadow-xl space-y-4">
+              <Maximize2 className="mx-auto h-9 w-9 text-[#1D4ED8]" aria-hidden="true" />
               <div>
                 <h2 id="pre-exam-title" className="text-lg font-bold text-[#0F172A]">
-                  Quy định phòng thi trực tuyến
+                  Bật chế độ toàn màn hình để làm bài
                 </h2>
-                <p className="text-xs text-[#64748B]">Vui lòng đọc kỹ trước khi vào toàn màn hình</p>
+                <p className="mt-1 text-sm text-[#475569]">
+                  Phòng thi giám sát yêu cầu toàn màn hình. Bấm nút bên dưới để vào bài thi ngay.
+                </p>
+              </div>
+              <div className="flex justify-center gap-2 pt-1">
+                <Button variant="secondary" onClick={() => navigate('/classes')}>
+                  Thoát
+                </Button>
+                <Button onClick={() => void enterFullscreenExam()}>
+                  <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                  Vào toàn màn hình
+                </Button>
               </div>
             </div>
-            <ul className="space-y-2 text-sm text-[#475569]">
-              <li>• Hệ thống bật chế độ <strong>Toàn màn hình (Fullscreen)</strong> trong suốt giờ làm bài.</li>
-              <li>• Không chuyển tab, mở công cụ nhà phát triển hoặc sao chép/dán nội dung.</li>
-              <li>• Câu trả lời được tự động lưu liên tục vào bộ nhớ cục bộ và đồng bộ về máy chủ.</li>
-              {!fsSupported && (
-                <li className="text-[#B45309]">
-                  • Trình duyệt hiện tại không hỗ trợ Fullscreen API; các quy tắc giám sát khác vẫn hoạt động.
-                </li>
-              )}
-            </ul>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="secondary" onClick={() => navigate('/classes')}>
-                Thoát
-              </Button>
-              <Button onClick={() => void enterFullscreenExam()}>
-                <Maximize2 className="h-4 w-4" aria-hidden="true" />
-                Vào toàn màn hình & Làm bài
-              </Button>
+          ) : (
+            <div className="max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xl space-y-4">
+              <div className="flex items-center gap-3">
+                <ShieldCheck className="h-8 w-8 text-[#1D4ED8]" aria-hidden="true" />
+                <div>
+                  <h2 id="pre-exam-title" className="text-lg font-bold text-[#0F172A]">
+                    Quy định phòng thi trực tuyến
+                  </h2>
+                  <p className="text-xs text-[#64748B]">Đồng hồ đang chạy. Hãy vào toàn màn hình để làm bài.</p>
+                </div>
+              </div>
+              <ul className="space-y-2 text-sm text-[#475569]">
+                <li>• Hệ thống bật chế độ <strong>toàn màn hình</strong> trong suốt giờ làm bài.</li>
+                <li>• Không chuyển tab, mở công cụ nhà phát triển hoặc sao chép/dán nội dung.</li>
+                <li>• Câu trả lời được tự động lưu liên tục vào bộ nhớ cục bộ và đồng bộ về máy chủ.</li>
+                {!fsSupported && (
+                  <li className="text-[#B45309]">
+                    • Trình duyệt hiện tại không hỗ trợ chế độ toàn màn hình. Các quy tắc giám sát khác vẫn hoạt động.
+                  </li>
+                )}
+              </ul>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="secondary" onClick={() => navigate('/classes')}>
+                  Thoát
+                </Button>
+                <Button onClick={() => void enterFullscreenExam()}>
+                  <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                  Vào toàn màn hình &amp; Làm bài
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -667,7 +848,7 @@ export function ExamAttemptPage() {
               Phiên thi đã được mở ở thiết bị khác
             </h2>
             <p className="text-sm text-[#475569]">
-              Mã lỗi <code className="font-mono-num">EXAM_SESSION_CONFLICT</code>: Phiên hiện tại đã bị thay thế và bị khóa để chống thi hộ.
+              Bài thi đã được mở ở cửa sổ hoặc thiết bị khác. Hãy tiếp tục làm bài tại đó.
             </p>
             <Button variant="secondary" onClick={() => navigate('/classes')} className="w-full">
               Quay lại danh sách lớp
