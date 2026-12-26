@@ -1,0 +1,306 @@
+using System.Text.Json;
+using Dapper;
+using Microsoft.EntityFrameworkCore;
+using Modules.Exam.Domain;
+using Modules.Exam.Infrastructure;
+using Npgsql;
+
+namespace Modules.Exam.Application;
+
+public sealed record TeacherExamsSummaryDto(
+    int TotalExams,
+    int DraftCount,
+    int PublishedCount,
+    int ClosedCount,
+    int ProctoredCount,
+    int ExamAssignmentCount);
+
+public sealed record TeacherExamClassDto(
+    Guid ClassId,
+    string ClassName,
+    Guid SubjectId,
+    string SubjectName,
+    string Status);
+
+public sealed record TeacherExamItemDto(
+    Guid Id,
+    string Kind,
+    string Title,
+    Guid ClassId,
+    string ClassName,
+    string ClassStatus,
+    Guid SubjectId,
+    string SubjectName,
+    string Status,
+    int? DurationMinutes,
+    decimal MaxScore,
+    int QuestionCount,
+    int AttemptOrSubmissionCount,
+    DateTimeOffset? OpenAt,
+    DateTimeOffset? CloseAt,
+    DateTimeOffset UpdatedAt,
+    string EditUrl,
+    string MonitorUrl);
+
+public sealed record TeacherExamsResponseDto(
+    TeacherExamsSummaryDto Summary,
+    IReadOnlyList<TeacherExamClassDto> Classes,
+    IReadOnlyList<TeacherExamItemDto> Items);
+
+internal sealed class TeacherExamsService(ExamDbContext db)
+{
+    public async Task<TeacherExamsResponseDto> GetExamsAsync(
+        Guid actorUserId,
+        bool isAdmin,
+        Guid? classId,
+        string? rawKind,
+        string? rawStatus,
+        string? searchQuery,
+        CancellationToken ct)
+    {
+        var kindFilter = NormalizeKindFilter(rawKind);
+        var statusFilter = NormalizeStatusFilter(rawStatus);
+        var qFilter = string.IsNullOrWhiteSpace(searchQuery) ? null : searchQuery.Trim();
+
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+            await conn.OpenAsync(ct);
+
+        const string classScopeWhere = """
+            (@IsAdmin = TRUE
+             OR c.owner_teacher_id = @UserId
+             OR EXISTS (
+                 SELECT 1 FROM class_members cm
+                 WHERE cm.class_id = c.id
+                   AND cm.user_id = @UserId
+                   AND cm.role = 'TEACHER'
+                   AND cm.status = 'ACTIVE'
+             ))
+            """;
+
+        var classes = (await conn.QueryAsync<TeacherExamClassDto>(new CommandDefinition(
+            $"""
+            SELECT c.id AS ClassId,
+                   c.name AS ClassName,
+                   s.id AS SubjectId,
+                   s.name AS SubjectName,
+                   c.status AS Status
+            FROM classes c
+            JOIN subjects s ON s.id = c.subject_id
+            WHERE {classScopeWhere}
+            ORDER BY CASE WHEN c.status = 'ACTIVE' THEN 0 ELSE 1 END,
+                     c.created_at DESC;
+            """,
+            new { UserId = actorUserId, IsAdmin = isAdmin },
+            cancellationToken: ct))).ToList();
+
+        var quizRows = (await conn.QueryAsync<QuizAggregateRow>(new CommandDefinition(
+            $"""
+            SELECT q.id AS Id,
+                   q.title AS Title,
+                   c.id AS ClassId,
+                   c.name AS ClassName,
+                   c.status AS ClassStatus,
+                   s.id AS SubjectId,
+                   s.name AS SubjectName,
+                   q.status AS Status,
+                   q.selection_mode AS SelectionMode,
+                   q.matrix AS MatrixJson,
+                   q.duration_minutes AS DurationMinutes,
+                   q.max_score AS MaxScore,
+                   q.open_at AS OpenAt,
+                   q.close_at AS CloseAt,
+                   COALESCE(q.updated_at, q.created_at) AS UpdatedAt,
+                   (SELECT COUNT(*) FROM quiz_questions qq WHERE qq.quiz_id = q.id)::int AS ManualQuestionCount,
+                   (SELECT COUNT(*) FROM quiz_attempts qa
+                    WHERE qa.quiz_id = q.id
+                      AND qa.attempt_mode = 'GRADED'
+                      AND qa.status = 'SUBMITTED')::int AS AttemptCount
+            FROM quizzes q
+            JOIN classes c ON c.id = q.class_id
+            JOIN subjects s ON s.id = c.subject_id
+            WHERE {classScopeWhere};
+            """,
+            new { UserId = actorUserId, IsAdmin = isAdmin },
+            cancellationToken: ct))).ToList();
+
+        var assignmentRows = (await conn.QueryAsync<AssignmentExamRow>(new CommandDefinition(
+            $"""
+            SELECT a.id AS Id,
+                   a.title AS Title,
+                   c.id AS ClassId,
+                   c.name AS ClassName,
+                   c.status AS ClassStatus,
+                   s.id AS SubjectId,
+                   s.name AS SubjectName,
+                   a.status AS Status,
+                   a.max_score AS MaxScore,
+                   a.open_at AS OpenAt,
+                   COALESCE(a.close_at, a.due_at) AS CloseAt,
+                   COALESCE(a.updated_at, a.created_at) AS UpdatedAt,
+                   (SELECT COUNT(*) FROM assignment_questions aq
+                    WHERE aq.assignment_id = a.id
+                      AND aq.is_active = TRUE)::int AS QuestionCount,
+                   (SELECT COUNT(*) FROM submissions sub
+                    WHERE sub.assignment_id = a.id
+                      AND sub.status IN ('SUBMITTED', 'LATE', 'GRADED'))::int AS SubmissionCount
+            FROM assignments a
+            JOIN classes c ON c.id = a.class_id
+            JOIN subjects s ON s.id = c.subject_id
+            WHERE a.is_active = TRUE
+              AND a.assignment_type = 'EXAM'
+              AND {classScopeWhere};
+            """,
+            new { UserId = actorUserId, IsAdmin = isAdmin },
+            cancellationToken: ct))).ToList();
+
+        var allItems = new List<TeacherExamItemDto>(quizRows.Count + assignmentRows.Count);
+
+        foreach (var q in quizRows)
+        {
+            var qCount = string.Equals(q.SelectionMode, "MATRIX", StringComparison.OrdinalIgnoreCase)
+                ? CountMatrixQuestions(q.MatrixJson)
+                : q.ManualQuestionCount;
+
+            allItems.Add(new TeacherExamItemDto(
+                Id: q.Id,
+                Kind: "PROCTORED",
+                Title: q.Title,
+                ClassId: q.ClassId,
+                ClassName: q.ClassName,
+                ClassStatus: q.ClassStatus,
+                SubjectId: q.SubjectId,
+                SubjectName: q.SubjectName,
+                Status: q.Status,
+                DurationMinutes: q.DurationMinutes,
+                MaxScore: q.MaxScore,
+                QuestionCount: qCount,
+                AttemptOrSubmissionCount: q.AttemptCount,
+                OpenAt: q.OpenAt,
+                CloseAt: q.CloseAt,
+                UpdatedAt: q.UpdatedAt,
+                EditUrl: $"/quizzes/{q.Id}/manage?classId={q.ClassId}&subjectId={q.SubjectId}",
+                MonitorUrl: $"/classes/{q.ClassId}/dashboard?quizId={q.Id}"));
+        }
+
+        foreach (var a in assignmentRows)
+        {
+            allItems.Add(new TeacherExamItemDto(
+                Id: a.Id,
+                Kind: "EXAM_ASSIGNMENT",
+                Title: a.Title,
+                ClassId: a.ClassId,
+                ClassName: a.ClassName,
+                ClassStatus: a.ClassStatus,
+                SubjectId: a.SubjectId,
+                SubjectName: a.SubjectName,
+                Status: a.Status,
+                DurationMinutes: null,
+                MaxScore: a.MaxScore,
+                QuestionCount: a.QuestionCount,
+                AttemptOrSubmissionCount: a.SubmissionCount,
+                OpenAt: a.OpenAt,
+                CloseAt: a.CloseAt,
+                UpdatedAt: a.UpdatedAt,
+                EditUrl: $"/exams/{a.Id}/manage",
+                MonitorUrl: $"/exams/{a.Id}/manage?panel=grading"));
+        }
+
+        // Compute KPI summary for accessible exams (scoped by classId if selected, before status/kind/search filters)
+        var summaryScope = classId.HasValue
+            ? allItems.Where(x => x.ClassId == classId.Value).ToList()
+            : allItems;
+
+        var summary = new TeacherExamsSummaryDto(
+            TotalExams: summaryScope.Count,
+            DraftCount: summaryScope.Count(x => x.Status == "DRAFT"),
+            PublishedCount: summaryScope.Count(x => x.Status == "PUBLISHED"),
+            ClosedCount: summaryScope.Count(x => x.Status == "CLOSED"),
+            ProctoredCount: summaryScope.Count(x => x.Kind == "PROCTORED"),
+            ExamAssignmentCount: summaryScope.Count(x => x.Kind == "EXAM_ASSIGNMENT"));
+
+        IEnumerable<TeacherExamItemDto> filtered = allItems;
+        if (classId.HasValue)
+            filtered = filtered.Where(x => x.ClassId == classId.Value);
+        if (kindFilter is not null)
+            filtered = filtered.Where(x => string.Equals(x.Kind, kindFilter, StringComparison.OrdinalIgnoreCase));
+        if (statusFilter is not null)
+            filtered = filtered.Where(x => string.Equals(x.Status, statusFilter, StringComparison.OrdinalIgnoreCase));
+        if (qFilter is not null)
+            filtered = filtered.Where(x => x.Title.Contains(qFilter, StringComparison.OrdinalIgnoreCase));
+
+        var orderedItems = filtered
+            .OrderByDescending(x => x.UpdatedAt)
+            .ThenBy(x => x.Title, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new TeacherExamsResponseDto(summary, classes, orderedItems);
+    }
+
+    private static int CountMatrixQuestions(string? matrixJson)
+    {
+        if (string.IsNullOrWhiteSpace(matrixJson)) return 0;
+        try
+        {
+            var cells = JsonSerializer.Deserialize<List<MatrixCellInput>>(matrixJson, Quiz.MatrixJson);
+            return cells?.Sum(c => Math.Max(0, c.Count)) ?? 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private static string? NormalizeKindFilter(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var norm = raw.Trim().ToUpperInvariant();
+        return norm is "PROCTORED" or "EXAM_ASSIGNMENT" ? norm : null;
+    }
+
+    private static string? NormalizeStatusFilter(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var norm = raw.Trim().ToUpperInvariant();
+        return norm is "DRAFT" or "PUBLISHED" or "CLOSED" ? norm : null;
+    }
+
+    private sealed class QuizAggregateRow
+    {
+        public Guid Id { get; init; }
+        public string Title { get; init; } = string.Empty;
+        public Guid ClassId { get; init; }
+        public string ClassName { get; init; } = string.Empty;
+        public string ClassStatus { get; init; } = string.Empty;
+        public Guid SubjectId { get; init; }
+        public string SubjectName { get; init; } = string.Empty;
+        public string Status { get; init; } = string.Empty;
+        public string SelectionMode { get; init; } = "MANUAL";
+        public string? MatrixJson { get; init; }
+        public int DurationMinutes { get; init; }
+        public decimal MaxScore { get; init; }
+        public DateTimeOffset? OpenAt { get; init; }
+        public DateTimeOffset? CloseAt { get; init; }
+        public DateTimeOffset UpdatedAt { get; init; }
+        public int ManualQuestionCount { get; init; }
+        public int AttemptCount { get; init; }
+    }
+
+    private sealed class AssignmentExamRow
+    {
+        public Guid Id { get; init; }
+        public string Title { get; init; } = string.Empty;
+        public Guid ClassId { get; init; }
+        public string ClassName { get; init; } = string.Empty;
+        public string ClassStatus { get; init; } = string.Empty;
+        public Guid SubjectId { get; init; }
+        public string SubjectName { get; init; } = string.Empty;
+        public string Status { get; init; } = string.Empty;
+        public decimal MaxScore { get; init; }
+        public DateTimeOffset? OpenAt { get; init; }
+        public DateTimeOffset? CloseAt { get; init; }
+        public DateTimeOffset UpdatedAt { get; init; }
+        public int QuestionCount { get; init; }
+        public int SubmissionCount { get; init; }
+    }
+}
