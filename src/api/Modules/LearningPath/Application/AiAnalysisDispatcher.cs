@@ -12,6 +12,7 @@ namespace Modules.LearningPath.Application;
 
 internal sealed class AiAnalysisDispatcher(
     LearningPathDbContext db,
+    AiSystemConfig aiConfig,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
     ILogger<AiAnalysisDispatcher> logger) : IAiAnalysisDispatcher
@@ -42,6 +43,11 @@ internal sealed class AiAnalysisDispatcher(
 
     public async Task DispatchJobToAiServiceAsync(Guid jobId, CancellationToken ct = default)
     {
+        if (!(await aiConfig.ReadAsync()).Enabled)
+        {
+            logger.LogInformation("AI disabled by admin. Job {JobId} deferred until AI is enabled.", jobId);
+            return;
+        }
         var baseUrl = configuration["AiService:BaseUrl"];
         if (string.IsNullOrWhiteSpace(baseUrl))
             return;

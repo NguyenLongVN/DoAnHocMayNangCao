@@ -18,7 +18,11 @@ namespace Modules.Auth.Application;
 
 public sealed record PkceStartResponse(string State, string CodeChallenge, string Nonce);
 public sealed record AuthTokenResponse(string AccessToken, DateTimeOffset ExpiresAt, AuthUserDto User);
-public sealed record AuthUserDto(Guid Id, string Email, string FullName, string? AvatarUrl, string SysRole, string Status);
+public sealed record AuthUserDto(Guid Id, string Email, string FullName, string? AvatarUrl, string SysRole, string Status,
+    bool HasPassword, bool HasGoogleLogin, DateTimeOffset? LastLoginAt, DateTimeOffset CreatedAt)
+{
+    public bool HasGoogleLink => HasGoogleLogin;
+}
 
 internal sealed partial class AuthService(
     AuthDbContext db,
@@ -313,7 +317,8 @@ internal sealed partial class AuthService(
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input))).ToLowerInvariant();
 
     public static AuthUserDto ToDto(User u)
-        => new(u.Id, u.Email, u.FullName, u.AvatarUrl, u.SysRole, u.Status);
+        => new(u.Id, u.Email, u.FullName, u.AvatarUrl, u.SysRole, u.Status,
+            !string.IsNullOrEmpty(u.PasswordHash), !string.IsNullOrEmpty(u.GoogleSub), u.LastLoginAt, u.CreatedAt);
 
     private sealed record PkceSession(string CodeChallenge, string Nonce);
 }

@@ -18,7 +18,8 @@ internal sealed partial class ExamService
         var rows = await conn.QueryAsync(new CommandDefinition(
             """
             SELECT aa.id AS answer_id, aa.attempt_id, qa.student_id, aqs.position, aqs.content_snapshot,
-                   aqs.max_points, aqs.grading_rubric, aa.text_answer, aa.status, aa.awarded_points
+                   aqs.interaction_type, aqs.interaction_config, aqs.max_points, aqs.grading_rubric,
+                   aa.text_answer, aa.structured_answer, aa.status, aa.awarded_points
             FROM attempt_answers aa
             JOIN quiz_attempts qa ON qa.id = aa.attempt_id
             JOIN attempt_question_snapshots aqs ON aqs.id = aa.snapshot_id
@@ -52,7 +53,7 @@ internal sealed partial class ExamService
         var snap = await db.AttemptQuestionSnapshots.AsNoTracking()
             .FirstAsync(s => s.Id == ans.SnapshotId, ct);
 
-        var roundedPoints = Math.Round(req.AwardedPoints, 2);
+        var roundedPoints = Math.Round(req.AwardedPoints ?? throw new BadRequestException("Chưa nhập điểm."), 2);
         if (roundedPoints < 0 || roundedPoints > snap.MaxPoints)
             throw new BadRequestException($"awarded_points must be within [0, {snap.MaxPoints}].");
 
@@ -98,6 +99,18 @@ internal sealed partial class ExamService
                 cancellationToken: ct));
         }
 
+        // Commit the recalculation request with the corrected score, then dispatch below.
+        if (wasAlreadyGraded && oldPoints != roundedPoints && promotedJobId is null)
+        {
+            promotedJobId = await db.Database.GetDbConnection().ExecuteScalarAsync<Guid>(new CommandDefinition(
+                """
+                INSERT INTO ai_analysis_jobs (id, student_id, class_id, attempt_id, job_type, status, created_at, updated_at)
+                SELECT gen_random_uuid(), @StudentId, class_id, @AttemptId, 'PATH_RECOMMENDATION', 'PENDING', now(), now()
+                FROM quizzes WHERE id = @QuizId RETURNING id;
+                """,
+                new { attempt.StudentId, attempt.QuizId, AttemptId = attemptId }, transaction: tx.GetDbTransaction(), cancellationToken: ct));
+        }
+
         await tx.CommitAsync(ct);
 
         if (wasAlreadyGraded)
@@ -136,11 +149,12 @@ internal sealed partial class ExamService
             throw new BusinessRuleException("Only SUBMITTED attempts can be reopened.");
 
         var now = DateTimeOffset.UtcNow;
-        var newDeadline = now.AddMinutes(req.ExtraMinutes);
+        var granted = now.AddMinutes(req.ExtraMinutes);
+        var newDeadline = granted > attempt.DeadlineAt ? granted : attempt.DeadlineAt;
         attempt.Status = "IN_PROGRESS";
         attempt.SubmitReason = null;
         attempt.SubmittedAt = null;
-        attempt.DeadlineAt = newDeadline;
+        attempt.FinalScore = null;
         attempt.ReopenedUntil = newDeadline;
         attempt.LastHeartbeatAt = now;
         attempt.UpdatedAt = now;
@@ -162,7 +176,7 @@ internal sealed partial class ExamService
 
         backgroundJobs.Schedule<ExamSweeperJobs>(
             j => j.AutoSubmitAttemptAsync(attemptId),
-            TimeSpan.FromMinutes(req.ExtraMinutes).Add(TimeSpan.FromSeconds(5)));
+            (newDeadline - now).Add(TimeSpan.FromSeconds(5)));
 
         await auditLogger.LogAsync(
             teacherId,

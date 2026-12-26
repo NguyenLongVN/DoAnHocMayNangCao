@@ -1,3 +1,5 @@
+import { formatSourceLabel, formatPathItemTypeLabel } from '../lib/displayLabels';
+import { QueryError } from '../components/ui/QueryError';
 import React, { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,7 +18,7 @@ import { formatStatusLabel } from '../lib/displayLabels';
 import { formatDateTimeVi, formatPercent } from '../lib/pkce';
 import { useToastStore } from '../stores/toastStore';
 import { Badge, Button, EmptyState, Skeleton } from '../components/ui/Primitives';
-import { MasteryBadge, classifyMasteryStatus } from '../components/ui/MasteryBadge';
+import { type MasteryThresholds, MASTERY, MasteryBadge, classifyMasteryStatus } from '../components/ui/MasteryBadge';
 
 interface PathDto {
   id: string;
@@ -34,7 +36,7 @@ interface PathItemDto {
   topic_id: string;
   target_material_id?: string | null;
   target_quiz_id?: string | null;
-  item_type: 'REINFORCE' | 'ADD' | string;
+  item_type: 'REVIEW_MATERIAL' | 'PRACTICE_QUIZ' | 'REMEDIAL_ASSIGNMENT';
   priority_order: number;
   reason?: string | null;
   status: 'TODO' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
@@ -142,6 +144,7 @@ export function StudentLearningPathPage() {
       apiFetch<{
         classId: string;
         studentId: string;
+        thresholds?: MasteryThresholds;
         topicCount: number;
         avgMastery: number;
         masteries: MasteryDto[];
@@ -163,6 +166,8 @@ export function StudentLearningPathPage() {
     onSuccess: () => {
       pushToast({ tone: 'success', title: 'Đã cập nhật tiến độ mục học tập' });
       void qc.invalidateQueries({ queryKey: ['my-learning-path', classId] });
+      void qc.invalidateQueries({ queryKey: ['student-hub-overview'] });
+      void qc.invalidateQueries({ queryKey: ['student-schedule'] });
     },
     onError: (e) =>
       pushToast({
@@ -208,14 +213,19 @@ export function StudentLearningPathPage() {
   const items = pathQuery.data?.items ?? [];
 
   const grouped = useMemo(() => {
-    const reinforce = items.filter((i) => i.item_type === 'REINFORCE');
-    const add = items.filter((i) => i.item_type !== 'REINFORCE');
-    return { reinforce, add };
+    return {
+      review: items.filter(i => i.item_type === 'REVIEW_MATERIAL'),
+      practice: items.filter(i => i.item_type === 'PRACTICE_QUIZ'),
+      remedial: items.filter(i => i.item_type === 'REMEDIAL_ASSIGNMENT'),
+    };
   }, [items]);
 
   const parsedGoal = useMemo(() => parseGoalSummary(path?.goalSummary), [path?.goalSummary]);
   const masteries = progressQuery.data?.masteries ?? [];
-  const hasInsufficientData = masteries.some((m) => m.confidenceLevel < 0.35);
+  if (classQuery.isError) return <QueryError query={classQuery} label="lớp học" />;
+  if (topicsQuery.isError) return <QueryError query={topicsQuery} label="chủ đề" />;
+  const thresholds = progressQuery.data?.thresholds ?? MASTERY;
+  const hasInsufficientData = masteries.some((m) => m.confidenceLevel < thresholds.confidence);
 
   return (
     <div className="space-y-6">
@@ -254,7 +264,7 @@ export function StudentLearningPathPage() {
       </div>
 
       {tab === 'path' ? (
-        pathQuery.isLoading ? (
+        pathQuery.isError ? <QueryError query={pathQuery} label="lộ trình" /> : pathQuery.isLoading ? (
           <Skeleton className="h-48 w-full" />
         ) : !path ? (
           <EmptyState
@@ -268,7 +278,7 @@ export function StudentLearningPathPage() {
               <div className="flex items-start gap-3 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] p-4 text-sm text-[#92400E]">
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
                 <div>
-                  <p className="font-semibold">Gợi ý tự động (RULE_BASED)</p>
+                  <p className="font-semibold">Gợi ý tự động</p>
                   <p className="text-xs">
                     Lộ trình này được tổng hợp theo quy tắc độ thành thạo và điều kiện tiên quyết trong lúc mô hình AI tạm bận hoặc dữ liệu còn ít.
                   </p>
@@ -280,7 +290,7 @@ export function StudentLearningPathPage() {
               <div className="flex items-start gap-3 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-4 text-sm text-[#334155]">
                 <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-[#1D4ED8]" aria-hidden="true" />
                 <p>
-                  Một số chủ đề vẫn ở mức <strong>Chưa đủ dữ liệu</strong> (độ tin cậy &lt; 0.35). Hãy làm thêm bài tập hoặc luyện tập thích ứng để hệ thống đo lường chính xác hơn.
+                  Một số chủ đề vẫn ở mức <strong>Chưa đủ dữ liệu</strong> (độ tin cậy &lt; {thresholds.confidence.toLocaleString('vi-VN', { minimumFractionDigits: 2 })}). Hãy làm thêm bài tập hoặc luyện tập thích ứng để hệ thống đo lường chính xác hơn.
                 </p>
               </div>
             )}
@@ -290,7 +300,7 @@ export function StudentLearningPathPage() {
                 <h2 className="text-lg font-bold text-[#0F172A]">{path.title}</h2>
                 <div className="flex items-center gap-2">
                   <Badge tone={path.source === 'RULE_BASED' ? 'warning' : 'info'}>
-                    Nguồn: {path.source}
+                    Nguồn · {formatSourceLabel(path.source)}
                   </Badge>
                   {path.publishedAt && (
                     <span className="text-xs text-[#64748B]">
@@ -329,8 +339,9 @@ export function StudentLearningPathPage() {
             </section>
 
             {[
-              { title: 'Củng cố nền tảng (REINFORCE)', rows: grouped.reinforce },
-              { title: 'Bước học tiếp theo (ADD)', rows: grouped.add },
+              { title: formatPathItemTypeLabel('REVIEW_MATERIAL'), rows: grouped.review },
+              { title: formatPathItemTypeLabel('PRACTICE_QUIZ'), rows: grouped.practice },
+              { title: formatPathItemTypeLabel('REMEDIAL_ASSIGNMENT'), rows: grouped.remedial },
             ].map(
               (group) =>
                 group.rows.length > 0 && (
@@ -392,7 +403,7 @@ export function StudentLearningPathPage() {
 
                               {item.target_material_id && !isUnavailable && (
                                 <Link
-                                  to={`/classes/${classId}?tab=materials`}
+                                  to={`/classes/${classId}?tab=materials&materialId=${encodeURIComponent(item.target_material_id)}`}
                                   className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
                                 >
                                   <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
@@ -435,7 +446,7 @@ export function StudentLearningPathPage() {
         )
       ) : (
         <section className="space-y-4">
-          {progressQuery.isLoading ? (
+          {progressQuery.isError ? <QueryError query={progressQuery} label="tiến độ" /> : progressQuery.isLoading ? (
             <Skeleton className="h-48 w-full" />
           ) : masteries.length === 0 ? (
             <EmptyState
@@ -462,7 +473,7 @@ export function StudentLearningPathPage() {
 
               <div className="grid gap-3 md:grid-cols-2">
                 {masteries.map((m) => {
-                  const status = classifyMasteryStatus(m.masteryScore, m.confidenceLevel);
+                  const status = classifyMasteryStatus(m.masteryScore, m.confidenceLevel, thresholds);
                   return (
                     <div
                       key={m.id}

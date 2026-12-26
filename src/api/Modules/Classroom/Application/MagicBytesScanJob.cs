@@ -4,7 +4,7 @@ using Shared.Kernel.Contracts;
 
 namespace Modules.Classroom.Application;
 
-public sealed class MagicBytesScanJob(ClassroomDbContext db, IObjectStorageService storage)
+public sealed class MagicBytesScanJob(ClassroomDbContext db, IObjectStorageService storage, INotificationSender notifications)
 {
     public async Task ScanMaterialAsync(Guid materialId)
     {
@@ -28,7 +28,7 @@ public sealed class MagicBytesScanJob(ClassroomDbContext db, IObjectStorageServi
     public async Task ScanSubmissionAsync(Guid submissionId)
     {
         var sub = await db.Submissions.FirstOrDefaultAsync(s => s.Id == submissionId);
-        if (sub is null || string.IsNullOrWhiteSpace(sub.AttachmentKey))
+        if (sub is null || sub.ScanStatus != "PENDING" || string.IsNullOrWhiteSpace(sub.AttachmentKey))
             return;
 
         var header = await storage.ReadHeaderBytesAsync(sub.AttachmentKey);
@@ -40,6 +40,10 @@ public sealed class MagicBytesScanJob(ClassroomDbContext db, IObjectStorageServi
 
         if (!isSafe)
         {
+            var assignment = await db.Assignments.AsNoTracking().SingleAsync(a => a.Id == sub.AssignmentId);
+            await notifications.SendAsync(sub.StudentId, "SUBMISSION_REJECTED", "Tệp bài nộp bị từ chối",
+                $"Tệp của bài {assignment.Title} không đạt kiểm tra an toàn. Hãy nộp lại tệp hợp lệ.",
+                new { classId = assignment.ClassId, assignmentId = assignment.Id, submissionId });
             await storage.DeleteObjectAsync(sub.AttachmentKey);
         }
     }

@@ -1,3 +1,4 @@
+import { toDatetimeLocalValue, vietnamInputToIso } from '../lib/vietnamTime';
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,14 +28,6 @@ import {
   AttachmentUploadSection,
   type AttachmentUploadItem,
 } from '../components/assignment/AttachmentUploadSection';
-
-function toDatetimeLocalValue(iso?: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 export function SimpleAssignmentEditorPage() {
   const { classId: paramClassId, assignmentId } = useParams();
@@ -158,7 +151,7 @@ export function SimpleAssignmentEditorPage() {
         parsed.images,
         successfulAttachments,
       );
-      const dueIso = dueAt ? new Date(dueAt).toISOString() : null;
+      const dueIso = dueAt ? vietnamInputToIso(dueAt) : null;
 
       if (!assignmentId) {
         return apiFetch<AssignmentRecordDto>(`/api/v1/classes/${effectiveClassId}/assignments`, {
@@ -356,7 +349,7 @@ export function SimpleAssignmentEditorPage() {
                 <h3 className="text-base font-bold text-[#0F172A]">{title || '(Chưa có tiêu đề)'}</h3>
                 {dueAt && (
                   <p className="text-xs text-[#64748B]">
-                    Hạn hoàn thành: {formatDateTimeVi(new Date(dueAt).toISOString())}
+                    Hạn hoàn thành: {formatDateTimeVi(vietnamInputToIso(dueAt))}
                   </p>
                 )}
                 <RichContentRenderer content={bodyContent} classId={effectiveClassId} />

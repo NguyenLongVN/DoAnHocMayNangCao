@@ -1,3 +1,5 @@
+import { formatSourceLabel, formatPathItemTypeLabel } from '../lib/displayLabels';
+import { QueryError } from '../components/ui/QueryError';
 import React, { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,13 +12,13 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { apiFetch, isApiError, type Schemas } from '../lib/api-client';
+import { apiFetch, isApiError } from '../lib/api-client';
 import { formatStatusLabel } from '../lib/displayLabels';
 import { formatDateTimeVi } from '../lib/pkce';
 import { useToastStore } from '../stores/toastStore';
 import type { ClassItemDto } from '../components/layout/AppShell';
 import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../components/ui/Primitives';
-import { Modal } from '../components/ui/Modal';
+import { ConfirmDialog, Modal } from '../components/ui/Modal';
 
 interface LearningPathRow {
   id: string;
@@ -29,6 +31,9 @@ interface LearningPathRow {
   publishedAt?: string | null;
   createdAt: string;
   rowVersion: number;
+  isStale?: boolean;
+  masteryDrift?: number;
+  items: EditItemDraft[];
 }
 
 interface TopicDto {
@@ -39,7 +44,12 @@ interface TopicDto {
 
 interface EditItemDraft {
   topicId: string;
-  itemType: 'REINFORCE' | 'ADD';
+  id?: string;
+  title?: string;
+  targetMaterialId?: string | null;
+  targetQuizId?: string | null;
+  status?: string;
+  itemType: 'REVIEW_MATERIAL' | 'PRACTICE_QUIZ' | 'REMEDIAL_ASSIGNMENT';
   priorityOrder: number;
   reason: string;
 }
@@ -54,7 +64,8 @@ export function TeacherLearningPathsPage() {
   const [editTitle, setEditTitle] = useState('');
   const [editGoal, setEditGoal] = useState('');
   const [editItems, setEditItems] = useState<EditItemDraft[]>([]);
-  const [driftWarning, setDriftWarning] = useState<string | null>(null);
+  const [removeIndex, setRemoveIndex] = useState<number | null>(null);
+  const [rejecting, setRejecting] = useState<LearningPathRow | null>(null);
 
   const classQuery = useQuery({
     queryKey: ['class', classId],
@@ -92,23 +103,12 @@ export function TeacherLearningPathsPage() {
 
   const publishMut = useMutation({
     mutationFn: (pathId: string) =>
-      apiFetch<{ path: LearningPathRow; masteryDriftedWarning: boolean }>(
+      apiFetch<{ path: LearningPathRow }>(
         `/api/v1/learning-paths/${pathId}/publish`,
         { method: 'POST' },
       ),
-    onSuccess: (res) => {
-      if (res.masteryDriftedWarning) {
-        setDriftWarning(
-          `Lộ trình "${res.path.title}" đã được duyệt, nhưng mức độ nắm vững kiến thức của học sinh đã thay đổi >5% kể từ khi AI tạo bản nháp.`,
-        );
-        pushToast({
-          tone: 'warning',
-          title: 'Đã duyệt lộ trình (có cảnh báo thay đổi mức độ nắm vững)',
-          description: 'Mức độ nắm vững của học sinh vừa thay đổi sau thời điểm tạo bản nháp.',
-        });
-      } else {
-        pushToast({ tone: 'success', title: 'Đã duyệt & gửi lộ trình cho học sinh' });
-      }
+    onSuccess: () => {
+      pushToast({ tone: 'success', title: 'Đã duyệt và gửi lộ trình cho học sinh' });
       void qc.invalidateQueries({ queryKey: ['class-learning-paths', classId] });
     },
     onError: (e) =>
@@ -123,6 +123,7 @@ export function TeacherLearningPathsPage() {
     mutationFn: (pathId: string) =>
       apiFetch(`/api/v1/learning-paths/${pathId}/reject`, { method: 'POST' }),
     onSuccess: () => {
+      setRejecting(null);
       pushToast({ tone: 'info', title: 'Đã từ chối bản nháp lộ trình' });
       void qc.invalidateQueries({ queryKey: ['class-learning-paths', classId] });
     },
@@ -137,17 +138,18 @@ export function TeacherLearningPathsPage() {
   const saveEditMut = useMutation({
     mutationFn: async () => {
       if (!editingPath) return;
-      const body: Schemas['UpdateLearningPathRequest'] = {
+      const body = {
         title: editTitle.trim(),
         goalSummary: editGoal.trim() || null,
-        items: editItems
-          .filter((i) => Boolean(i.topicId))
-          .map((i, idx) => ({
-            topicId: i.topicId,
-            itemType: i.itemType,
-            priorityOrder: idx + 1,
-            reason: i.reason.trim() || null,
-          })),
+        items: editItems === editingPath.items ? undefined : editItems.map((i, idx) => ({
+          id: i.id,
+          targetMaterialId: i.targetMaterialId,
+          targetQuizId: i.targetQuizId,
+          topicId: i.topicId,
+          itemType: i.itemType,
+          priorityOrder: idx + 1,
+          reason: i.reason?.trim() || null,
+        })),
         rowVersion: editingPath.rowVersion,
       };
       return apiFetch(`/api/v1/learning-paths/${editingPath.id}`, {
@@ -180,10 +182,12 @@ export function TeacherLearningPathsPage() {
   });
 
   const openEditModal = (lp: LearningPathRow) => {
-    setEditingPath(lp);
+    const items = lp.items ?? [];
+    setEditingPath({ ...lp, items });
     setEditTitle(lp.title);
     setEditGoal(lp.goalSummary ?? '');
-    setEditItems([{ topicId: '', itemType: 'REINFORCE', priorityOrder: 1, reason: '' }]);
+    setEditItems(items);
+    setRemoveIndex(null);
   };
 
   const rows = useMemo(() => {
@@ -222,28 +226,17 @@ export function TeacherLearningPathsPage() {
         </div>
       </div>
 
-      {driftWarning && (
-        <div className="flex items-start justify-between gap-3 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] p-4 text-sm text-[#92400E]">
-          <div className="flex items-start gap-2">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>{driftWarning}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setDriftWarning(null)}
-            className="text-xs font-semibold underline"
-          >
-            Đóng
-          </button>
-        </div>
-      )}
+      <ConfirmDialog open={!!rejecting} onClose={() => setRejecting(null)} danger
+        title="Từ chối lộ trình?" confirmLabel="Từ chối lộ trình"
+        description={<>Bản nháp “{rejecting?.title}” sẽ bị từ chối và không gửi cho học sinh.</>}
+        loading={rejectMut.isPending} onConfirm={() => rejecting && rejectMut.mutate(rejecting.id)} />
 
-      {pathsQuery.isLoading ? (
+      {pathsQuery.isError ? <QueryError query={pathsQuery} label="lộ trình" /> : pathsQuery.isLoading ? (
         <Skeleton className="h-48 w-full" />
       ) : rows.length === 0 ? (
         <EmptyState
           title="Không có lộ trình nào"
-          description="Khi học sinh nộp bài kiểm tra và hệ thống AI hoàn tất phân tích, bản nháp DRAFT sẽ xuất hiện tại đây để bạn phê duyệt."
+          description="Khi học sinh nộp bài kiểm tra và hệ thống AI hoàn tất phân tích, bản nháp sẽ xuất hiện tại đây để bạn phê duyệt."
         />
       ) : (
         <div className="space-y-3">
@@ -268,7 +261,7 @@ export function TeacherLearningPathsPage() {
                     {formatStatusLabel(lp.status)}
                   </Badge>
                   <Badge tone="info">
-                    {lp.source === 'RULE_BASED' ? 'Phương án dự phòng' : lp.source === 'TEACHER_EDITED' ? 'Giáo viên chỉnh sửa' : 'Trợ lý AI'}
+                    {formatSourceLabel(lp.source)}
                   </Badge>
                   <span className="font-semibold text-[#0F172A]">{lp.title}</span>
                 </div>
@@ -281,6 +274,18 @@ export function TeacherLearningPathsPage() {
                 <p className="text-sm text-[#475569] line-clamp-3">{lp.goalSummary}</p>
               )}
 
+              {lp.status === 'DRAFT' && <>
+                <ol className="list-decimal space-y-2 pl-5 text-sm">
+                  {lp.items?.map(item => <li key={item.id ?? item.priorityOrder}>
+                    <strong>{formatPathItemTypeLabel(item.itemType)}</strong> · {item.title ?? topicsQuery.data?.find(t => t.id === item.topicId)?.name}
+                    {item.reason && <p className="text-slate-600">{item.reason}</p>}
+                  </li>)}
+                </ol>
+                {!lp.items?.length && <p>Bản nháp chưa có chặng học tập.</p>}
+                {lp.isStale && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  Dữ liệu đã cũ. Mức độ nắm vững đã thay đổi {lp.masteryDrift != null ? (lp.masteryDrift * 100).toLocaleString('vi-VN') : 'hơn 5'} điểm phần trăm kể từ khi tạo bản nháp. Hãy xem lại các chặng trước khi xuất bản.
+                </p>}
+              </>}
               <div className="flex flex-wrap gap-2 pt-1">
                 {lp.status === 'DRAFT' && (
                   <>
@@ -290,7 +295,7 @@ export function TeacherLearningPathsPage() {
                       onClick={() => publishMut.mutate(lp.id)}
                     >
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      Duyệt & Xuất bản
+                      {lp.isStale ? 'Vẫn xuất bản' : 'Duyệt & Xuất bản'}
                     </Button>
                     <Button variant="secondary" size="sm" onClick={() => openEditModal(lp)}>
                       <Edit3 className="h-4 w-4" aria-hidden="true" />
@@ -300,7 +305,7 @@ export function TeacherLearningPathsPage() {
                       variant="danger"
                       size="sm"
                       loading={rejectMut.isPending}
-                      onClick={() => rejectMut.mutate(lp.id)}
+                      onClick={() => setRejecting(lp)}
                     >
                       <XCircle className="h-4 w-4" aria-hidden="true" />
                       Từ chối
@@ -329,7 +334,7 @@ export function TeacherLearningPathsPage() {
             <Button variant="secondary" onClick={() => setEditingPath(null)}>
               Hủy
             </Button>
-            <Button loading={saveEditMut.isPending} onClick={() => saveEditMut.mutate()}>
+            <Button disabled={!editTitle.trim() || editItems.some(i => !i.topicId)} loading={saveEditMut.isPending} onClick={() => saveEditMut.mutate()}>
               Lưu chỉnh sửa
             </Button>
           </>
@@ -360,7 +365,7 @@ export function TeacherLearningPathsPage() {
                     ...prev,
                     {
                       topicId: '',
-                      itemType: 'ADD',
+                      itemType: 'REVIEW_MATERIAL',
                       priorityOrder: prev.length + 1,
                       reason: '',
                     },
@@ -374,7 +379,7 @@ export function TeacherLearningPathsPage() {
 
             {editItems.map((it, idx) => (
               <div
-                key={idx}
+                key={it.id ?? idx}
                 className="grid gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 sm:grid-cols-6"
               >
                 <div className="sm:col-span-2">
@@ -389,6 +394,9 @@ export function TeacherLearningPathsPage() {
                     aria-label={`Chủ đề chặng ${idx + 1}`}
                   >
                     <option value="">-- Chọn chủ đề --</option>
+                    {it.topicId && !topicsQuery.data?.some(t => t.id === it.topicId) && (
+                      <option value={it.topicId}>{it.title ?? 'Chủ đề hiện tại'}</option>
+                    )}
                     {(topicsQuery.data ?? []).map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name}
@@ -403,7 +411,7 @@ export function TeacherLearningPathsPage() {
                       setEditItems((prev) =>
                         prev.map((row, i) =>
                           i === idx
-                            ? { ...row, itemType: e.target.value as 'REINFORCE' | 'ADD' }
+                            ? { ...row, itemType: e.target.value as EditItemDraft['itemType'] }
                             : row,
                         ),
                       )
@@ -411,13 +419,14 @@ export function TeacherLearningPathsPage() {
                     className="h-9 w-full rounded-lg border border-[#CBD5E1] bg-white px-2 text-xs"
                     aria-label={`Loại chặng ${idx + 1}`}
                   >
-                    <option value="REINFORCE">REINFORCE</option>
-                    <option value="ADD">ADD</option>
+                    <option value="REVIEW_MATERIAL">Ôn tập học liệu</option>
+                    <option value="PRACTICE_QUIZ">Luyện tập trắc nghiệm</option>
+                    <option value="REMEDIAL_ASSIGNMENT">Bài tập bổ sung</option>
                   </select>
                 </div>
                 <div className="sm:col-span-2">
                   <input
-                    value={it.reason}
+                    value={it.reason ?? ''}
                     onChange={(e) =>
                       setEditItems((prev) =>
                         prev.map((row, i) => (i === idx ? { ...row, reason: e.target.value } : row)),
@@ -431,7 +440,7 @@ export function TeacherLearningPathsPage() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => setEditItems((prev) => prev.filter((_, i) => i !== idx))}
+                    onClick={() => setRemoveIndex(idx)}
                     aria-label="Xóa chặng"
                   >
                     <Trash2 className="h-4 w-4 text-[#B91C1C]" aria-hidden="true" />
@@ -442,6 +451,14 @@ export function TeacherLearningPathsPage() {
           </div>
         </div>
       </Modal>
+      <ConfirmDialog open={removeIndex !== null} title="Xóa chặng học tập?"
+        description={`Khi lưu, chặng ${(removeIndex ?? 0) + 1} và tiến độ của học sinh ở chặng này sẽ bị xóa.`}
+        confirmLabel="Xóa chặng" danger onClose={() => setRemoveIndex(null)}
+        onConfirm={() => {
+          setEditItems(prev => prev.filter((_, i) => i !== removeIndex));
+          setRemoveIndex(null);
+        }}
+      />
     </div>
   );
 }

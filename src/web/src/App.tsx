@@ -1,8 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { refreshAccessToken } from './lib/api-client';
 import { useAuthStore } from './stores/authStore';
+import { Skeleton } from './components/ui/Primitives';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { ToastContainer } from './components/ui/ToastContainer';
 import { AppShell } from './components/layout/AppShell';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
@@ -10,21 +12,39 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { GoogleCallbackPage, LoginPage } from './pages/LoginPage';
 import { LockedAccountPage } from './pages/LockedAccountPage';
 import { ProfilePage } from './pages/ProfilePage';
-import { AdminPage } from './pages/AdminPage';
 import { ClassesPage } from './pages/ClassesPage';
-import { ClassDetailPage } from './pages/ClassDetailPage';
-import { QuestionBankPage } from './pages/QuestionBankPage';
-import { QuizBuilderPage } from './pages/QuizBuilderPage';
-import { SimpleAssignmentEditorPage } from './pages/SimpleAssignmentEditorPage';
-import { AssignmentBuilderPage } from './pages/AssignmentBuilderPage';
-import { AssignmentWorkPage } from './pages/AssignmentWorkPage';
-import { ExamAttemptPage } from './pages/ExamAttemptPage';
-import { AttemptResultPage } from './pages/AttemptResultPage';
-import { StudentLearningPathPage } from './pages/StudentLearningPathPage';
-import { StudentLearningPathsHubPage } from './pages/StudentLearningPathsHubPage';
-import { StudentSchedulePage } from './pages/StudentSchedulePage';
-import { TeacherLearningPathsPage } from './pages/TeacherLearningPathsPage';
-import { TeacherDashboardPage } from './pages/TeacherDashboardPage';
+
+const AdminPage = lazy(() => import('./pages/AdminPage').then(m => ({ default: m.AdminPage })));
+const QuestionBankPage = lazy(() => import('./pages/QuestionBankPage').then(m => ({ default: m.QuestionBankPage })));
+const QuestionDetailPage = lazy(() => import('./pages/QuestionDetailPage').then(m => ({ default: m.QuestionDetailPage })));
+const QuestionEditorPage = lazy(() => import('./pages/QuestionEditorPage').then(m => ({ default: m.QuestionEditorPage })));
+const QuizBuilderPage = lazy(() => import('./pages/QuizBuilderPage').then(m => ({ default: m.QuizBuilderPage })));
+const ExamsHubPage = lazy(() => import('./pages/ExamsHubPage').then(m => ({ default: m.ExamsHubPage })));
+const AssignmentBuilderPage = lazy(() => import('./pages/AssignmentBuilderPage').then(m => ({ default: m.AssignmentBuilderPage })));
+const ExamAttemptPage = lazy(() => import('./pages/ExamAttemptPage').then(m => ({ default: m.ExamAttemptPage })));
+const StudentLearningPathsHubPage = lazy(() => import('./pages/StudentLearningPathsHubPage').then(m => ({ default: m.StudentLearningPathsHubPage })));
+const StudentSchedulePage = lazy(() => import('./pages/StudentSchedulePage').then(m => ({ default: m.StudentSchedulePage })));
+const TeacherDashboardPage = lazy(() => import('./pages/TeacherDashboardPage').then(m => ({ default: m.TeacherDashboardPage })));
+const AssignmentWorkPage = lazy(() => import('./pages/AssignmentWorkPage').then(m => ({ default: m.AssignmentWorkPage })));
+const StudentLearningPathPage = lazy(() => import('./pages/StudentLearningPathPage').then(m => ({ default: m.StudentLearningPathPage })));
+const TeacherLearningPathsPage = lazy(() => import('./pages/TeacherLearningPathsPage').then(m => ({ default: m.TeacherLearningPathsPage })));
+const AttemptResultPage = lazy(() => import('./pages/AttemptResultPage').then(m => ({ default: m.AttemptResultPage })));
+const ClassDetailPage = lazy(() => import('./pages/ClassDetailPage').then(m => ({ default: m.ClassDetailPage })));
+const SimpleAssignmentEditorPage = lazy(() => import('./pages/SimpleAssignmentEditorPage').then(m => ({ default: m.SimpleAssignmentEditorPage })));
+
+function PageOutlet() {
+  return (
+    <Suspense fallback={
+      <div role="status" className="space-y-3 p-6">
+        <span className="sr-only">Đang tải trang…</span>
+        <Skeleton className="h-6 w-48 motion-reduce:animate-none" />
+        <Skeleton className="h-24 w-full motion-reduce:animate-none" />
+      </div>
+    }>
+      <Outlet />
+    </Suspense>
+  );
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -56,7 +76,7 @@ function ProtectedShell() {
 
   return (
     <AppShell>
-      <Outlet />
+      <PageOutlet />
     </AppShell>
   );
 }
@@ -80,7 +100,7 @@ function ProtectedBare() {
     return <Navigate to="/login" replace />;
   }
 
-  return <Outlet />;
+  return <PageOutlet />;
 }
 
 function AdminGuard({ children }: { children: React.ReactNode }) {
@@ -96,7 +116,7 @@ function TeacherOrAdminGuard({ children }: { children: React.ReactNode }) {
   if (user?.sysRole !== 'ADMIN' && user?.sysRole !== 'TEACHER') {
     return (
       <div className="mx-auto max-w-lg rounded-2xl border border-[#FECACA] bg-white p-8 text-center shadow-xs">
-        <p className="font-mono-num text-sm font-bold text-[#B91C1C]">403 FORBIDDEN</p>
+        <p className="font-mono-num text-sm font-bold text-[#B91C1C]">Truy cập bị hạn chế</p>
         <h1 className="mt-2 text-xl font-bold text-[#0F172A]">Không có quyền truy cập Ngân hàng câu hỏi</h1>
         <p className="mt-2 text-sm text-[#475569]">
           Chỉ quản trị viên hoặc giáo viên mới có quyền truy cập Ngân hàng câu hỏi.
@@ -114,12 +134,23 @@ function TeacherOrAdminGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+const PUBLIC_AUTH_PATHS = new Set([
+  '/login',
+  '/forgot-password',
+  '/reset-password',
+  '/account-locked',
+  '/auth/google/callback',
+]);
+
 function SessionBootstrap() {
   const isBootstrapped = useAuthStore((s) => s.isBootstrapped);
   useEffect(() => {
-    if (!isBootstrapped) {
-      void refreshAccessToken();
+    if (isBootstrapped) return;
+    if (PUBLIC_AUTH_PATHS.has(window.location.pathname)) {
+      useAuthStore.getState().markBootstrapped();
+      return;
     }
+    void refreshAccessToken();
   }, [isBootstrapped]);
   return null;
 }
@@ -129,7 +160,8 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <SessionBootstrap />
-        <Routes>
+        <ErrorBoundary>
+          <Routes>
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/login" element={<LoginPage />} />
@@ -161,10 +193,42 @@ export function App() {
             <Route path="/classes/:classId/dashboard" element={<TeacherDashboardPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route
+              path="/exams"
+              element={
+                <TeacherOrAdminGuard>
+                  <ExamsHubPage />
+                </TeacherOrAdminGuard>
+              }
+            />
+            <Route
               path="/question-bank"
               element={
                 <TeacherOrAdminGuard>
                   <QuestionBankPage />
+                </TeacherOrAdminGuard>
+              }
+            />
+            <Route
+              path="/question-bank/new"
+              element={
+                <TeacherOrAdminGuard>
+                  <QuestionEditorPage />
+                </TeacherOrAdminGuard>
+              }
+            />
+            <Route
+              path="/question-bank/:questionId"
+              element={
+                <TeacherOrAdminGuard>
+                  <QuestionDetailPage />
+                </TeacherOrAdminGuard>
+              }
+            />
+            <Route
+              path="/question-bank/:questionId/edit"
+              element={
+                <TeacherOrAdminGuard>
+                  <QuestionEditorPage />
                 </TeacherOrAdminGuard>
               }
             />
@@ -179,7 +243,8 @@ export function App() {
           </Route>
 
           <Route path="*" element={<Navigate to="/classes" replace />} />
-        </Routes>
+          </Routes>
+        </ErrorBoundary>
         <ToastContainer />
       </BrowserRouter>
     </QueryClientProvider>

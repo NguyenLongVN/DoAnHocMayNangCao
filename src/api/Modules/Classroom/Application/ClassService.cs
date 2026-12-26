@@ -29,7 +29,9 @@ public sealed record ClassSettingsDto(
 
 internal sealed class ClassService(
     ClassroomDbContext db,
+    AiSystemConfig aiConfig,
     IConnectionMultiplexer redis,
+    INotificationSender notifications,
     IAuditLogger auditLogger)
 {
     private const string JoinCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // No 0/O/1/I
@@ -46,6 +48,7 @@ internal sealed class ClassService(
         if (!subjectExists)
             throw new NotFoundException("Subject not found or inactive.");
 
+        var defaults = await aiConfig.ReadAsync();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
         // Advisory lock serialized per teacher user_id to prevent race > 5 active classes
@@ -64,9 +67,7 @@ internal sealed class ClassService(
                 ErrorCode.MaxActiveClassesReached);
         }
 
-        var settingsJson = req.Settings.HasValue
-            ? NormalizeSettingsJson(req.Settings.Value)
-            : ClassroomClass.DefaultSettingsJson;
+        var settingsJson = NormalizeSettingsJson(req.Settings, ClassroomClass.DefaultSettingsJson, defaults);
 
         var now = DateTimeOffset.UtcNow;
         var cls = new ClassroomClass
@@ -99,15 +100,47 @@ internal sealed class ClassService(
         return cls;
     }
 
-    public async Task<List<ClassroomClass>> GetMyClassesAsync(Guid userId, CancellationToken ct)
+    public async Task<List<object>> GetMyClassesAsync(Guid userId, CancellationToken ct)
     {
         return await (
             from c in db.Classes.AsNoTracking()
             join m in db.ClassMembers.AsNoTracking() on c.Id equals m.ClassId
-            where m.UserId == userId && m.Status == "ACTIVE"
+            where m.UserId == userId && (m.Status == "ACTIVE" || m.Status == "PENDING")
             orderby c.CreatedAt descending
-            select c
+            select (object)new
+            {
+                c.Id, c.Name, c.SubjectId, c.OwnerTeacherId, c.Description, c.Status, c.CreatedAt, c.UpdatedAt,
+                c.RowVersion, joinCode = m.Status == "ACTIVE" ? c.JoinCode : null,
+                joinCodeExpiresAt = m.Status == "ACTIVE" ? (DateTimeOffset?)c.JoinCodeExpiresAt : null,
+                settings = m.Status == "ACTIVE" ? c.Settings : null,
+                membershipStatus = m.Status, requestedAt = m.Status == "PENDING" ? (DateTimeOffset?)m.UpdatedAt : null
+            }
         ).ToListAsync(ct);
+    }
+
+    public async Task CancelRequestAsync(Guid classId, Guid userId, CancellationToken ct)
+    {
+        var removed = await db.ClassMembers.Where(m => m.ClassId == classId && m.UserId == userId
+            && m.Role == "STUDENT" && m.Status == "PENDING").ExecuteDeleteAsync(ct);
+        if (removed == 0) throw new NotFoundException("Không tìm thấy yêu cầu đang chờ duyệt.");
+    }
+
+    public async Task<ClassroomClass> RestoreAsync(Guid classId, Guid userId, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtext('create_class:' || {0}))",
+            [userId.ToString()], ct);
+        var cls = await db.Classes.SingleOrDefaultAsync(c => c.Id == classId, ct)
+            ?? throw new NotFoundException("Không tìm thấy lớp.");
+        if (cls.OwnerTeacherId != userId) throw new ForbiddenException();
+        if (cls.Status != "ARCHIVED") throw new ConflictException("Lớp đang hoạt động.");
+        if (await db.Classes.CountAsync(c => c.OwnerTeacherId == userId && c.Status == "ACTIVE", ct) >= MaxActiveClassesPerTeacher)
+            throw new ConflictException("Bạn đã có 5 lớp đang hoạt động.", ErrorCode.MaxActiveClassesReached);
+        cls.Status = "ACTIVE";
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        await auditLogger.LogAsync(userId, "CLASS_RESTORED", "CLASS", classId.ToString(), metadata: new { cls.Name }, ct: ct);
+        return cls;
     }
 
     public async Task<ClassroomClass> UpdateClassAsync(Guid classId, Guid actorId, UpdateClassRequest req, CancellationToken ct)
@@ -127,12 +160,16 @@ internal sealed class ClassService(
         db.Entry(cls).Property(x => x.RowVersion).OriginalValue = req.RowVersion;
         cls.Name = string.IsNullOrWhiteSpace(req.Name) ? cls.Name : req.Name.Trim();
         if (req.Name != null || req.Description != null) cls.Description = req.Description?.Trim();
+        var statusChanged = cls.Status != status;
         cls.Status = status;
         if (req.Settings.HasValue)
-            cls.Settings = NormalizeSettingsJson(req.Settings.Value);
+            cls.Settings = NormalizeSettingsJson(req.Settings, cls.Settings);
         cls.Settings = WithApproval(cls.Settings, req.RequireApproval);
 
         await db.SaveChangesAsync(ct);
+        if (statusChanged)
+            await auditLogger.LogAsync(actorId, status == "ARCHIVED" ? "CLASS_ARCHIVED" : "CLASS_RESTORED",
+                "CLASS", cls.Id.ToString(), metadata: new { cls.Name }, ct: ct);
         return cls;
     }
 
@@ -183,30 +220,21 @@ internal sealed class ClassService(
         var existing = await db.ClassMembers.FirstOrDefaultAsync(
             m => m.ClassId == cls.Id && m.UserId == userId, ct);
 
-        if (existing is not null)
-        {
-            if (existing.Status is "ACTIVE" or "PENDING")
-                return existing;
-
-            // Previously REMOVED -> reactivate exact row
-            existing.Status = targetStatus;
-            existing.RemovedAt = null;
-            existing.JoinedAt = targetStatus == "ACTIVE" ? now : null;
-            existing.UpdatedAt = now;
-            await db.SaveChangesAsync(ct);
-            return existing;
-        }
-
-        var member = new ClassMember
-        {
-            ClassId = cls.Id,
-            UserId = userId,
-            Role = "STUDENT",
-            Status = targetStatus,
-            JoinedAt = targetStatus == "ACTIVE" ? now : null
-        };
-        db.ClassMembers.Add(member);
+        if (existing?.Status is "ACTIVE" or "PENDING") return existing;
+        var member = existing ?? new ClassMember { ClassId = cls.Id, UserId = userId, Role = "STUDENT" };
+        if (existing == null) db.ClassMembers.Add(member);
+        member.Status = targetStatus;
+        member.RemovedAt = null;
+        member.JoinedAt = targetStatus == "ACTIVE" ? now : null;
+        member.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
+        if (targetStatus == "PENDING")
+        {
+            var studentName = await db.Database.GetDbConnection().QuerySingleAsync<string>(new CommandDefinition(
+                "SELECT full_name FROM users WHERE id = @userId", new { userId }, cancellationToken: ct));
+            await notifications.SendAsync(cls.OwnerTeacherId, "JOIN_REQUESTED", "Yêu cầu tham gia lớp",
+                $"{studentName} xin tham gia lớp {cls.Name}.", new { classId = cls.Id, studentName }, ct);
+        }
         return member;
     }
 
@@ -266,6 +294,15 @@ internal sealed class ClassService(
         var act = action.Trim().ToUpperInvariant();
         var now = DateTimeOffset.UtcNow;
 
+        async Task NotifyDecisionAsync(bool approved)
+        {
+            var name = await db.Classes.Where(c => c.Id == classId).Select(c => c.Name).SingleAsync(ct);
+            await notifications.SendAsync(target.UserId, approved ? "MEMBER_APPROVED" : "MEMBER_REJECTED",
+                approved ? "Đã duyệt yêu cầu tham gia lớp" : "Yêu cầu tham gia lớp bị từ chối",
+                approved ? $"Bạn đã tham gia lớp {name}." : $"Giáo viên đã từ chối yêu cầu vào lớp {name}.",
+                new { classId }, ct);
+        }
+
         switch (act)
         {
             case "APPROVE":
@@ -275,6 +312,7 @@ internal sealed class ClassService(
                 target.JoinedAt = now;
                 target.UpdatedAt = now;
                 await db.SaveChangesAsync(ct);
+                await NotifyDecisionAsync(true);
                 await auditLogger.LogAsync(actorId, "MEMBER_APPROVED", "CLASS_MEMBER", memberId.ToString(),
                     metadata: new { classId, target.UserId }, ct: ct);
                 return new { target.Id, target.Status };
@@ -284,6 +322,7 @@ internal sealed class ClassService(
                 if (target.Status != "PENDING") throw new BadRequestException("Only PENDING members can be rejected.");
                 db.ClassMembers.Remove(target);
                 await db.SaveChangesAsync(ct);
+                await NotifyDecisionAsync(false);
                 await auditLogger.LogAsync(actorId, "MEMBER_REJECTED", "CLASS_MEMBER", memberId.ToString(),
                     metadata: new { classId, target.UserId }, ct: ct);
                 return new { id = memberId, status = "REJECTED" };
@@ -338,9 +377,21 @@ internal sealed class ClassService(
         return settings.ToJsonString();
     }
 
-    private static string NormalizeSettingsJson(JsonElement input)
+    private static string NormalizeSettingsJson(JsonElement? input, string current, AiSystemConfigDto? defaults = null)
     {
-        var d = ParseSettings(input.GetRawText());
+        var settings = System.Text.Json.Nodes.JsonNode.Parse(current)!.AsObject();
+        if (defaults != null)
+        {
+            settings["ai_auto_approve"] = defaults.AutoApprove;
+            settings["ai_daily_quota"] = defaults.DefaultDailyQuota;
+            settings["mastery_gap_threshold"] = defaults.Gap;
+            settings["mastery_strong_threshold"] = defaults.Strong;
+        }
+        if (input is { ValueKind: JsonValueKind.Object } json)
+            foreach (var property in json.EnumerateObject())
+                if (property.Name is not ("mastery_gap_threshold" or "mastery_strong_threshold"))
+                    settings[property.Name] = System.Text.Json.Nodes.JsonNode.Parse(property.Value.GetRawText());
+        var d = ParseSettings(settings.ToJsonString());
         return JsonSerializer.Serialize(new
         {
             require_approval = d.RequireApproval,
@@ -349,6 +400,8 @@ internal sealed class ClassService(
             auto_submit_on_limit = d.AutoSubmitOnLimit,
             show_result_policy = d.ShowResultPolicy is "IMMEDIATE" or "AFTER_CLOSE" or "NEVER" ? d.ShowResultPolicy : "IMMEDIATE",
             show_correct_answers = d.ShowCorrectAnswers,
+            mastery_gap_threshold = settings["mastery_gap_threshold"]?.GetValue<decimal>() ?? MasteryRules.Gap,
+            mastery_strong_threshold = settings["mastery_strong_threshold"]?.GetValue<decimal>() ?? MasteryRules.Strong,
             ai_auto_approve = d.AiAutoApprove,
             ai_daily_quota = Math.Clamp(d.AiDailyQuota, 1, 1000)
         });

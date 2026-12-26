@@ -218,7 +218,7 @@ export function AttachmentUploadSection({
         `${API_BASE_URL}/api/v1/classes/${classId}/files?objectKey=${encodeURIComponent(item.objectKey)}`,
         { headers, credentials: 'include' },
       );
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error('Không thể tải tệp. Vui lòng thử lại.');
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       window.open(url, '_blank', 'noopener,noreferrer');

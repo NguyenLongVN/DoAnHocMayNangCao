@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { LoginPage } from '../pages/LoginPage';
 import { useToastStore } from '../stores/toastStore';
@@ -7,6 +7,7 @@ import { useAuthStore } from '../stores/authStore';
 import * as api from '../lib/api-client';
 
 afterEach(() => {
+  cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   useAuthStore.getState().clearSession();

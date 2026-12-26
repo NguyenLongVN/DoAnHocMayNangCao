@@ -43,6 +43,7 @@ public sealed class QuizQuestionConfiguration : IEntityTypeConfiguration<QuizQue
         builder.HasKey(x => new { x.QuizId, x.QuestionId });
 
         builder.Property(x => x.MaxPoints).HasPrecision(6, 2).HasDefaultValue(1.00m).IsRequired();
+        builder.Property(x => x.SectionTitle).HasMaxLength(200);
         builder.HasIndex(x => new { x.QuizId, x.Position }).IsUnique();
 
         builder.HasOne<Quiz>()
@@ -98,10 +99,13 @@ public sealed class AttemptQuestionSnapshotConfiguration : IEntityTypeConfigurat
 
         builder.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(x => x.Type).HasMaxLength(30).IsRequired();
+        builder.Property(x => x.InteractionType).HasMaxLength(40);
+        builder.Property(x => x.InteractionConfig).HasColumnType("jsonb");
         builder.Property(x => x.ContentSnapshot).IsRequired();
         builder.Property(x => x.OptionsSnapshot).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").IsRequired();
         builder.Property(x => x.MaxPoints).HasPrecision(6, 2).IsRequired();
         builder.Property(x => x.CorrectOptionIds).HasColumnType("uuid[]");
+        builder.Property(x => x.CorrectInteractionAnswer).HasColumnType("jsonb");
         builder.Property(x => x.AcceptedAnswers).HasColumnType("jsonb");
         builder.Property(x => x.GradingRubric).HasColumnType("jsonb");
         builder.Property(x => x.TopicWeightsSnapshot).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").IsRequired();
@@ -124,6 +128,7 @@ public sealed class AttemptAnswerConfiguration : IEntityTypeConfiguration<Attemp
 
         builder.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(x => x.SelectedOptionIds).HasColumnType("uuid[]");
+        builder.Property(x => x.StructuredAnswer).HasColumnType("jsonb");
         builder.Property(x => x.Status).HasMaxLength(20).HasDefaultValue("PENDING").IsRequired();
         builder.Property(x => x.ClientSeq).HasDefaultValue(0).IsRequired();
         builder.Property(x => x.AwardedPoints).HasPrecision(6, 2);
@@ -180,5 +185,6 @@ public sealed class PublicAttemptQuestionViewConfiguration : IEntityTypeConfigur
 
         builder.Property(x => x.OptionsSnapshot).HasColumnType("jsonb");
         builder.Property(x => x.MaxPoints).HasPrecision(6, 2);
+        builder.Property(x => x.InteractionConfig).HasColumnType("jsonb");
     }
 }

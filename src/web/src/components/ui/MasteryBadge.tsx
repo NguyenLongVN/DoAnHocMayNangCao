@@ -2,10 +2,15 @@ import { AlertTriangle, CheckCircle2, HelpCircle, TrendingUp } from 'lucide-reac
 
 export type MasteryStatus = 'GAP' | 'SHAKY' | 'STRONG' | 'INSUFFICIENT_DATA';
 
-export function classifyMasteryStatus(masteryScore: number, confidence: number): MasteryStatus {
-  if (confidence < 0.3) return 'INSUFFICIENT_DATA';
-  if (masteryScore < 0.5) return 'GAP';
-  if (masteryScore <= 0.8) return 'SHAKY';
+export interface MasteryThresholds { confidence: number; gap: number; strong: number }
+
+// Older API responses omit thresholds. Live pages prefer the rules returned by the API.
+export const MASTERY = { confidence: 0.30, gap: 0.50, strong: 0.80 } as const;
+
+export function classifyMasteryStatus(masteryScore: number, confidence: number, rules: MasteryThresholds = MASTERY): MasteryStatus {
+  if (confidence < rules.confidence) return 'INSUFFICIENT_DATA';
+  if (masteryScore < rules.gap) return 'GAP';
+  if (masteryScore < rules.strong) return 'SHAKY';
   return 'STRONG';
 }
 
@@ -14,7 +19,7 @@ const config: Record<
   { label: string; classes: string; Icon: typeof AlertTriangle }
 > = {
   GAP: {
-    label: 'Chưa nắm',
+    label: 'Cần củng cố',
     classes: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]',
     Icon: AlertTriangle,
   },
@@ -24,7 +29,7 @@ const config: Record<
     Icon: TrendingUp,
   },
   STRONG: {
-    label: 'Tốt',
+    label: 'Thành thạo',
     classes: 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]',
     Icon: CheckCircle2,
   },

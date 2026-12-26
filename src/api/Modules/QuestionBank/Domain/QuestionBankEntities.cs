@@ -25,6 +25,8 @@ public sealed class Question : BaseEntity, IConcurrencyAware
     public Guid SubjectId { get; set; }
     public Guid CreatedBy { get; set; }
     public string Type { get; set; } = "SINGLE"; // SINGLE | MULTI | SHORT
+    public string? InteractionType { get; set; }
+    public string? InteractionConfig { get; set; } // jsonb
     public string Content { get; set; } = string.Empty;
     public string? Explanation { get; set; }
     public short Difficulty { get; set; } = 1; // 1..5

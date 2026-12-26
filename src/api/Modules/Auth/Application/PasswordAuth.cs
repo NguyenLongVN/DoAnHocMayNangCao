@@ -10,6 +10,7 @@ using Shared.Kernel.Results;
 namespace Modules.Auth.Application;
 
 public sealed record RegisterRequest(string FullName, string Email, string Password, string Role);
+public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 public sealed record LoginRequest(string Email, string Password);
 
 internal sealed class RegisterValidator : AbstractValidator<RegisterRequest>
@@ -76,6 +77,37 @@ internal sealed partial class AuthService
         var response = await CompletePasswordAuthAsync(user, ip, ct);
         await tx.CommitAsync(ct);
         return response;
+    }
+
+    public async Task ChangePasswordAsync(Guid id, ChangePasswordRequest request, IPAddress? ip, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var user = await LockUserAsync(id, ct) ?? throw new NotFoundException("Không tìm thấy tài khoản.");
+        if (user.Status != "ACTIVE")
+            throw new ForbiddenException("Tài khoản không hoạt động.", ErrorCode.AccountLocked);
+        if (string.IsNullOrEmpty(user.PasswordHash))
+            throw new BadRequestException("Tài khoản chưa bật đăng nhập bằng mật khẩu.", "PASSWORD_LOGIN_NOT_ENABLED");
+        if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 8)
+            throw new BadRequestException("Mật khẩu mới cần ít nhất 8 ký tự.", "PASSWORD_TOO_SHORT");
+        if (request.CurrentPassword == request.NewPassword)
+            throw new BadRequestException("Mật khẩu mới phải khác mật khẩu hiện tại.", "PASSWORD_UNCHANGED");
+        if (string.IsNullOrEmpty(request.CurrentPassword) ||
+            Hasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword) == PasswordVerificationResult.Failed)
+            throw new BadRequestException("Mật khẩu hiện tại không đúng.", "INVALID_CURRENT_PASSWORD");
+
+        var now = DateTimeOffset.UtcNow;
+        user.PasswordHash = Hasher.HashPassword(user, request.NewPassword);
+        user.UpdatedAt = now;
+        // A link issued before the change must not override the new password.
+        await db.PasswordResetTokens.Where(t => t.UserId == id && t.UsedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, now), ct);
+        db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = id, Action = "PASSWORD_CHANGED", TargetType = "USER",
+            TargetId = id.ToString(), IpAddress = ip, CreatedAt = now
+        });
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
     private async Task<(AuthTokenResponse, string, DateTimeOffset)> CompletePasswordAuthAsync(

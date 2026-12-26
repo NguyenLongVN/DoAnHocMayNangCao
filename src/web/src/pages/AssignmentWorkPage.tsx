@@ -1,4 +1,7 @@
+import { formatUserFriendlyError } from '../lib/displayLabels';
+import { AnalysisScope } from '../components/ui/AnalysisScope';
 import React, { useEffect, useState } from 'react';
+import { ConfirmDialog } from '../components/ui/Modal';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CheckCircle2, Download, FileText, Save, Send, Upload } from 'lucide-react';
@@ -14,6 +17,12 @@ import { presignAndUploadFile } from '../lib/upload';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import type { AssignmentRecordDto, StudentWorkResponse } from '../types/assignment';
+import {
+  isInteractiveStructuredType,
+  resolveInteractionType,
+  type StudentStructuredAnswer,
+} from '../types/interaction';
+import { QuestionInteractionView } from '../components/question/QuestionInteractionView';
 import { Badge, Button, EmptyState, Skeleton, Textarea } from '../components/ui/Primitives';
 import { RichContentRenderer } from '../components/assignment/RichContentRenderer';
 import { RichContentEditor } from '../components/assignment/RichContentEditor';
@@ -21,6 +30,7 @@ import { RichContentEditor } from '../components/assignment/RichContentEditor';
 interface LocalAnswerState {
   selectedOptionIds: string[];
   textAnswer: string;
+  structuredAnswer?: StudentStructuredAnswer | null;
   attachmentKey?: string | null;
   attachmentMime?: string | null;
   fileSizeBytes?: number | null;
@@ -38,15 +48,22 @@ export function AssignmentWorkPage() {
   const [draftRowVersion, setDraftRowVersion] = useState<number | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [uploadingQId, setUploadingQId] = useState<string | null>(null);
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [imageUploads, setImageUploads] = useState(0);
+  const trackImages = (busy: boolean) => setImageUploads(n => n + (busy ? 1 : -1));
+  const uploading = !!uploadingQId || imageUploads > 0;
 
   // Legacy fallback state (for old assignments without questions)
   const [legacyText, setLegacyText] = useState('');
   const [legacyFile, setLegacyFile] = useState<File | null>(null);
   const [submitErr, setSubmitErr] = useState<string | null>(null);
+  const [confirmRead, setConfirmRead] = useState(false);
+  const hasLegacyDraft = Boolean(legacyText.trim() || legacyFile);
 
   const workQuery = useQuery({
     queryKey: ['assignment-my-work', assignmentId, classIdFromQuery],
     enabled: Boolean(assignmentId),
+    refetchInterval: q => q.state.data?.submittedVersions?.[0]?.scanStatus === 'PENDING' ? 4000 : false,
     queryFn: async (): Promise<StudentWorkResponse> => {
       try {
         return await apiFetch<StudentWorkResponse>(`/api/v1/assignments/${assignmentId}/my-work`);
@@ -99,6 +116,13 @@ export function AssignmentWorkPage() {
     },
   });
 
+  const latestSubmission = workQuery.data?.submittedVersions?.[0];
+  useEffect(() => {
+    if (latestSubmission?.scanStatus !== 'REJECTED') return;
+    setLegacyText(current => current || latestSubmission.textContent || '');
+    void qc.invalidateQueries({ queryKey: ['assignments', workQuery.data?.assignment.classId] });
+  }, [latestSubmission, qc, workQuery.data?.assignment.classId]);
+
   useEffect(() => {
     if (!workQuery.data || hydrated) return;
     const draft = workQuery.data.draftSubmission;
@@ -109,6 +133,7 @@ export function AssignmentWorkPage() {
         next[a.assignmentQuestionId] = {
           selectedOptionIds: a.selectedOptionIds ?? [],
           textAnswer: a.textAnswer ?? '',
+          structuredAnswer: a.structuredAnswer ?? null,
           attachmentKey: a.attachmentKey,
           attachmentMime: a.attachmentMime,
           fileSizeBytes: a.fileSizeBytes,
@@ -129,6 +154,7 @@ export function AssignmentWorkPage() {
           assignmentQuestionId: q.id!,
           selectedOptionIds: st?.selectedOptionIds ?? [],
           textAnswer: st?.textAnswer ?? null,
+          structuredAnswer: st?.structuredAnswer ?? null,
           attachmentKey: st?.attachmentKey ?? null,
           attachmentMime: st?.attachmentMime ?? null,
           fileSizeBytes: st?.fileSizeBytes ?? null,
@@ -168,6 +194,7 @@ export function AssignmentWorkPage() {
         }),
       }),
     onSuccess: () => {
+      setConfirmSubmit(false);
       pushToast({ tone: 'success', title: 'Đã nộp bài tập thành công' });
       setDraftRowVersion(null);
       setAnswersMap({});
@@ -186,6 +213,8 @@ export function AssignmentWorkPage() {
   const legacySubmitMut = useMutation({
     mutationFn: async (overrideText?: string) => {
       setSubmitErr(null);
+      if (overrideText && hasLegacyDraft) throw new Error('Bạn đang có nội dung chưa nộp.');
+      if (!overrideText && !hasLegacyDraft) throw new Error('Hãy nhập nội dung hoặc chọn tệp để nộp.');
       const clsId = workQuery.data?.assignment.classId;
       if (!clsId || !assignmentId) return;
       let attachmentKey: string | null = null;
@@ -215,7 +244,7 @@ export function AssignmentWorkPage() {
       void qc.invalidateQueries({ queryKey: ['submissions', assignmentId] });
     },
     onError: (e) => {
-      const msg = isApiError(e) ? e.message : e instanceof Error ? e.message : 'Không thể nộp bài. Vui lòng thử lại.';
+      const msg = isApiError(e) ? e.message : formatUserFriendlyError(null, e instanceof Error ? e.message : null, undefined, 'Không thể nộp bài. Vui lòng thử lại.');
       setSubmitErr(msg);
       pushToast({
         tone: 'error',
@@ -235,9 +264,9 @@ export function AssignmentWorkPage() {
         { headers, credentials: 'include' },
       );
       if (!res.ok) {
-        if (res.status === 403) throw new Error('Bạn không có quyền tải tệp đính kèm này (HTTP 403).');
-        if (res.status === 404) throw new Error('Tệp không tồn tại trên kho lưu trữ hoặc API tải tệp chưa sẵn sàng (HTTP 404).');
-        throw new Error(`Lỗi tải tệp (HTTP ${res.status}).`);
+        if (res.status === 403) throw new Error('Bạn không có quyền tải tệp đính kèm này.');
+        if (res.status === 404) throw new Error('Không tìm thấy tệp. Hãy liên hệ giáo viên để kiểm tra lại.');
+        throw new Error('Không thể tải tệp. Vui lòng thử lại.');
       }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -250,7 +279,7 @@ export function AssignmentWorkPage() {
       pushToast({
         tone: 'error',
         title: 'Không thể tải tài liệu đính kèm',
-        description: err instanceof Error ? err.message : '',
+        description: formatUserFriendlyError(null, err instanceof Error ? err.message : null),
       });
     }
   };
@@ -270,6 +299,13 @@ export function AssignmentWorkPage() {
             attachmentKey: up.objectKey,
             attachmentMime: up.mimeType,
             fileSizeBytes: file.size,
+            structuredAnswer: {
+              ...(cur.structuredAnswer ?? {}),
+              fileKey: up.objectKey,
+              fileName: file.name,
+              fileSizeBytes: file.size,
+              attachmentMime: up.mimeType,
+            },
             clientSeq: cur.clientSeq + 1,
           },
         };
@@ -323,7 +359,16 @@ export function AssignmentWorkPage() {
   }
 
   const { assignment, questions, draftSubmission, submittedVersions } = workQuery.data;
-  const isClosed = assignment.status === 'CLOSED';
+  if (assignment.status === 'NOT_OPENED' && assignment.openAt) {
+    const time = formatDateTimeVi(assignment.openAt);
+    return <section className="space-y-4 p-6">
+      <h1>{assignment.title}</h1>
+        <AnalysisScope />
+      <p role="status">Bài kiểm tra chưa mở — mở lúc {time}</p>
+      <Button onClick={() => void workQuery.refetch()}>Kiểm tra lại</Button>
+    </section>;
+  }
+  const isClosed = assignment.status === 'CLOSED' || workQuery.data.readOnly;
   const isHomework = assignment.assignmentType
     ? assignment.assignmentType === 'HOMEWORK'
     : questions.length === 0;
@@ -339,9 +384,23 @@ export function AssignmentWorkPage() {
   const validHomeworkSubmission =
     isHomework && homeworkProgressStatus === 'DA_LAM'
       ? submittedVersions.find(
-          (s) => s.status === 'SUBMITTED' || s.status === 'LATE' || s.status === 'GRADED',
+          s => s.scanStatus !== 'REJECTED' && ['SUBMITTED', 'LATE', 'GRADED'].includes(s.status),
         ) ?? null
       : null;
+  const latest = submittedVersions[0];
+  const rejected = latest?.scanStatus === 'REJECTED';
+  const answered = buildPayloadAnswers().filter((a) => {
+    if (a.selectedOptionIds.length || a.textAnswer?.trim() || a.attachmentKey) return true;
+    const sa = a.structuredAnswer;
+    if (!sa) return false;
+    return Boolean(
+      Object.keys(sa.choices ?? {}).length ||
+        Object.keys(sa.pairs ?? {}).length ||
+        Object.values(sa.blanks ?? {}).some((v) => v.trim().length > 0) ||
+        (sa.orderedIds?.length ?? 0) > 0 ||
+        sa.fileKey,
+    );
+  }).length;
   const parsedInstructions = parseRichContent(assignment.instructions);
   const instructionsDisplay = serializeRichContent(parsedInstructions.text, parsedInstructions.images);
   const teacherAttachments = parsedInstructions.attachments ?? [];
@@ -357,6 +416,7 @@ export function AssignmentWorkPage() {
           Quay lại lớp học
         </Link>
         {isHomework ? (
+          rejected ? <Badge tone="danger">Tệp bị từ chối</Badge> :
           <Badge tone={homeworkProgressDisplay.tone}>{homeworkProgressDisplay.label}</Badge>
         ) : examAlreadySubmitted ? (
           <Badge tone="success">Đã hoàn thành</Badge>
@@ -370,6 +430,7 @@ export function AssignmentWorkPage() {
       {/* Assignment info */}
       <section className="space-y-3 rounded-2xl border border-[#E2E8F0] bg-white p-6">
         <h1 className="text-2xl font-bold text-[#0F172A]">{assignment.title}</h1>
+        <AnalysisScope />
         {assignment.description && <p className="text-sm text-[#475569]">{assignment.description}</p>}
         <div className="flex flex-wrap gap-4 text-xs text-[#64748B]">
           {!isHomework && (
@@ -431,6 +492,67 @@ export function AssignmentWorkPage() {
               )}
             </div>
           </div>
+          {latest?.score != null && latest.gradesPublished && (
+            <div className="space-y-4">
+              <h3 className="font-semibold">Điểm bài kiểm tra · {latest.score}/{assignment.maxScore}</h3>
+              {latest.feedback && <p>Nhận xét của giáo viên · {latest.feedback}</p>}
+              {questions.map((q, index) => {
+                const answer = latest.answers.find(a => a.assignmentQuestionId === q.id);
+                const accepted = Array.isArray(q.acceptedAnswers) ? q.acceptedAnswers : q.acceptedAnswers?.answers;
+                const it = resolveInteractionType(q.interactionType, q.questionType, q.options);
+                const isInteractive = isInteractiveStructuredType(it);
+                const hasAnyStructured = Boolean(
+                  answer?.structuredAnswer &&
+                    (Object.keys(answer.structuredAnswer.choices ?? {}).length ||
+                      Object.keys(answer.structuredAnswer.pairs ?? {}).length ||
+                      Object.keys(answer.structuredAnswer.blanks ?? {}).length ||
+                      (answer.structuredAnswer.orderedIds?.length ?? 0) > 0 ||
+                      answer.structuredAnswer.fileKey),
+                );
+                return <article key={q.id} className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-medium">Câu {index + 1} · {answer?.awardedPoints ?? 0}/{q.maxPoints} điểm</h4>
+                    <Badge tone="neutral">{formatQuestionTypeLabel(it)}</Badge>
+                  </div>
+                  {it !== 'FILL_BLANK' && <RichContentRenderer content={q.content} classId={assignment.classId} />}
+                  {isInteractive || it === 'FILE_UPLOAD' ? (
+                    <QuestionInteractionView
+                      interactionType={it}
+                      mode="result"
+                      content={q.content}
+                      interactionConfig={q.interactionConfig}
+                      correctInteractionAnswer={assignment.showCorrectAnswers ? q.interactionConfig : undefined}
+                      structuredAnswer={
+                        answer?.structuredAnswer ??
+                        (answer?.attachmentKey ? { fileKey: answer.attachmentKey } : null)
+                      }
+                      textAnswer={answer?.textAnswer}
+                      showAnswer={assignment.showCorrectAnswers}
+                      classId={assignment.classId}
+                    />
+                  ) : (
+                    <>
+                      {answer?.textAnswer && <RichContentRenderer content={answer.textAnswer} classId={assignment.classId} />}
+                      {answer?.attachmentKey && <p>Đã nộp tệp</p>}
+                      {!answer?.textAnswer && !answer?.attachmentKey && !answer?.selectedOptionIds?.length && !hasAnyStructured && <p>Bỏ trống</p>}
+                      {q.options?.map((o, oIdx) => {
+                        const displayLabel = String.fromCharCode(65 + oIdx);
+                        const selected = answer?.selectedOptionIds?.includes(o.id ?? o.label);
+                        const correct = assignment.showCorrectAnswers && o.isCorrect;
+                        return (selected || correct) && <div key={o.id ?? oIdx}>
+                          <strong>{selected && 'Bạn chọn '}{correct && 'Đáp án đúng '}{displayLabel}</strong>
+                          <RichContentRenderer content={o.content} images={o.images} classId={assignment.classId} />
+                        </div>;
+                      })}
+                      {assignment.showCorrectAnswers && !!accepted?.length && <p>Đáp án đúng · {accepted.join(', ')}</p>}
+                    </>
+                  )}
+                  {assignment.showCorrectAnswers && q.explanation && <p>{q.explanation}</p>}
+                  {answer?.feedback && <p>Nhận xét · {answer.feedback}</p>}
+                </article>;
+              })}
+            </div>
+          )}
           <div>
             <Link
               to={`/classes/${assignment.classId}?tab=quizzes`}
@@ -441,7 +563,9 @@ export function AssignmentWorkPage() {
             </Link>
           </div>
         </section>
-      ) : !isClosed && (
+      ) : isClosed && !validHomeworkSubmission ? (
+        <p role="status">{workQuery.data.readOnly ? 'Lớp đã lưu trữ. Bạn chỉ có thể xem nội dung.' : 'Đã đóng nhận bài.'}</p>
+      ) : (
         <section className="space-y-4 rounded-2xl border border-[#E2E8F0] bg-white p-6">
           <h2 className="text-base font-semibold text-[#0F172A]">
             {!isHomework ? 'Làm bài kiểm tra' : 'Nộp bài tập'}
@@ -455,6 +579,7 @@ export function AssignmentWorkPage() {
                     <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                     <span>Đã nộp</span>
                   </div>
+                  {validHomeworkSubmission.scanStatus === 'PENDING' && <Badge tone="warning">Đang kiểm tra an toàn</Badge>}
                   {validHomeworkSubmission.submittedAt && (
                     <span className="text-xs text-[#166534]">
                       Nộp lúc: {formatDateTimeVi(validHomeworkSubmission.submittedAt)}
@@ -486,6 +611,8 @@ export function AssignmentWorkPage() {
                   </div>
                 )}
 
+                {rejected && <p role="alert">Tệp bị từ chối khi kiểm tra an toàn. Hãy chọn tệp hợp lệ để nộp lại.</p>}
+                {!rejected && !uploading && !hasLegacyDraft && !draftSubmission && questions.length === 0 && (<>
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3">
                   <span className="text-xs text-[#166534]">
                     Nếu bài tập chỉ yêu cầu đọc tài liệu hoặc tự luyện, bạn có thể bấm đánh dấu hoàn thành ngay.
@@ -494,14 +621,24 @@ export function AssignmentWorkPage() {
                     size="sm"
                     disabled={legacySubmitMut.isPending}
                     loading={legacySubmitMut.isPending}
-                    onClick={() => legacySubmitMut.mutate('Đã hoàn thành bài tập')}
+                    onClick={() => setConfirmRead(true)}
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     {legacySubmitMut.isPending ? 'Đang nộp...' : 'Đánh dấu đã hoàn thành'}
                   </Button>
                 </div>
-
+                <ConfirmDialog open={confirmRead} onClose={() => setConfirmRead(false)}
+                  title="Xác nhận đã hoàn thành bài tự học?"
+                  description="Chỉ xác nhận nếu giáo viên không yêu cầu nộp nội dung hay tệp. Sau khi xác nhận, bạn không thể nộp thêm."
+                  confirmLabel="Xác nhận hoàn thành"
+                  onConfirm={() => {
+                    setConfirmRead(false);
+                    legacySubmitMut.mutate('Đã hoàn thành bài tập');
+                  }} />
+                </>)}
                 <RichContentEditor
+                  imagePurpose="SUBMISSION_IMAGE"
+                  onUploadingChange={trackImages}
                   label="Hoặc nhập nội dung / hình ảnh bài nộp (tùy chọn)"
                   classId={assignment.classId}
                   value={legacyText}
@@ -522,7 +659,7 @@ export function AssignmentWorkPage() {
                   />
                 </div>
                 <Button
-                  disabled={legacySubmitMut.isPending}
+                  disabled={legacySubmitMut.isPending || uploading || !hasLegacyDraft || (rejected && !legacyFile)}
                   loading={legacySubmitMut.isPending}
                   onClick={() => legacySubmitMut.mutate(undefined)}
                 >
@@ -535,25 +672,53 @@ export function AssignmentWorkPage() {
             <div className="space-y-5">
               {questions.map((q, idx) => {
                 const qId = q.id!;
-                const state = answersMap[qId] ?? { selectedOptionIds: [], textAnswer: '', clientSeq: 0 };
+                const state = answersMap[qId] ?? { selectedOptionIds: [], textAnswer: '', structuredAnswer: null, clientSeq: 0 };
+                const it = resolveInteractionType(q.interactionType, q.questionType, q.options);
+                const isInteractive = isInteractiveStructuredType(it);
                 return (
                   <div key={qId} className="space-y-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-bold text-[#1D4ED8]">Câu {idx + 1}</span>
-                        <Badge tone="neutral">{formatQuestionTypeLabel(q.questionType)}</Badge>
+                        <Badge tone="neutral">{formatQuestionTypeLabel(it)}</Badge>
                       </div>
                       <span className="font-mono-num text-xs font-semibold text-[#0F172A]">
                         {q.maxPoints} điểm
                       </span>
                     </div>
 
-                    <RichContentRenderer content={q.content} classId={assignment.classId} />
+                    {it !== 'FILL_BLANK' && (
+                      <RichContentRenderer content={q.content} classId={assignment.classId} />
+                    )}
 
-                    {(q.questionType === 'SINGLE' || q.questionType === 'MULTI' || q.questionType === 'TRUE_FALSE') && (
+                    {isInteractive ? (
+                      <QuestionInteractionView
+                        interactionType={it}
+                        mode="attempt"
+                        content={q.content}
+                        interactionConfig={q.interactionConfig}
+                        structuredAnswer={state.structuredAnswer ?? null}
+                        textAnswer={state.textAnswer}
+                        classId={assignment.classId}
+                        onChangeStructured={(nextStructured) =>
+                          setAnswersMap((prev) => {
+                            const cur = prev[qId] ?? { selectedOptionIds: [], textAnswer: '', clientSeq: 0 };
+                            return {
+                              ...prev,
+                              [qId]: {
+                                ...cur,
+                                structuredAnswer: nextStructured,
+                                clientSeq: cur.clientSeq + 1,
+                              },
+                            };
+                          })
+                        }
+                      />
+                    ) : (q.questionType === 'SINGLE' || q.questionType === 'MULTI' || q.questionType === 'TRUE_FALSE') && (
                       <div className="space-y-2">
-                        {(q.options ?? []).map((opt) => {
+                        {(q.options ?? []).map((opt, optIdx) => {
                           const optId = opt.id ?? opt.label;
+                          const displayLabel = String.fromCharCode(65 + optIdx);
                           const checked = state.selectedOptionIds.includes(optId);
                           return (
                             <label
@@ -594,7 +759,7 @@ export function AssignmentWorkPage() {
                                 className="mt-1 h-4 w-4 shrink-0 accent-[#1D4ED8]"
                               />
                               <div className="flex min-w-0 flex-1 items-start gap-2">
-                                <strong className="mt-0.5 shrink-0">{opt.label}.</strong>
+                                <strong className="mt-0.5 shrink-0">{displayLabel}.</strong>
                                 <div className="min-w-0 flex-1">
                                   <RichContentRenderer
                                     content={opt.content}
@@ -610,10 +775,18 @@ export function AssignmentWorkPage() {
                       </div>
                     )}
 
-                    {(q.questionType === 'SHORT' || q.questionType === 'ESSAY') && (
+                    {q.questionType === 'ESSAY' && (
+                      <RichContentEditor label="Câu trả lời của bạn" classId={assignment.classId}
+                        imagePurpose="SUBMISSION_IMAGE" onUploadingChange={trackImages}
+                        value={state.textAnswer} placeholder="Nhập câu trả lời…"
+                        onChange={textAnswer => setAnswersMap(prev => ({
+                          ...prev, [qId]: { ...state, textAnswer, clientSeq: state.clientSeq + 1 },
+                        }))} />
+                    )}
+                    {q.questionType === 'SHORT' && (
                       <Textarea
                         label="Câu trả lời của bạn"
-                        rows={q.questionType === 'ESSAY' ? 4 : 2}
+                        rows={2}
                         value={state.textAnswer}
                         onChange={(e) =>
                           setAnswersMap((prev) => {
@@ -644,7 +817,7 @@ export function AssignmentWorkPage() {
                           <input
                             type="file"
                             className="sr-only"
-                            disabled={uploadingQId === qId}
+                          disabled={!!uploadingQId || submitAnswersMut.isPending}
                             onChange={(e) => {
                               const file = e.target.files?.[0];
                               if (file) void handleFileUploadForQuestion(qId, file);
@@ -665,7 +838,7 @@ export function AssignmentWorkPage() {
               <div className="flex flex-wrap justify-end gap-2 pt-2">
                 <Button
                   variant="secondary"
-                  disabled={saveDraftMut.isPending || submitAnswersMut.isPending}
+                  disabled={uploading || saveDraftMut.isPending || submitAnswersMut.isPending}
                   loading={saveDraftMut.isPending}
                   onClick={() => saveDraftMut.mutate()}
                 >
@@ -673,14 +846,18 @@ export function AssignmentWorkPage() {
                   Lưu nháp
                 </Button>
                 <Button
-                  disabled={saveDraftMut.isPending || submitAnswersMut.isPending}
+                  disabled={uploading || saveDraftMut.isPending || submitAnswersMut.isPending}
                   loading={submitAnswersMut.isPending}
-                  onClick={() => submitAnswersMut.mutate()}
+                  onClick={() => setConfirmSubmit(true)}
                 >
                   <Send className="h-4 w-4" aria-hidden="true" />
                   Nộp bài
                 </Button>
               </div>
+              <ConfirmDialog open={confirmSubmit} title="Xác nhận nộp bài?" confirmLabel="Xác nhận nộp bài"
+                description={`Đã làm ${answered}/${questions.length} câu, bỏ trống ${questions.length - answered} câu. Sau khi nộp, bạn không thể sửa bài.`}
+                loading={submitAnswersMut.isPending} onClose={() => setConfirmSubmit(false)}
+                onConfirm={() => { if (!uploading && !submitAnswersMut.isPending) submitAnswersMut.mutate(); }} />
             </div>
           )}
         </section>

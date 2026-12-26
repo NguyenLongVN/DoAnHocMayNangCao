@@ -1033,7 +1033,7 @@ internal static class TinHoc11DemoSeeder
 
         await SeedAttemptAsync(db, quiz2, quiz2QuestionKeys, 1.00m, questions, optionsByQ, topicsByQ,
             users["student1@gmail.com"].Id, "s1-q2", now.AddDays(-2), 27,
-            new bool?[] { true, true, true, true, true, true, true, true, true, false }, // 9/10 = 9.00
+            new bool?[] { true, true, true, true, true, true, true, true, true, true }, // 10/10 = 10.00
             null, null, 0, false, ct);
 
         var s2Quiz2Attempt = await SeedAttemptAsync(db, quiz2, quiz2QuestionKeys, 1.00m, questions, optionsByQ, topicsByQ,
@@ -1464,7 +1464,7 @@ internal static class TinHoc11DemoSeeder
                 ClassId = classId,
                 GeneratedByJobId = s0JobId,
                 Title = "Lộ trình khắc phục lỗ hổng CSDL quan hệ (SQL)",
-                GoalSummary = "Phát hiện lỗ hổng kiến thức gốc ở chủ đề Bảng, Khóa chính và Khóa ngoại (28%), kéo theo chưa vững các truy vấn SELECT/WHERE và JOIN/GROUP BY. Cần ôn đúng thứ tự tiên quyết DAG.",
+                GoalSummary = "Phát hiện lỗ hổng kiến thức gốc ở chủ đề Bảng, Khóa chính và Khóa ngoại (28%), kéo theo chưa vững các truy vấn SELECT/WHERE và JOIN/GROUP BY. Cần ôn theo thứ tự kiến thức nền tảng trước – nâng cao sau.",
                 Status = "DRAFT",
                 Source = "AI",
                 MasterySnapshot = snapshot,

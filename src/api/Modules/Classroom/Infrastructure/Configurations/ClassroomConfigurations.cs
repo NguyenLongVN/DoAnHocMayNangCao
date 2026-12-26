@@ -141,6 +141,8 @@ public sealed class AssignmentConfiguration : IEntityTypeConfiguration<Assignmen
         builder.Property(x => x.OpenAt).HasColumnType("timestamptz");
         builder.Property(x => x.DueAt).HasColumnType("timestamptz");
         builder.Property(x => x.CloseAt).HasColumnType("timestamptz");
+        builder.Property(x => x.ShuffleQuestions).HasDefaultValue(false).IsRequired();
+        builder.Property(x => x.ShuffleOptions).HasDefaultValue(false).IsRequired();
         builder.Property(x => x.ShowCorrectAnswers).HasDefaultValue(false).IsRequired();
         builder.Property(x => x.PublishGradesPolicy).HasMaxLength(32).HasDefaultValue("AFTER_GRADING").IsRequired();
         builder.Property(x => x.Status).HasMaxLength(20).HasDefaultValue("DRAFT").IsRequired();
@@ -184,10 +186,13 @@ public sealed class AssignmentQuestionConfiguration : IEntityTypeConfiguration<A
         builder.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(x => x.Position).IsRequired();
         builder.Property(x => x.QuestionType).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.InteractionType).HasMaxLength(40);
+        builder.Property(x => x.InteractionConfig).HasColumnType("jsonb");
         builder.Property(x => x.Content).IsRequired();
         builder.Property(x => x.OptionsJson).HasColumnType("jsonb");
         builder.Property(x => x.AcceptedAnswersJson).HasColumnType("jsonb");
         builder.Property(x => x.GradingRubricJson).HasColumnType("jsonb");
+        builder.Property(x => x.SectionTitle).HasMaxLength(200);
         builder.Property(x => x.MaxPoints).HasPrecision(6, 2).HasDefaultValue(1.00m).IsRequired();
         builder.Property(x => x.Version).HasDefaultValue(1).IsRequired();
         builder.Property(x => x.IsActive).HasDefaultValue(true).IsRequired();
@@ -254,6 +259,7 @@ public sealed class SubmissionAnswerConfiguration : IEntityTypeConfiguration<Sub
         builder.Property(x => x.OptionsSnapshot).HasColumnType("jsonb");
         builder.Property(x => x.MaxPointsSnapshot).HasPrecision(6, 2).IsRequired();
         builder.Property(x => x.SelectedOptionIdsJson).HasColumnType("jsonb");
+        builder.Property(x => x.StructuredAnswer).HasColumnType("jsonb");
         builder.Property(x => x.AttachmentKey).HasMaxLength(512);
         builder.Property(x => x.AttachmentMime).HasMaxLength(128);
         builder.Property(x => x.ClientSeq).HasDefaultValue(0).IsRequired();

@@ -101,6 +101,13 @@ internal sealed class LocalPresignedObjectStorageService(IConfiguration configur
             Encoding.UTF8.GetBytes(sig));
     }
 
+    public Task<(byte[] Content, string ContentType)?> TryReadBytesAsync(string objectKey, CancellationToken ct = default)
+    {
+        if (TryGetRawBytes(objectKey, out var data, out var contentType))
+            return Task.FromResult<(byte[] Content, string ContentType)?>((data, contentType));
+        return Task.FromResult<(byte[] Content, string ContentType)?>(null);
+    }
+
     public bool TryGetRawBytes(string objectKey, out byte[] data, out string contentType)
     {
         var filePath = ResolveSafePath(objectKey);

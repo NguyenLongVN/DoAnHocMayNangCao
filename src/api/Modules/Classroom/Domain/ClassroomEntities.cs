@@ -71,6 +71,8 @@ public sealed class Assignment : BaseEntity, IConcurrencyAware
     public DateTimeOffset? DueAt { get; set; }
     public DateTimeOffset? CloseAt { get; set; }
     public bool? AllowLate { get; set; }
+    public bool ShuffleQuestions { get; set; } = false;
+    public bool ShuffleOptions { get; set; } = false;
     public bool ShowCorrectAnswers { get; set; } = false;
     public string PublishGradesPolicy { get; set; } = "AFTER_GRADING"; // AFTER_GRADING | MANUAL
     public string Status { get; set; } = "DRAFT"; // DRAFT | PUBLISHED | CLOSED
@@ -92,11 +94,15 @@ public sealed class AssignmentQuestion : BaseEntity, IConcurrencyAware
     public Guid? TopicId { get; set; }
     public int Position { get; set; }
     public string QuestionType { get; set; } = "SINGLE"; // SINGLE | MULTI | TRUE_FALSE | SHORT | ESSAY | FILE
+    public string? InteractionType { get; set; }
+    public string? InteractionConfig { get; set; } // jsonb
     public string Content { get; set; } = string.Empty;
     public string? OptionsJson { get; set; } // jsonb
     public string? AcceptedAnswersJson { get; set; } // jsonb
     public string? GradingRubricJson { get; set; } // jsonb
     public string? Explanation { get; set; }
+    public string? SectionTitle { get; set; }
+    public string? SectionInstructions { get; set; }
     public decimal MaxPoints { get; set; } = 1.00m;
     public int Version { get; set; } = 1;
     public bool IsActive { get; set; } = true;
@@ -137,6 +143,7 @@ public sealed class SubmissionAnswer
     public decimal MaxPointsSnapshot { get; set; }
     public string? SelectedOptionIdsJson { get; set; } // jsonb
     public string? TextAnswer { get; set; }
+    public string? StructuredAnswer { get; set; } // jsonb
     public string? AttachmentKey { get; set; }
     public string? AttachmentMime { get; set; }
     public long? FileSizeBytes { get; set; }

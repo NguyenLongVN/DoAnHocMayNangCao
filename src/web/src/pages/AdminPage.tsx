@@ -1,8 +1,10 @@
+import { formatVietnamDateTime } from '../lib/vietnamTime';
+import { QueryError } from '../components/ui/QueryError';
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, isApiError } from '../lib/api-client';
-import { formatAuditActionLabel, formatRoleLabel } from '../lib/displayLabels';
-import { formatDateTimeVi } from '../lib/pkce';
+import { AUDIT_ACTION_LABELS, formatStatusLabel, formatAuditActionLabel, formatRoleLabel } from '../lib/displayLabels';
+import { MASTERY } from '../components/ui/MasteryBadge';
 import { useAuthStore, type AuthUser } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import { DataTable } from '../components/ui/DataTable';
@@ -10,6 +12,7 @@ import { Badge, Button, EmptyState, Input, Skeleton } from '../components/ui/Pri
 import { ConfirmDialog } from '../components/ui/Modal';
 
 interface AiConfigDto {
+  updatedAt?: string;
   enabled: boolean;
   model: string;
   defaultDailyQuota: number;
@@ -21,12 +24,46 @@ interface AiConfigDto {
 
 interface AuditLogRow {
   id: number;
+  actorName?: string;
+  actorEmail?: string;
+  meta?: unknown;
   actorUserId?: string | null;
   action: string;
   targetType: string;
   targetId?: string | null;
   metadata: string;
   createdAt: string;
+}
+
+const targetNames: Record<string, string> = {
+  QUIZ: 'Đề thi', USER: 'Tài khoản', CLASS: 'Lớp học', SYSTEM_CONFIG: 'Cấu hình hệ thống', CLASS_MEMBER: 'Thành viên',
+  ATTEMPT_ANSWER: 'Câu trả lời', QUIZ_ATTEMPT: 'Lượt thi', EXAM_VIOLATION_LOG: 'Vi phạm',
+  SUBMISSION: 'Bài nộp', LEARNING_PATH: 'Lộ trình', REFRESH_TOKEN_FAMILY: 'Phiên đăng nhập',
+};
+
+function summarize(raw: unknown) {
+  const labels: Record<string, string> = {
+    oldScore: 'Điểm cũ', newScore: 'Điểm mới', extraMinutes: 'Số phút bù', newDeadline: 'Hạn mới',
+    id: 'Mã định danh', userId: 'Người dùng', temperature: 'Độ sáng tạo của AI',
+    title: 'Tiêu đề', assignment: 'Bài tập', score: 'Điểm', subject: 'Môn', student: 'Học sinh',
+    oldPoints: 'Điểm cũ', newPoints: 'Điểm mới', oldStatus: 'Trạng thái cũ', newStatus: 'Trạng thái mới',
+    reason: 'Lý do', decision: 'Quyết định', enabled: 'Bật AI', model: 'Mô hình', defaultDailyQuota: 'Hạn mức',
+    ai_auto_approve: 'Tự duyệt', mastery_gap_threshold: 'Ngưỡng cần củng cố', mastery_strong_threshold: 'Ngưỡng thành thạo',
+    classId: 'Lớp', studentId: 'Học sinh', attemptId: 'Lượt thi', newViolationScore: 'Điểm vi phạm mới', name: 'Tên',
+    mode: 'Nguồn',
+  };
+  try {
+    const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return Object.entries(data ?? {}).filter(([key, val]) => val != null && !/token|password|secret|joinCode|isEnabled|updatedAt/i.test(key))
+      .map(([key, val]) => {
+        const name = key[0]?.toLowerCase() + key.slice(1);
+        const text = name === 'newDeadline' ? formatVietnamDateTime(String(val)) :
+          val === 'VALID' ? 'Hợp lệ' : val === 'VOID' ? 'Đã hủy' : val === 'demo_seed' ? 'Dữ liệu mẫu' :
+          name.endsWith('Status') ? formatStatusLabel(String(val)) : typeof val === 'boolean' ? val ? 'Có' : 'Không' : typeof val === 'object' ? JSON.stringify(val) : String(val);
+        const shortText = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(text) ? `${text.slice(0, 8)}…` : text;
+        return (labels[name] ?? name) + ' · ' + shortText;
+      }).join(' | ') || '—';
+  } catch { return 'Không đọc được chi tiết'; }
 }
 
 export function AdminPage() {
@@ -41,7 +78,10 @@ export function AdminPage() {
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('');
   const [status, setStatus] = useState('');
-  const [action, setAction] = useState('');
+  const [actionInput, setActionInput] = useState('');
+  const action = Object.keys(AUDIT_ACTION_LABELS).find(key =>
+    AUDIT_ACTION_LABELS[key].toLowerCase() === actionInput.trim().toLowerCase(),
+  ) ?? actionInput;
   const [page, setPage] = useState(1);
   const userParams = new URLSearchParams({ search, role, status, page: String(page), pageSize: '50' });
   const subjects = useQuery({
@@ -107,8 +147,8 @@ export function AdminPage() {
   const effectiveAi = aiForm ?? (aiConfigQuery.data && {
     ...aiConfigQuery.data,
     model: aiConfigQuery.data.model || 'gemini-2.5-flash',
-    mastery_gap_threshold: aiConfigQuery.data.mastery_gap_threshold ?? 0.5,
-    mastery_strong_threshold: aiConfigQuery.data.mastery_strong_threshold ?? 0.8,
+    mastery_gap_threshold: aiConfigQuery.data.mastery_gap_threshold ?? MASTERY.gap,
+    mastery_strong_threshold: aiConfigQuery.data.mastery_strong_threshold ?? MASTERY.strong,
     ai_auto_approve: aiConfigQuery.data.ai_auto_approve ?? false,
   });
 
@@ -118,7 +158,9 @@ export function AdminPage() {
         method: 'PATCH',
         body: JSON.stringify(dto),
       }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      qc.setQueryData(['admin', 'ai-config'], saved);
+      setAiForm(null);
       pushToast({ tone: 'success', title: 'Đã lưu cấu hình AI hệ thống' });
       void qc.invalidateQueries({ queryKey: ['admin', 'ai-config'] });
     },
@@ -174,14 +216,21 @@ export function AdminPage() {
             <Input name="name" label="Tên môn học" required placeholder="VD: Vật lý" />
             <Button type="submit" loading={createSubject.isPending}>Tạo môn học</Button>
           </form>
-          {subjects.isError && <p role="alert">Không thể tải môn học.</p>}
+          {subjects.isError ? <QueryError query={subjects} label="môn học" /> : subjects.isLoading ? <Skeleton className="h-32" /> : !subjects.data?.length && <p>Chưa có môn học.</p>}
           <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
             {subjects.data?.map(s => <li key={s.id} className="flex gap-4 p-4"><Badge tone="info">{s.code}</Badge>{s.name}</li>)}
           </ul>
         </section>
       )}
-      {tab === 'audit' && <Input label="Lọc theo hành động" placeholder="VD: USER_LOGIN" value={action}
-        onChange={e => { setAuditPage(1); setAction(e.target.value); }} />}
+      {tab === 'audit' && (
+        <>
+          <Input label="Lọc theo hành động" placeholder="Chọn hoặc nhập hành động" list="audit-actions" value={actionInput}
+            onChange={e => { setAuditPage(1); setActionInput(e.target.value); }} />
+          <datalist id="audit-actions">
+            {Array.from(new Set(Object.values(AUDIT_ACTION_LABELS))).map(label => <option key={label} value={label} />)}
+          </datalist>
+        </>
+      )}
       {tab === 'users' && (
         <div className="flex flex-wrap items-end gap-3">
           <Input label="Tìm người dùng" placeholder="Họ tên hoặc email" value={search} onChange={e => { setPage(1); setSearch(e.target.value); }} />
@@ -198,7 +247,7 @@ export function AdminPage() {
         </div>
       )}
       {tab === 'users' && (
-        usersQuery.isLoading ? (
+        usersQuery.isError ? <QueryError query={usersQuery} label="danh sách người dùng" /> : usersQuery.isLoading ? (
           <Skeleton className="h-48 w-full" />
         ) : (
           <DataTable
@@ -248,10 +297,12 @@ export function AdminPage() {
         </div>
       )}
       {tab === 'ai' && (
-        aiConfigQuery.isLoading || !effectiveAi ? (
+        aiConfigQuery.isError ? <QueryError query={aiConfigQuery} label="cấu hình AI" /> : aiConfigQuery.isLoading || !effectiveAi ? (
           <Skeleton className="h-48 w-full" />
         ) : (
           <form onSubmit={onSaveAi} className="max-w-xl space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-6">
+            <p className="text-sm text-slate-600">Bật hoặc tắt AI có hiệu lực ngay với lượt phân tích mới. Hạn mức, tự duyệt và ngưỡng mặc định áp dụng cho lớp tạo mới. Mô hình ngôn ngữ và độ ngẫu nhiên là cấu hình tham chiếu cho dịch vụ AI.</p>
+            <p className="text-xs text-slate-600">{effectiveAi.updatedAt ? 'Cập nhật gần nhất ' + formatVietnamDateTime(effectiveAi.updatedAt) + ' (giờ Việt Nam)' : 'Đang dùng cấu hình mặc định'}</p>
             <label className="flex items-center gap-2 text-sm font-medium text-[#0F172A]">
               <input
                 type="checkbox"
@@ -263,20 +314,20 @@ export function AdminPage() {
             </label>
 
             <Input
-              label="Mô hình LLM mặc định"
+              label="Mô hình ngôn ngữ mặc định"
               name="model"
               value={effectiveAi.model}
               onChange={(e) => setAiForm({ ...effectiveAi, model: e.target.value })}
             />
             <Input
-              label="Hạn mức gọi LLM mặc định / lớp / ngày"
+              label="Số lượt phân tích AI mỗi lớp mỗi ngày"
               type="number"
-              name="quota"
+              name="quota" min={1} max={1000} required
               value={effectiveAi.defaultDailyQuota}
               onChange={(e) => setAiForm({ ...effectiveAi, defaultDailyQuota: Number(e.target.value) })}
             />
             <Input
-              label="Temperature"
+              label="Độ ngẫu nhiên của câu trả lời"
               type="number"
               step="0.1"
               min="0"
@@ -303,7 +354,7 @@ export function AdminPage() {
       )}
 
       {tab === 'audit' && (
-        auditQuery.isLoading ? (
+        auditQuery.isError ? <QueryError query={auditQuery} label="nhật ký kiểm toán" /> : auditQuery.isLoading ? (
           <Skeleton className="h-48 w-full" />
         ) : (
           <div className="space-y-3">
@@ -312,26 +363,20 @@ export function AdminPage() {
               rowKey={(a) => String(a.id)}
               empty={<EmptyState title="Chưa có nhật ký" description="Chưa ghi nhận thao tác quản trị nào." />}
               columns={[
-                { key: 'time', header: 'Thời gian', render: (a) => <span className="font-mono-num text-xs">{formatDateTimeVi(a.createdAt)}</span> },
-                { key: 'action', header: 'Hành động', render: (a) => <Badge tone="info">{formatAuditActionLabel(a.action)}</Badge> },
-                {
-                  key: 'target',
-                  header: 'Đối tượng',
-                  render: (a) => (
-                    <span className="text-xs">
-                      {a.targetType === 'USER' ? 'Tài khoản người dùng' : a.targetType === 'CLASS' ? 'Lớp học' : 'Hệ thống'}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'meta',
-                  header: 'Chi tiết',
-                  render: (a) => (
-                    <span className="block max-w-xs truncate text-xs text-[#475569]">
-                      {a.metadata && a.metadata !== '{}' ? 'Đã ghi nhận thay đổi hệ thống' : '—'}
-                    </span>
-                  ),
-                },
+                { key: 'actor', header: 'Người thực hiện', render: a => <div>{a.actorName ?? 'Hệ thống'}<p className="text-xs">{a.actorEmail}</p></div> },
+                { key: 'action', header: 'Hành động', render: a => <Badge tone="info">{formatAuditActionLabel(a.action)}</Badge> },
+                { key: 'target', header: 'Đối tượng', render: a => (
+                  <div>
+                    <span>{targetNames[a.targetType] ?? 'Đối tượng khác'}</span>
+                    {a.targetType !== 'SYSTEM_CONFIG' && a.targetId && (
+                      <p className="font-mono-num text-xs text-slate-500" title={a.targetId}>
+                        {a.targetId.length > 14 ? `${a.targetId.slice(0, 8)}…` : a.targetId}
+                      </p>
+                    )}
+                  </div>
+                ) },
+                { key: 'time', header: 'Thời gian (VN)', render: a => formatVietnamDateTime(a.createdAt) },
+                { key: 'meta', header: 'Chi tiết', render: a => <span className="block max-w-xs whitespace-normal break-words text-xs">{summarize(a.meta ?? a.metadata)}</span> },
               ]}
             />
             <div className="flex items-center justify-between text-xs text-[#475569]">
@@ -365,7 +410,7 @@ export function AdminPage() {
         open={Boolean(confirmTarget)}
         onClose={() => setConfirmTarget(null)}
         title={confirmTarget?.status === 'ACTIVE' ? 'Khóa tài khoản người dùng?' : 'Mở khóa tài khoản?'}
-        description={`Xác nhận thay đổi trạng thái của ${confirmTarget?.email ?? ''}. Khi khóa, toàn bộ Refresh Token sẽ bị thu hồi ngay lập tức.`}
+        description={`Xác nhận thay đổi trạng thái của ${confirmTarget?.email ?? ''}. Khi khóa, tất cả phiên đăng nhập của tài khoản này sẽ kết thúc.`}
         confirmLabel={confirmTarget?.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa'}
         danger={confirmTarget?.status === 'ACTIVE'}
         loading={statusMut.isPending}

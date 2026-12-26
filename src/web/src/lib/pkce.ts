@@ -15,13 +15,7 @@ export async function createPkcePair(): Promise<{ codeVerifier: string; codeChal
   return { codeVerifier, codeChallenge };
 }
 
-export const formatDateTimeVi = (iso?: string | null): string => {
-  if (!iso) return '—';
-  return new Intl.DateTimeFormat('vi-VN', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-  }).format(new Date(iso));
-};
+export { formatVietnamDateTime as formatDateTimeVi, formatVietnamDateTime, formatVietnamDate } from './vietnamTime';
 
 export const formatScore = (val?: number | null): string => {
   if (val === null || val === undefined) return '—';

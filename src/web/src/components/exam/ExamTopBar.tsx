@@ -57,7 +57,7 @@ export function ExamTopBar({
 
           {isGraded && (
             <Badge tone={remainingViolations <= 1 ? 'danger' : 'neutral'}>
-              Vi phạm còn lại: <span className="font-mono-num">{remainingViolations}</span>
+              Còn {remainingViolations} điểm vi phạm
             </Badge>
           )}
 

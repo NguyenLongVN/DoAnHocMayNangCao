@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
@@ -5,6 +7,7 @@ using Modules.Classroom.Domain;
 using Npgsql;
 using Shared.Kernel.Contracts;
 using Shared.Kernel.Exceptions;
+using Shared.Kernel.Interactions;
 using Shared.Kernel.Results;
 
 namespace Modules.Classroom.Application;
@@ -30,7 +33,11 @@ public sealed record AssignmentQuestionInput(
     JsonElement? AcceptedAnswers,
     JsonElement? GradingRubric,
     string? Explanation,
-    decimal MaxPoints);
+    decimal MaxPoints,
+    string? SectionTitle = null,
+    string? SectionInstructions = null,
+    string? InteractionType = null,
+    JsonElement? InteractionConfig = null);
 
 public sealed record SyncAssignmentQuestionsRequest(List<AssignmentQuestionInput> Questions);
 
@@ -41,13 +48,14 @@ public sealed record SaveDraftAnswerInput(
     string? AttachmentKey,
     string? AttachmentMime,
     long? FileSizeBytes,
-    int ClientSeq);
+    int ClientSeq,
+    JsonElement? StructuredAnswer = null);
 
 public sealed record SaveAssignmentDraftRequest(int? RowVersion, List<SaveDraftAnswerInput> Answers);
 
 public sealed record SubmitAssignmentAnswersRequest(int? RowVersion, List<SaveDraftAnswerInput>? Answers);
 
-public sealed record GradeAnswerInput(Guid SubmissionAnswerId, decimal AwardedPoints, string? Feedback);
+public sealed record GradeAnswerInput(Guid SubmissionAnswerId, decimal? AwardedPoints, string? Feedback);
 
 public sealed record GradeSubmissionAnswersRequest(List<GradeAnswerInput> Answers, string? OverallFeedback, bool? PublishGrades);
 
@@ -100,7 +108,14 @@ internal sealed partial class MaterialAndAssignmentService
                 if (q.MaxPoints <= 0)
                     throw new BadRequestException($"Câu hỏi #{q.Position} phải có điểm lớn hơn 0.");
 
-                if (q.QuestionType is "SINGLE" or "MULTI" or "TRUE_FALSE")
+                var normType = QuestionInteractionTypes.Normalize(q.InteractionType, q.QuestionType);
+                if (QuestionInteractionTypes.IsInteractiveStructured(normType))
+                {
+                    var (_, cfgErr) = QuestionInteractionSupport.ValidateAndNormalizeConfig(normType, q.InteractionConfig);
+                    if (!string.IsNullOrEmpty(cfgErr))
+                        throw new BadRequestException($"Câu hỏi #{q.Position}: {cfgErr}");
+                }
+                else if (normType is QuestionInteractionTypes.SingleChoice or QuestionInteractionTypes.MultiChoice or QuestionInteractionTypes.TrueFalse)
                 {
                     var opts = DeserializeOptions(q.OptionsJson);
                     if (opts.Count < 2)
@@ -108,10 +123,10 @@ internal sealed partial class MaterialAndAssignmentService
                     var correctCount = opts.Count(o => o.IsCorrect);
                     if (correctCount == 0)
                         throw new BadRequestException($"Câu hỏi #{q.Position} chưa chọn đáp án đúng.");
-                    if (q.QuestionType is "SINGLE" or "TRUE_FALSE" && correctCount != 1)
+                    if (normType is QuestionInteractionTypes.SingleChoice or QuestionInteractionTypes.TrueFalse && correctCount != 1)
                         throw new BadRequestException($"Câu hỏi #{q.Position} chỉ được có đúng 1 đáp án đúng.");
                 }
-                else if (q.QuestionType == "SHORT")
+                else if (normType == QuestionInteractionTypes.ShortAnswer)
                 {
                     var accepted = ParseAcceptedAnswers(q.AcceptedAnswersJson);
                     if (accepted.Answers.Count == 0)
@@ -182,8 +197,9 @@ internal sealed partial class MaterialAndAssignmentService
         {
             myLatestSubs.TryGetValue(a.Id, out var mySub);
             var isExam = string.Equals(a.AssignmentType, "EXAM", StringComparison.OrdinalIgnoreCase);
-            var canSeeScore = !isExam && mySub is not null && mySub.Status == "GRADED" && mySub.GradesPublished && !mySub.NeedsManualGrading;
-            var studentStatus = isExam && mySub is not null && mySub.Status is "SUBMITTED" or "LATE" or "GRADED"
+            var canSeeScore = mySub != null && CanShowResult(a, mySub);
+            var studentStatus = mySub?.ScanStatus == "REJECTED" ? "REJECTED"
+                : isExam && mySub is not null && mySub.Status is "SUBMITTED" or "LATE" or "GRADED"
                 ? "SUBMITTED"
                 : mySub?.Status;
             return (object)new
@@ -194,7 +210,7 @@ internal sealed partial class MaterialAndAssignmentService
                 a.Title,
                 a.AssignmentType,
                 a.Description,
-                a.Instructions,
+                instructions = !isTeacher && IsBeforeOpening(a) ? null : a.Instructions,
                 a.MaxScore,
                 a.OpenAt,
                 a.DueAt,
@@ -216,6 +232,24 @@ internal sealed partial class MaterialAndAssignmentService
         }).ToList();
     }
 
+    private static bool CanShowResult(Assignment assignment, Submission submission) =>
+        submission.Status == "GRADED" && submission.ScanStatus == "CLEAN" &&
+        submission.GradesPublished && !submission.NeedsManualGrading &&
+        assignment.PublishGradesPolicy switch
+        {
+            "NEVER" => false,
+            "AFTER_CLOSE" => assignment.CloseAt <= DateTimeOffset.UtcNow || assignment.Status == "CLOSED",
+            _ => true
+        };
+
+    private static bool IsBeforeOpening(Assignment a) =>
+        a.AssignmentType == "EXAM" && a.OpenAt > DateTimeOffset.UtcNow;
+
+    private static object WaitingForExam(Assignment a) => new
+    {
+        assignment = new { a.Id, a.ClassId, a.AssignmentType, a.Title, a.Description, a.OpenAt, a.CloseAt, status = "NOT_OPENED" }
+    };
+
     public async Task<object> GetAssignmentDetailAsync(Guid assignmentId, Guid userId, CancellationToken ct)
     {
         var assignment = await db.Assignments.AsNoTracking()
@@ -227,6 +261,7 @@ internal sealed partial class MaterialAndAssignmentService
 
         if (!isTeacher && assignment.Status == "DRAFT")
             throw new ForbiddenException("Bài tập chưa được xuất bản.");
+        if (!isTeacher && IsBeforeOpening(assignment)) return WaitingForExam(assignment);
 
         var topics = await db.AssignmentTopics.AsNoTracking()
             .Where(t => t.AssignmentId == assignmentId)
@@ -240,6 +275,8 @@ internal sealed partial class MaterialAndAssignmentService
 
         var hasSubmissions = await db.Submissions.AsNoTracking()
             .AnyAsync(s => s.AssignmentId == assignmentId && s.Status != "DRAFT", ct);
+        var hasAnyWork = hasSubmissions || await db.Submissions.AsNoTracking()
+            .AnyAsync(s => s.AssignmentId == assignmentId, ct);
 
         var mappedQuestions = questions.Select(q => MapQuestionDto(q, includeSecrets: isTeacher)).ToList();
 
@@ -248,7 +285,7 @@ internal sealed partial class MaterialAndAssignmentService
             assignment,
             topics,
             questions = mappedQuestions,
-            hasSubmissions
+            hasSubmissions, hasAnyWork
         };
     }
 
@@ -275,7 +312,9 @@ internal sealed partial class MaterialAndAssignmentService
             .ToList();
 
         var bankMap = bankIds.Count > 0
-            ? (await questionBankReader.GetQuestionsByIdsAsync(bankIds, ct)).ToDictionary(x => x.Id)
+            ? (await questionBankReader.GetQuestionsByIdsAsync(assignment.CreatedBy,
+                await db.Classes.Where(c => c.Id == assignment.ClassId).Select(c => c.SubjectId).SingleAsync(ct),
+                bankIds, ct)).ToDictionary(x => x.Id)
             : new Dictionary<Guid, SnapshotSourceQuestion>();
 
         var existingQuestions = await db.AssignmentQuestions
@@ -294,6 +333,8 @@ internal sealed partial class MaterialAndAssignmentService
                 throw new BadRequestException($"Câu hỏi #{position} phải có điểm lớn hơn 0.");
 
             string qType;
+            string interactionType;
+            string? interactionConfigJson;
             string content;
             string? optionsJson;
             string? acceptedJson;
@@ -304,6 +345,8 @@ internal sealed partial class MaterialAndAssignmentService
             if (item.SourceQuestionId.HasValue && bankMap.TryGetValue(item.SourceQuestionId.Value, out var src))
             {
                 qType = src.Type;
+                interactionType = QuestionInteractionTypes.Normalize(src.InteractionType, src.Type);
+                interactionConfigJson = src.InteractionConfigJson;
                 content = src.Content;
                 optionsJson = src.Options.Count > 0
                     ? JsonSerializer.Serialize(src.Options.Select(o => new AssignmentQuestionOptionInput(
@@ -316,16 +359,33 @@ internal sealed partial class MaterialAndAssignmentService
             }
             else
             {
-                qType = item.QuestionType.Trim().ToUpperInvariant();
-                if (!ValidQuestionTypes.Contains(qType))
+                var rawQType = item.QuestionType.Trim().ToUpperInvariant();
+                interactionType = QuestionInteractionTypes.Normalize(item.InteractionType, rawQType);
+                if (!ValidQuestionTypes.Contains(rawQType) && !QuestionInteractionTypes.All.Contains(rawQType))
                     throw new BadRequestException($"Loại câu hỏi không hợp lệ: {item.QuestionType}");
                 if (string.IsNullOrWhiteSpace(item.Content))
                     throw new BadRequestException($"Câu hỏi #{position} thiếu nội dung.");
 
+                qType = interactionType switch
+                {
+                    QuestionInteractionTypes.TrueFalse => "TRUE_FALSE",
+                    QuestionInteractionTypes.Essay => "ESSAY",
+                    QuestionInteractionTypes.FileUpload => "FILE",
+                    _ => QuestionInteractionTypes.ToCoreQuestionType(interactionType)
+                };
+
                 content = item.Content.Trim();
                 explanation = item.Explanation?.Trim();
 
-                if (qType is "SINGLE" or "MULTI" or "TRUE_FALSE")
+                var rawCfg = item.InteractionConfig.HasValue && item.InteractionConfig.Value.ValueKind != JsonValueKind.Null
+                    ? item.InteractionConfig.Value.GetRawText()
+                    : null;
+                var (normalizedCfg, cfgErr) = QuestionInteractionSupport.ValidateAndNormalizeConfig(interactionType, rawCfg);
+                if (!string.IsNullOrEmpty(cfgErr))
+                    throw new BadRequestException($"Câu hỏi #{position}: {cfgErr}");
+                interactionConfigJson = normalizedCfg;
+
+                if (interactionType is QuestionInteractionTypes.SingleChoice or QuestionInteractionTypes.MultiChoice or QuestionInteractionTypes.TrueFalse)
                 {
                     var opts = (item.Options ?? []).Select((o, idx) => new AssignmentQuestionOptionInput(
                         string.IsNullOrWhiteSpace(o.Id) ? Guid.NewGuid().ToString() : o.Id,
@@ -352,11 +412,16 @@ internal sealed partial class MaterialAndAssignmentService
                     : null;
             }
 
+            var sectionTitle = string.IsNullOrWhiteSpace(item.SectionTitle) ? null : item.SectionTitle.Trim();
+            var sectionInstructions = string.IsNullOrWhiteSpace(item.SectionInstructions) ? null : item.SectionInstructions.Trim();
+
             if (item.Id.HasValue && existingById.TryGetValue(item.Id.Value, out var existing))
             {
                 keepIds.Add(existing.Id);
                 var changed = existing.Content != content ||
                               existing.QuestionType != qType ||
+                              existing.InteractionType != interactionType ||
+                              existing.InteractionConfig != interactionConfigJson ||
                               existing.OptionsJson != optionsJson ||
                               existing.AcceptedAnswersJson != acceptedJson ||
                               existing.MaxPoints != Math.Round(item.MaxPoints, 2);
@@ -365,11 +430,15 @@ internal sealed partial class MaterialAndAssignmentService
                 existing.TopicId = topicId;
                 existing.Position = position;
                 existing.QuestionType = qType;
+                existing.InteractionType = interactionType;
+                existing.InteractionConfig = interactionConfigJson;
                 existing.Content = content;
                 existing.OptionsJson = optionsJson;
                 existing.AcceptedAnswersJson = acceptedJson;
                 existing.GradingRubricJson = rubricJson;
                 existing.Explanation = explanation;
+                existing.SectionTitle = sectionTitle;
+                existing.SectionInstructions = sectionInstructions;
                 existing.MaxPoints = Math.Round(item.MaxPoints, 2);
                 existing.IsActive = true;
                 if (changed) existing.Version += 1;
@@ -385,11 +454,15 @@ internal sealed partial class MaterialAndAssignmentService
                     TopicId = topicId,
                     Position = position,
                     QuestionType = qType,
+                    InteractionType = interactionType,
+                    InteractionConfig = interactionConfigJson,
                     Content = content,
                     OptionsJson = optionsJson,
                     AcceptedAnswersJson = acceptedJson,
                     GradingRubricJson = rubricJson,
                     Explanation = explanation,
+                    SectionTitle = sectionTitle,
+                    SectionInstructions = sectionInstructions,
                     MaxPoints = Math.Round(item.MaxPoints, 2),
                     Version = 1,
                     IsActive = true,
@@ -427,18 +500,48 @@ internal sealed partial class MaterialAndAssignmentService
 
         if (assignment.Status == "DRAFT")
             throw new ForbiddenException("Bài tập chưa được xuất bản.");
+        if (IsBeforeOpening(assignment)) return WaitingForExam(assignment);
 
         var questions = await db.AssignmentQuestions.AsNoTracking()
             .Where(q => q.AssignmentId == assignmentId && q.IsActive)
             .OrderBy(q => q.Position)
             .ToListAsync(ct);
 
+        if (assignment.ShuffleQuestions && questions.Count > 1)
+        {
+            var qRng = CreateDeterministicRandom($"{assignmentId}:{studentId}:q");
+            var sectionOrder = new List<string>();
+            var buckets = new Dictionary<string, List<AssignmentQuestion>>(StringComparer.Ordinal);
+            foreach (var q in questions)
+            {
+                var key = q.SectionTitle?.Trim() ?? string.Empty;
+                if (!buckets.TryGetValue(key, out var list))
+                {
+                    list = [];
+                    buckets[key] = list;
+                    sectionOrder.Add(key);
+                }
+                list.Add(q);
+            }
+
+            var shuffledQuestions = new List<AssignmentQuestion>(questions.Count);
+            foreach (var key in sectionOrder)
+            {
+                var list = buckets[key];
+                FisherYatesShuffle(list, qRng);
+                shuffledQuestions.AddRange(list);
+            }
+            questions = shuffledQuestions;
+        }
+
         var submissions = await db.Submissions.AsNoTracking()
             .Where(s => s.AssignmentId == assignmentId && s.StudentId == studentId)
             .OrderByDescending(s => s.Version)
             .ToListAsync(ct);
 
-        var questionPos = questions.ToDictionary(q => q.Id, q => q.Position);
+        var questionPos = questions
+            .Select((q, idx) => (q.Id, Order: idx))
+            .ToDictionary(x => x.Id, x => x.Order);
         var subIds = submissions.Select(s => s.Id).ToList();
         var answersBySub = subIds.Count > 0
             ? (await db.SubmissionAnswers.AsNoTracking()
@@ -452,16 +555,18 @@ internal sealed partial class MaterialAndAssignmentService
                           .ToList())
             : new Dictionary<Guid, List<SubmissionAnswer>>();
 
+        var readOnly = await db.Classes.AnyAsync(c => c.Id == assignment.ClassId && c.Status == "ARCHIVED", ct);
         var isExam = string.Equals(assignment.AssignmentType, "EXAM", StringComparison.OrdinalIgnoreCase);
         var draft = submissions.FirstOrDefault(s => s.Status == "DRAFT");
         var submitted = submissions.Where(s => s.Status != "DRAFT").ToList();
         var latestSubmitted = submitted.FirstOrDefault();
 
-        if (isExam && submitted.Count > 0)
+        if (isExam && latestSubmitted != null && !CanShowResult(assignment, latestSubmitted))
         {
             return new
             {
                 assignment,
+                readOnly,
                 hasSubmitted = true,
                 submittedAt = latestSubmitted?.SubmittedAt,
                 questions = Array.Empty<object>(),
@@ -470,18 +575,22 @@ internal sealed partial class MaterialAndAssignmentService
             };
         }
 
-        var allowShowAnswers = !isExam &&
-                               assignment.ShowCorrectAnswers &&
-                               latestSubmitted is not null &&
-                               latestSubmitted.Status == "GRADED" &&
-                               latestSubmitted.GradesPublished &&
-                               !latestSubmitted.NeedsManualGrading;
+        var allowShowAnswers = assignment.ShowCorrectAnswers && latestSubmitted != null
+            && CanShowResult(assignment, latestSubmitted);
 
-        var mappedQuestions = questions.Select(q => MapQuestionDto(q, includeSecrets: allowShowAnswers)).ToList();
+        var mappedQuestions = questions.Select((q, idx) =>
+        {
+            var optRng = assignment.ShuffleOptions
+                ? CreateDeterministicRandom($"{assignmentId}:{studentId}:{q.Id}:opt")
+                : null;
+            var interactionRng = CreateDeterministicRandom($"{assignmentId}:{studentId}:{q.Id}:inter");
+            return MapQuestionDto(q, includeSecrets: allowShowAnswers, displayPosition: idx + 1, optionShuffleRng: optRng, interactionShuffleRng: interactionRng);
+        }).ToList();
 
         return new
         {
             assignment,
+            readOnly,
             hasSubmitted = submitted.Count > 0,
             submittedAt = latestSubmitted?.SubmittedAt,
             questions = mappedQuestions,
@@ -497,7 +606,7 @@ internal sealed partial class MaterialAndAssignmentService
                 },
             submittedVersions = submitted.Select(s =>
             {
-                var allowScore = s.Status == "GRADED" && s.GradesPublished && !s.NeedsManualGrading;
+                var allowScore = CanShowResult(assignment, s);
                 return new
                 {
                     s.Id,
@@ -505,7 +614,7 @@ internal sealed partial class MaterialAndAssignmentService
                     s.Status,
                     s.IsLate,
                     s.NeedsManualGrading,
-                    s.GradesPublished,
+                    gradesPublished = allowScore,
                     score = allowScore ? s.Score : null,
                     feedback = allowScore ? s.Feedback : null,
                     s.TextContent,
@@ -692,7 +801,26 @@ internal sealed partial class MaterialAndAssignmentService
                 db.SubmissionAnswers.Add(ans);
             }
 
-            if (q.QuestionType is "SINGLE" or "MULTI" or "TRUE_FALSE" or "SHORT")
+            if (ans.AttachmentKey is { Length: > 0 } key)
+            {
+                var meta = await CheckSubmissionFileAsync(assignment.ClassId, key, ct);
+                ans.FileSizeBytes = meta.ContentLength;
+                ans.AttachmentMime = meta.ContentType;
+            }
+
+            var normType = QuestionInteractionTypes.Normalize(q.InteractionType, q.QuestionType);
+            if (QuestionInteractionTypes.IsInteractiveStructured(normType))
+            {
+                var (_, isCorrect, points) = QuestionInteractionSupport.GradeStructuredAnswer(
+                    normType, q.MaxPoints, q.InteractionConfig, ans.StructuredAnswer);
+                ans.GradingStatus = "AUTO_GRADED";
+                ans.IsCorrect = isCorrect;
+                ans.AwardedPoints = points ?? 0m;
+                ans.GradedAt = now;
+                autoSum += ans.AwardedPoints.Value;
+            }
+            else if (!QuestionInteractionTypes.IsManualOnly(normType, q.QuestionType)
+                     && q.QuestionType is "SINGLE" or "MULTI" or "TRUE_FALSE" or "SHORT")
             {
                 var (isCorrect, points) = AutoGradeAnswer(q, ans);
                 ans.GradingStatus = "AUTO_GRADED";
@@ -726,7 +854,7 @@ internal sealed partial class MaterialAndAssignmentService
             submission.Status = "GRADED";
             submission.Score = Math.Round(autoSum, 2);
             submission.GradedAt = now;
-            submission.GradesPublished = string.Equals(assignment.PublishGradesPolicy, "AFTER_GRADING", StringComparison.OrdinalIgnoreCase);
+            submission.GradesPublished = assignment.PublishGradesPolicy is "AFTER_GRADING" or "IMMEDIATE" or "AFTER_CLOSE";
         }
 
         await db.SaveChangesAsync(ct);
@@ -743,7 +871,7 @@ internal sealed partial class MaterialAndAssignmentService
             }
         }
 
-        var allowScore = !isExam && submission.Status == "GRADED" && submission.GradesPublished && !submission.NeedsManualGrading;
+        var allowScore = CanShowResult(assignment, submission);
         return new
         {
             submission.Id,
@@ -752,7 +880,7 @@ internal sealed partial class MaterialAndAssignmentService
             status = isExam ? "SUBMITTED" : submission.Status,
             submission.IsLate,
             needsManualGrading = isExam ? false : submission.NeedsManualGrading,
-            gradesPublished = isExam ? false : submission.GradesPublished,
+            gradesPublished = allowScore,
             score = allowScore ? submission.Score : null,
             submission.SubmittedAt
         };
@@ -835,11 +963,19 @@ internal sealed partial class MaterialAndAssignmentService
                         sub.Score,
                         sub.Feedback,
                         sub.TextContent,
-                        sub.AttachmentKey,
+                        fileName = SubmissionFileName(sub.AttachmentKey),
+                        sub.FileSizeBytes,
                         sub.ScanStatus,
                         sub.SubmittedAt,
                         sub.GradedAt,
-                        answers = answersBySub.GetValueOrDefault(sub.Id, [])
+                        answers = answersBySub.GetValueOrDefault(sub.Id, []).Select(a => new
+                        {
+                            a.Id, a.SubmissionId, a.AssignmentQuestionId, a.QuestionVersion, a.QuestionTypeSnapshot,
+                            a.ContentSnapshot, a.OptionsSnapshot, a.MaxPointsSnapshot, a.SelectedOptionIdsJson, a.ClientSeq,
+                            a.TextAnswer, structuredAnswer = ParseJsonElementOrNull(a.StructuredAnswer), fileName = SubmissionFileName(a.AttachmentKey), a.FileSizeBytes,
+                            a.AttachmentMime, a.GradingStatus, a.AwardedPoints, a.IsCorrect, a.Feedback,
+                            a.GradedAt, a.GradedBy, a.UpdatedAt
+                        })
                     }
             };
         }).ToList();
@@ -858,6 +994,43 @@ internal sealed partial class MaterialAndAssignmentService
             },
             students = studentRows
         };
+    }
+
+    private static string? SubmissionFileName(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) return null;
+        var name = Path.GetFileName(key);
+        return name.Length > 33 && name[32] == '-' ? name[33..] : $"Bài nộp{Path.GetExtension(name)}";
+    }
+
+    private async Task<StoredObjectMetadata> CheckSubmissionFileAsync(Guid classId, string key, CancellationToken ct)
+    {
+        if (!key.StartsWith($"uploads/{classId}/submission/", StringComparison.Ordinal)
+            || key.Contains("..") || key.Contains('\\'))
+            throw new ForbiddenException("Tệp không thuộc lớp này.");
+        var meta = await storage.HeadObjectAsync(key, ct);
+        if (!meta.Exists) throw new NotFoundException("Không tìm thấy tệp bài nộp.");
+        if (meta.ContentLength > MaxSubmissionBytes ||
+            !MagicBytesScanJob.IsAllowedMagicBytes(await storage.ReadHeaderBytesAsync(key, ct: ct), meta.ContentType))
+            throw new ForbiddenException("Tệp chưa đạt kiểm tra an toàn.");
+        return meta;
+    }
+
+    public async Task<object> DownloadSubmissionAsync(Guid submissionId, Guid? answerId, CancellationToken ct)
+    {
+        var sub = await db.Submissions.AsNoTracking().SingleOrDefaultAsync(s => s.Id == submissionId, ct)
+            ?? throw new NotFoundException("Không tìm thấy bài nộp.");
+        if (sub.Status == "DRAFT" || sub.ScanStatus != "CLEAN")
+            throw new ForbiddenException("Bài nộp chưa đạt kiểm tra an toàn.");
+        var key = answerId.HasValue
+            ? await db.SubmissionAnswers.Where(a => a.SubmissionId == submissionId && a.Id == answerId)
+                .Select(a => a.AttachmentKey).SingleOrDefaultAsync(ct)
+            : sub.AttachmentKey;
+        if (string.IsNullOrWhiteSpace(key)) throw new NotFoundException("Không tìm thấy tệp bài nộp.");
+        var classId = await db.Assignments.Where(a => a.Id == sub.AssignmentId).Select(a => a.ClassId).SingleAsync(ct);
+        var meta = await CheckSubmissionFileAsync(classId, key, ct);
+        var url = await storage.CreatePresignedDownloadUrlAsync(key, TimeSpan.FromMinutes(5), ct);
+        return new { url, fileName = SubmissionFileName(key), fileSizeBytes = meta.ContentLength, sub.ScanStatus };
     }
 
     public async Task<object> GradeSubmissionAnswersAsync(
@@ -879,17 +1052,20 @@ internal sealed partial class MaterialAndAssignmentService
             .Where(a => a.SubmissionId == submissionId)
             .ToListAsync(ct);
 
+        if (answers.Count == 0)
+            throw new BadRequestException("Bài nộp này cần nhập điểm tổng.");
+
         var now = DateTimeOffset.UtcNow;
         var inputMap = (req.Answers ?? []).ToDictionary(x => x.SubmissionAnswerId);
 
         foreach (var ans in answers)
         {
-            if (inputMap.TryGetValue(ans.Id, out var g))
+            if (inputMap.TryGetValue(ans.Id, out var g) && g.AwardedPoints.HasValue)
             {
                 if (g.AwardedPoints < 0 || g.AwardedPoints > ans.MaxPointsSnapshot)
                     throw new BadRequestException($"Điểm câu hỏi phải nằm trong [0, {ans.MaxPointsSnapshot}].");
 
-                ans.AwardedPoints = Math.Round(g.AwardedPoints, 2);
+                ans.AwardedPoints = Math.Round(g.AwardedPoints.Value, 2);
                 ans.Feedback = g.Feedback?.Trim();
                 ans.GradingStatus = "GRADED";
                 ans.IsCorrect = ans.AwardedPoints == ans.MaxPointsSnapshot;
@@ -899,7 +1075,10 @@ internal sealed partial class MaterialAndAssignmentService
             }
         }
 
-        var stillNeedsManual = answers.Any(a => a.GradingStatus is "PENDING" or "NEEDS_MANUAL");
+        var missing = answers.Count(a => a.AwardedPoints == null || a.GradingStatus is "PENDING" or "NEEDS_MANUAL");
+        var stillNeedsManual = missing > 0;
+        if (stillNeedsManual && req.PublishGrades != false)
+            throw new BusinessRuleException($"Còn {missing} câu chưa nhập điểm.");
         var totalScore = Math.Round(answers.Sum(a => a.AwardedPoints ?? 0m), 2);
         if (totalScore > assignment.MaxScore)
             totalScore = assignment.MaxScore;
@@ -1006,6 +1185,9 @@ internal sealed partial class MaterialAndAssignmentService
             var selectedJson = item.SelectedOptionIds is { Count: > 0 }
                 ? JsonSerializer.Serialize(item.SelectedOptionIds, CamelJsonOptions)
                 : null;
+            var structuredJson = item.StructuredAnswer.HasValue && item.StructuredAnswer.Value.ValueKind != JsonValueKind.Null
+                ? item.StructuredAnswer.Value.GetRawText()
+                : null;
 
             if (existingAnswers.TryGetValue(q.Id, out var existing))
             {
@@ -1016,6 +1198,7 @@ internal sealed partial class MaterialAndAssignmentService
                 existing.ClientSeq = item.ClientSeq;
                 existing.SelectedOptionIdsJson = selectedJson;
                 existing.TextAnswer = item.TextAnswer;
+                existing.StructuredAnswer = structuredJson;
                 existing.AttachmentKey = item.AttachmentKey;
                 existing.AttachmentMime = item.AttachmentMime;
                 existing.FileSizeBytes = item.FileSizeBytes;
@@ -1039,6 +1222,7 @@ internal sealed partial class MaterialAndAssignmentService
                     MaxPointsSnapshot = q.MaxPoints,
                     SelectedOptionIdsJson = selectedJson,
                     TextAnswer = item.TextAnswer,
+                    StructuredAnswer = structuredJson,
                     AttachmentKey = item.AttachmentKey,
                     AttachmentMime = item.AttachmentMime,
                     FileSizeBytes = item.FileSizeBytes,
@@ -1154,17 +1338,55 @@ internal sealed partial class MaterialAndAssignmentService
         return new([], false, true);
     }
 
-    private static object MapQuestionDto(AssignmentQuestion q, bool includeSecrets)
+    private static object MapQuestionDto(
+        AssignmentQuestion q,
+        bool includeSecrets,
+        int? displayPosition = null,
+        Random? optionShuffleRng = null,
+        Random? interactionShuffleRng = null)
     {
         var opts = DeserializeOptions(q.OptionsJson);
+        if (q.QuestionType is "SINGLE" or "MULTI" or "TRUE_FALSE" && opts.Count > 1)
+        {
+            if (IsTrueFalseOptionSet(opts))
+            {
+                opts = opts
+                    .OrderBy(o => o.Content.Trim().Equals("Đúng", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                    .Select((o, idx) => o with { Label = ((char)('A' + idx)).ToString(), Position = idx + 1 })
+                    .ToList();
+            }
+            else if (optionShuffleRng is not null)
+            {
+                FisherYatesShuffle(opts, optionShuffleRng);
+                opts = opts
+                    .Select((o, idx) => o with { Label = ((char)('A' + idx)).ToString(), Position = idx + 1 })
+                    .ToList();
+            }
+        }
+
+        var interactionType = QuestionInteractionTypes.Normalize(q.InteractionType, q.QuestionType);
+        JsonElement? interactionConfigEl;
+        if (includeSecrets)
+        {
+            interactionConfigEl = ParseJsonElementOrNull(q.InteractionConfig);
+        }
+        else
+        {
+            var (pubCfg, _) = QuestionInteractionSupport.BuildPublicAndAnswerSnapshots(
+                interactionType, q.InteractionConfig, interactionShuffleRng);
+            interactionConfigEl = ParseJsonElementOrNull(pubCfg);
+        }
+
         return new
         {
             q.Id,
             q.AssignmentId,
             q.SourceQuestionId,
             q.TopicId,
-            q.Position,
+            position = displayPosition ?? q.Position,
             q.QuestionType,
+            interactionType,
+            interactionConfig = interactionConfigEl,
             q.Content,
             q.MaxPoints,
             q.Version,
@@ -1177,8 +1399,41 @@ internal sealed partial class MaterialAndAssignmentService
             gradingRubric = includeSecrets && !string.IsNullOrWhiteSpace(q.GradingRubricJson)
                 ? JsonSerializer.Deserialize<JsonElement>(q.GradingRubricJson)
                 : (JsonElement?)null,
-            explanation = includeSecrets ? q.Explanation : null
+            explanation = includeSecrets ? q.Explanation : null,
+            q.SectionTitle,
+            q.SectionInstructions
         };
+    }
+
+    private static JsonElement? ParseJsonElementOrNull(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        try { return JsonDocument.Parse(raw).RootElement; }
+        catch { return null; }
+    }
+
+    private static bool IsTrueFalseOptionSet(IReadOnlyList<AssignmentQuestionOptionInput> opts)
+    {
+        if (opts.Count != 2) return false;
+        var a = opts[0].Content.Trim();
+        var b = opts[1].Content.Trim();
+        return (string.Equals(a, "Đúng", StringComparison.OrdinalIgnoreCase) && string.Equals(b, "Sai", StringComparison.OrdinalIgnoreCase))
+            || (string.Equals(a, "Sai", StringComparison.OrdinalIgnoreCase) && string.Equals(b, "Đúng", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static Random CreateDeterministicRandom(string seedInput)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(seedInput));
+        return new Random(BitConverter.ToInt32(hash, 0));
+    }
+
+    private static void FisherYatesShuffle<T>(IList<T> list, Random rng)
+    {
+        for (var i = list.Count - 1; i > 0; i--)
+        {
+            var j = rng.Next(i + 1);
+            (list[i], list[j]) = (list[j], list[i]);
+        }
     }
 
     private async Task AcquireStudentExamLockAsync(Guid assignmentId, Guid studentId, CancellationToken ct)
@@ -1200,6 +1455,7 @@ internal sealed partial class MaterialAndAssignmentService
             a.MaxPointsSnapshot,
             selectedOptionIds = DeserializeStringList(a.SelectedOptionIdsJson),
             a.TextAnswer,
+            structuredAnswer = ParseJsonElementOrNull(a.StructuredAnswer),
             a.AttachmentKey,
             a.AttachmentMime,
             a.FileSizeBytes,

@@ -120,7 +120,7 @@ it('saves manual approval with the current version and preserves other settings'
   expect(toggle).not.toBeChecked();
   fireEvent.click(toggle);
   expect(screen.getByText('Đang bật duyệt thủ công')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: /Lưu cài đặt/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Lưu thay đổi/ }));
   await waitFor(() => expect(request).toHaveBeenCalledWith('/api/v1/classes/c1', expect.objectContaining({ method: 'PATCH' })));
   const call = request.mock.calls.find(([path]) => path === '/api/v1/classes/c1');
   expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({

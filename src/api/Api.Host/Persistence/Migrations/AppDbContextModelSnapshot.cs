@@ -501,6 +501,18 @@ namespace Api.Host.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("show_correct_answers");
 
+                    b.Property<bool>("ShuffleOptions")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("shuffle_options");
+
+                    b.Property<bool>("ShuffleQuestions")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("shuffle_questions");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -568,6 +580,15 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("grading_rubric_json");
 
+                    b.Property<string>("InteractionConfig")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("interaction_config");
+
+                    b.Property<string>("InteractionType")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("interaction_type");
+
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -601,6 +622,15 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(1)
                         .HasColumnName("row_version");
+
+                    b.Property<string>("SectionInstructions")
+                        .HasColumnType("text")
+                        .HasColumnName("section_instructions");
+
+                    b.Property<string>("SectionTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("section_title");
 
                     b.Property<Guid?>("SourceQuestionId")
                         .HasColumnType("uuid")
@@ -1226,6 +1256,10 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("selected_option_ids_json");
 
+                    b.Property<string>("StructuredAnswer")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("structured_answer");
+
                     b.Property<Guid>("SubmissionId")
                         .HasColumnType("uuid")
                         .HasColumnName("submission_id");
@@ -1311,6 +1345,10 @@ namespace Api.Host.Persistence.Migrations
                         .HasDefaultValue("PENDING")
                         .HasColumnName("status");
 
+                    b.Property<string>("StructuredAnswer")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("structured_answer");
+
                     b.Property<string>("TextAnswer")
                         .HasColumnType("text")
                         .HasColumnName("text_answer");
@@ -1358,6 +1396,10 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("content_snapshot");
 
+                    b.Property<string>("CorrectInteractionAnswer")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("correct_interaction_answer");
+
                     b.Property<Guid[]>("CorrectOptionIds")
                         .HasColumnType("uuid[]")
                         .HasColumnName("correct_option_ids");
@@ -1369,6 +1411,15 @@ namespace Api.Host.Persistence.Migrations
                     b.Property<string>("GradingRubric")
                         .HasColumnType("jsonb")
                         .HasColumnName("grading_rubric");
+
+                    b.Property<string>("InteractionConfig")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("interaction_config");
+
+                    b.Property<string>("InteractionType")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("interaction_type");
 
                     b.Property<decimal>("MaxPoints")
                         .HasPrecision(6, 2)
@@ -1524,6 +1575,14 @@ namespace Api.Host.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("InteractionConfig")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("interaction_config");
+
+                    b.Property<string>("InteractionType")
+                        .HasColumnType("text")
+                        .HasColumnName("interaction_type");
 
                     b.Property<decimal>("MaxPoints")
                         .HasPrecision(6, 2)
@@ -1856,6 +1915,15 @@ namespace Api.Host.Persistence.Migrations
                     b.Property<int>("Position")
                         .HasColumnType("integer")
                         .HasColumnName("position");
+
+                    b.Property<string>("SectionInstructions")
+                        .HasColumnType("text")
+                        .HasColumnName("section_instructions");
+
+                    b.Property<string>("SectionTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("section_title");
 
                     b.HasKey("QuizId", "QuestionId")
                         .HasName("pk_quiz_questions");
@@ -2283,6 +2351,15 @@ namespace Api.Host.Persistence.Migrations
                     b.Property<string>("GradingRubric")
                         .HasColumnType("jsonb")
                         .HasColumnName("grading_rubric");
+
+                    b.Property<string>("InteractionConfig")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("interaction_config");
+
+                    b.Property<string>("InteractionType")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("interaction_type");
 
                     b.Property<int>("RowVersion")
                         .IsConcurrencyToken()

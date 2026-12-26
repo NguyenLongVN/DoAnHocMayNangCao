@@ -6,6 +6,7 @@ export interface DashboardOverviewSummary {
   totalStudents: number;
   submittedStudents: number;
   submissionRate: number;
+  gradedAttempts?: number;
   avgScore: number;
   medianScore: number;
   avgDurationSeconds: number;
@@ -39,7 +40,7 @@ export function DashboardKpiCards({
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
         <div className="flex items-center justify-between text-xs font-medium text-[#64748B]">
-          <span>Tỷ lệ hoàn thành bài thi</span>
+          <span>Học sinh đã tham gia kiểm tra</span>
           <Users className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
         </div>
         <p className="mt-2 font-mono-num text-2xl font-bold text-[#0F172A]">
@@ -54,19 +55,19 @@ export function DashboardKpiCards({
       </div>
 
       <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
-        <p className="text-xs font-medium text-[#64748B]">Điểm trung bình (Mean)</p>
+        <p className="text-xs font-medium text-[#64748B]">Điểm trung bình (thang 10)</p>
         <p className="mt-2 font-mono-num text-2xl font-bold text-[#1D4ED8]">
-          {formatScore(overview?.avgScore ?? 0)}
+          {overview?.gradedAttempts === 0 ? '—' : formatScore(overview?.avgScore ?? 0)}
         </p>
-        <p className="mt-1 text-xs text-[#64748B]">Tính trên các bài decision = VALID</p>
+        <p className="mt-1 text-xs text-[#64748B]">Các lượt hợp lệ đã chấm xong</p>
       </div>
 
       <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
-        <p className="text-xs font-medium text-[#64748B]">Điểm trung vị (Median)</p>
+        <p className="text-xs font-medium text-[#64748B]">Trung vị (thang 10)</p>
         <p className="mt-2 font-mono-num text-2xl font-bold text-[#0F172A]">
-          {formatScore(overview?.medianScore ?? 0)}
+          {overview?.gradedAttempts === 0 ? '—' : formatScore(overview?.medianScore ?? 0)}
         </p>
-        <p className="mt-1 text-xs text-[#64748B]">Ít bị nhiễu bởi điểm ngoại lai</p>
+        <p className="mt-1 text-xs text-[#64748B]">Mức điểm ở giữa dãy điểm đã sắp xếp</p>
       </div>
 
       <div className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
@@ -75,7 +76,7 @@ export function DashboardKpiCards({
           <Clock className="h-4 w-4 text-[#047857]" aria-hidden="true" />
         </div>
         <p className="mt-2 font-mono-num text-2xl font-bold text-[#0F172A]">
-          {formatDurationMmSs(overview?.avgDurationSeconds ?? 0)}
+          {overview?.gradedAttempts === 0 ? '—' : formatDurationMmSs(overview?.avgDurationSeconds ?? 0)}
         </p>
         <p className="mt-1 text-xs text-[#64748B]">Từ lúc bắt đầu đến khi nộp</p>
       </div>

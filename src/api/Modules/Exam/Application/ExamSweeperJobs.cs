@@ -16,6 +16,9 @@ public sealed class ExamSweeperJobs(
         if (attempt is null || attempt.Status != "IN_PROGRESS")
             return;
 
+        var quiz = await db.Quizzes.AsNoTracking().SingleAsync(q => q.Id == attempt.QuizId);
+        if (DateTimeOffset.UtcNow < ExamService.GetEffectiveDeadline(attempt, quiz)) return;
+
         await submissionContract.SubmitAttemptInternalAsync(attemptId, "TIMEOUT");
         await FlagIfOwnerLockedAsync(attemptId, attempt.StudentId);
     }
@@ -24,15 +27,15 @@ public sealed class ExamSweeperJobs(
     {
         var cutoff = DateTimeOffset.UtcNow.AddSeconds(-5);
         var overdue = await db.QuizAttempts.AsNoTracking()
-            .Where(a => a.Status == "IN_PROGRESS" && a.DeadlineAt <= cutoff)
+            .Where(a => a.Status == "IN_PROGRESS" && a.DeadlineAt <= cutoff
+                && (!a.ReopenedUntil.HasValue || a.ReopenedUntil <= cutoff))
             .Select(a => new { a.Id, a.StudentId })
             .Take(100)
             .ToListAsync();
 
         foreach (var item in overdue)
         {
-            await submissionContract.SubmitAttemptInternalAsync(item.Id, "TIMEOUT");
-            await FlagIfOwnerLockedAsync(item.Id, item.StudentId);
+            await AutoSubmitAttemptAsync(item.Id);
         }
 
         // Section 5.2: record HEARTBEAT_LOST (weight = 0) if active attempt silent > 60s
@@ -60,14 +63,13 @@ public sealed class ExamSweeperJobs(
         if (closedStrictQuizIds.Count > 0)
         {
             var attemptsToClose = await db.QuizAttempts.AsNoTracking()
-                .Where(a => a.Status == "IN_PROGRESS" && closedStrictQuizIds.Contains(a.QuizId))
+                .Where(a => a.AttemptMode == "GRADED" && a.Status == "IN_PROGRESS" && closedStrictQuizIds.Contains(a.QuizId))
                 .Select(a => new { a.Id, a.StudentId })
                 .ToListAsync();
 
             foreach (var item in attemptsToClose)
             {
-                await submissionContract.SubmitAttemptInternalAsync(item.Id, "TIMEOUT");
-                await FlagIfOwnerLockedAsync(item.Id, item.StudentId);
+                await AutoSubmitAttemptAsync(item.Id);
             }
         }
     }
@@ -95,6 +97,7 @@ public sealed class ExamSweeperJobs(
                 'ACTIVE'
             FROM quiz_attempts qa
             WHERE qa.status = 'IN_PROGRESS'
+              AND qa.attempt_mode = 'GRADED'
               AND qa.deadline_at > now()
               AND COALESCE(qa.last_heartbeat_at, qa.started_at) < now() - interval '60 seconds'
             ON CONFLICT (attempt_id, event_uid) DO NOTHING;

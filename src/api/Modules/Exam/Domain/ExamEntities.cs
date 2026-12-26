@@ -1,6 +1,11 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Shared.Kernel.Domain;
 
 namespace Modules.Exam.Domain;
+
+public sealed record MatrixCellInput(Guid TopicId, short Difficulty, int Count, decimal PointsPerQuestion);
 
 public sealed class Quiz : BaseEntity, IConcurrencyAware
 {
@@ -9,7 +14,12 @@ public sealed class Quiz : BaseEntity, IConcurrencyAware
     public string Title { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string SelectionMode { get; set; } = "MANUAL"; // MANUAL | MATRIX
-    public string? Matrix { get; set; } // jsonb
+    internal static readonly JsonSerializerOptions MatrixJson = new(JsonSerializerDefaults.Web);
+    [JsonIgnore]
+    public string? Matrix { get; set; } // Stored JSONB may contain legacy PascalCase fields.
+    [NotMapped, JsonPropertyName("matrix")]
+    public List<MatrixCellInput>? MatrixCells => string.IsNullOrWhiteSpace(Matrix)
+        ? null : JsonSerializer.Deserialize<List<MatrixCellInput>>(Matrix, MatrixJson);
     public decimal MaxScore { get; set; } = 10m;
     public int DurationMinutes { get; set; }
     public int MaxAttempts { get; set; } = 1;
@@ -32,6 +42,8 @@ public sealed class QuizQuestion
     public Guid QuestionId { get; set; }
     public int Position { get; set; }
     public decimal MaxPoints { get; set; } = 1.00m;
+    public string? SectionTitle { get; set; }
+    public string? SectionInstructions { get; set; }
 }
 
 public sealed class QuizAttempt : BaseEntity
@@ -64,10 +76,13 @@ public sealed class AttemptQuestionSnapshot
     public Guid SourceQuestionId { get; set; }
     public int Position { get; set; }
     public string Type { get; set; } = "SINGLE";
+    public string? InteractionType { get; set; }
+    public string? InteractionConfig { get; set; } // jsonb (public display only)
     public string ContentSnapshot { get; set; } = string.Empty;
     public string OptionsSnapshot { get; set; } = "[]"; // jsonb
     public decimal MaxPoints { get; set; }
     public Guid[]? CorrectOptionIds { get; set; } // uuid[]
+    public string? CorrectInteractionAnswer { get; set; } // jsonb (server-only answer key)
     public string? AcceptedAnswers { get; set; } // jsonb
     public string? GradingRubric { get; set; } // jsonb
     public string? Explanation { get; set; }
@@ -81,6 +96,7 @@ public sealed class AttemptAnswer
     public Guid SnapshotId { get; set; }
     public Guid[]? SelectedOptionIds { get; set; } // uuid[]
     public string? TextAnswer { get; set; }
+    public string? StructuredAnswer { get; set; } // jsonb
     public string Status { get; set; } = "PENDING"; // PENDING | GRADED | NEEDS_MANUAL
     public int ClientSeq { get; set; }
     public decimal? AwardedPoints { get; set; }
@@ -121,4 +137,6 @@ public sealed class PublicAttemptQuestionView
     public string ContentSnapshot { get; init; } = string.Empty;
     public string OptionsSnapshot { get; init; } = "[]";
     public decimal MaxPoints { get; init; }
+    public string? InteractionType { get; init; }
+    public string? InteractionConfig { get; init; }
 }

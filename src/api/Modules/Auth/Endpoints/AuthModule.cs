@@ -23,17 +23,13 @@ public sealed record GoogleCallbackRequest(string Code, string State, string Cod
 public sealed record DevLoginRequest(string Email, string? FullName, string? SysRole, string? GoogleSub);
 public sealed record UpdateProfileRequest(string FullName, string? AvatarUrl, string? Email = null, string? GoogleSub = null, string? SysRole = null);
 public sealed record UpdateUserStatusRequest(string Status);
-public sealed record AiSystemConfigDto(bool Enabled, string Model, int DefaultDailyQuota, double Temperature,
-    [property: System.Text.Json.Serialization.JsonPropertyName("mastery_gap_threshold")] double Gap = 0.50,
-    [property: System.Text.Json.Serialization.JsonPropertyName("mastery_strong_threshold")] double Strong = 0.80,
-    [property: System.Text.Json.Serialization.JsonPropertyName("ai_auto_approve")] bool AutoApprove = false);
-
 public static class AuthModule
 {
     private const string RefreshCookieName = "refresh_token";
 
     public static IServiceCollection AddAuthModule(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddSingleton<AiSystemConfig>();
         services.AddDbContext<AuthDbContext>((sp, options) =>
         {
             options.UseNpgsql(configuration.GetConnectionString("DefaultConnection"))
@@ -72,6 +68,15 @@ public static class AuthModule
             await service.ResetAsync(req, http.Connection.RemoteIpAddress, ct);
             return Results.Ok(new { message = "Đặt lại mật khẩu thành công." });
         });
+
+        authGroup.MapPost("/change-password", async (ChangePasswordRequest req, HttpContext http,
+            AuthService service, IConnectionMultiplexer redis, CancellationToken ct) =>
+        {
+            var userId = http.User.GetUserId();
+            await LimitAsync(http, redis, $"change-password:{userId}");
+            await service.ChangePasswordAsync(userId, req, http.Connection.RemoteIpAddress, ct);
+            return Results.Ok(new { message = "Đã cập nhật mật khẩu." });
+        }).RequireAuthorization(PolicyNames.RequireUser);
 
         authGroup.MapPost("/register", async (RegisterRequest req, HttpContext http, AuthService service,
             IConnectionMultiplexer redis, CancellationToken ct) =>
@@ -183,15 +188,21 @@ public static class AuthModule
             if (req.Email is not null || req.GoogleSub is not null || req.SysRole is not null)
                 throw new ForbiddenException("Cannot modify email, google_sub, or sys_role.");
 
-            if (string.IsNullOrWhiteSpace(req.FullName))
-                throw new BadRequestException("full_name is required.");
+            var fullName = req.FullName?.Trim();
+            if (fullName is not { Length: >= 2 and <= 100 })
+                throw new BadRequestException("Họ và tên cần từ 2 đến 100 ký tự.", "INVALID_FULL_NAME");
+            var avatar = string.IsNullOrWhiteSpace(req.AvatarUrl) ? null : req.AvatarUrl.Trim();
+            if (avatar is not null && (avatar.Length > 512 ||
+                (!avatar.StartsWith("/avatars/", StringComparison.Ordinal) &&
+                 (!Uri.TryCreate(avatar, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http")))))
+                throw new BadRequestException("Đường dẫn ảnh đại diện không hợp lệ.", "INVALID_AVATAR_URL");
 
             var userId = http.User.GetUserId();
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
                        ?? throw new NotFoundException("User not found.");
 
-            user.FullName = req.FullName.Trim();
-            user.AvatarUrl = req.AvatarUrl;
+            user.FullName = fullName;
+            user.AvatarUrl = avatar;
             user.UpdatedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);
 
@@ -281,42 +292,45 @@ public static class AuthModule
             return Results.Ok(AuthService.ToDto(target));
         });
 
-        adminGroup.MapGet("/ai-config", async (IConnectionMultiplexer redis) =>
-        {
-            var raw = await redis.GetDatabase().StringGetAsync("ai:system_config");
-            var cfg = raw.IsNullOrEmpty
-                ? new AiSystemConfigDto(true, "gemini-2.5-flash", 50, 0.2)
-                : JsonSerializer.Deserialize<AiSystemConfigDto>(raw.ToString())!;
-            return Results.Ok(cfg);
-        });
+        adminGroup.MapGet("/ai-config", async (AiSystemConfig config) => Results.Ok(await config.ReadAsync()));
 
         adminGroup.MapPatch("/ai-config", async (
             AiSystemConfigDto req,
             HttpContext http,
-            IConnectionMultiplexer redis,
+            AiSystemConfig config,
             IAuditLogger auditLogger,
             CancellationToken ct) =>
         {
             if (req.Gap < 0 || req.Strong > 1 || req.Gap >= req.Strong)
                 throw new BadRequestException("Cần 0 ≤ ngưỡng yếu < ngưỡng mạnh ≤ 1.");
-            await redis.GetDatabase().StringSetAsync("ai:system_config", JsonSerializer.Serialize(req));
+            if (req.DefaultDailyQuota is < 1 or > 1000)
+                throw new BadRequestException("Hạn mức mỗi ngày phải từ 1 đến 1000.");
+            req = await config.SaveAsync(req);
             await auditLogger.LogAsync(http.User.GetUserId(), "AI_CONFIG_UPDATED", "SYSTEM_CONFIG", "ai:system_config",
                 http.Connection.RemoteIpAddress, metadata: req, ct: ct);
             return Results.Ok(req);
         });
 
-        adminGroup.MapGet("/audit-logs", async (string? action, int page, int pageSize, AuthDbContext db, CancellationToken ct) =>
+        adminGroup.MapGet("/audit-logs", async (string? action, int? page, int? pageSize, AuthDbContext db, CancellationToken ct) =>
         {
-            var p = Math.Max(1, page);
-            var ps = Math.Clamp(pageSize <= 0 ? 50 : pageSize, 1, 200);
+            var p = Math.Max(1, page ?? 1);
+            var ps = pageSize is > 0 ? Math.Min(pageSize.Value, 200) : 50;
             var query = db.AuditLogs.AsNoTracking();
             if (!string.IsNullOrWhiteSpace(action))
                 query = query.Where(l => l.Action.Contains(action.Trim().ToUpper()));
-            var logs = await query
-                .OrderByDescending(l => l.CreatedAt)
-                .Skip((p - 1) * ps)
-                .Take(ps)
-                .ToListAsync(ct);
+            var logs = await (
+                from log in query
+                join user in db.Users on log.ActorUserId equals user.Id into actors
+                from actor in actors.DefaultIfEmpty()
+                orderby log.CreatedAt descending, log.Id descending
+                select new
+                {
+                    log.Id, log.ActorUserId, log.Action, log.TargetType, log.TargetId, log.Metadata,
+                    log.CreatedAt, log.UserAgent, ipAddress = log.IpAddress == null ? null : log.IpAddress.ToString(),
+                    actorName = log.ActorUserId == null ? "Hệ thống" : actor == null ? "Tài khoản đã xóa" : actor.FullName,
+                    actorEmail = actor == null ? null : actor.Email,
+                    meta = log.Metadata
+                }).Skip((p - 1) * ps).Take(ps).ToListAsync(ct);
             return Results.Ok(logs);
         });
 

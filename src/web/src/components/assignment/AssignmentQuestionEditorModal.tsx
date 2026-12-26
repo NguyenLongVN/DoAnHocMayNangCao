@@ -400,7 +400,7 @@ export function AssignmentQuestionEditorModal({
 
         {(questionType === 'ESSAY' || questionType === 'FILE') && (
           <Textarea
-            label="Hướng dẫn / Tiêu chí chấm điểm (Rubric)"
+            label="Tiêu chí chấm điểm"
             rows={2}
             value={rubricText}
             onChange={(e) => setRubricText(e.target.value)}

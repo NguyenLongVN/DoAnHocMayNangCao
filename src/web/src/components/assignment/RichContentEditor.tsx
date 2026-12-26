@@ -10,6 +10,8 @@ interface RichContentEditorProps {
   classId: string;
   value: string;
   onChange: (nextValue: string) => void;
+  imagePurpose?: 'QUESTION' | 'SUBMISSION_IMAGE';
+  onUploadingChange?: (uploading: boolean) => void;
   placeholder?: string;
   rows?: number;
   compact?: boolean;
@@ -31,6 +33,8 @@ export function RichContentEditor({
   classId,
   value,
   onChange,
+  imagePurpose,
+  onUploadingChange,
   placeholder,
   rows = 3,
   compact = false,
@@ -60,14 +64,15 @@ export function RichContentEditor({
 
   const handleFiles = async (files: FileList | File[]) => {
     const arr = Array.from(files);
-    if (arr.length === 0) return;
+    if (arr.length === 0 || uploading) return;
+    onUploadingChange?.(true);
 
     setUploading(true);
     setUploadErr(null);
     try {
       const nextImages = [...parsed.images];
       for (const file of arr) {
-        const uploaded = await uploadQuestionImage(classId, file);
+        const uploaded = await uploadQuestionImage(classId, file, imagePurpose);
         const refObj: QuestionImageRef = {
           objectKey: uploaded.objectKey,
           mimeType: uploaded.mimeType,
@@ -86,6 +91,7 @@ export function RichContentEditor({
     } catch (err) {
       setUploadErr(err instanceof Error ? err.message : 'Không thể tải ảnh lên.');
     } finally {
+      onUploadingChange?.(false);
       setUploading(false);
       replaceIdxRef.current = null;
     }
@@ -199,6 +205,8 @@ export function RichContentEditor({
         }`}
       >
         <textarea
+          aria-label={label}
+          disabled={uploading}
           rows={rows}
           value={parsed.text}
           onPaste={handlePaste}

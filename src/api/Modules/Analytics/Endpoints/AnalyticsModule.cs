@@ -23,8 +23,8 @@ public static class AnalyticsModule
             .WithTags("Analytics")
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
-        dashGroup.MapGet("/overview", async (Guid classId, AnalyticsService svc, CancellationToken ct) =>
-            Results.Ok(await svc.GetOverviewAsync(classId, ct)));
+        dashGroup.MapGet("/overview", async (Guid classId, Guid? quizId, AnalyticsService svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetOverviewAsync(classId, quizId, ct)));
 
         dashGroup.MapGet("/heatmap", async (Guid classId, AnalyticsService svc, CancellationToken ct) =>
             Results.Ok(await svc.GetHeatmapAsync(classId, ct)));
@@ -56,6 +56,7 @@ public static class AnalyticsModule
             CancellationToken ct) =>
             Results.Ok(await svc.DismissViolationLogAsync(logId, http.User.GetUserId(), ct)))
             .WithTags("Violations")
+            .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>()
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         endpoints.MapPatch("/api/v1/attempts/{attemptId:guid}/decision", async (
@@ -64,8 +65,9 @@ public static class AnalyticsModule
             HttpContext http,
             AnalyticsService svc,
             CancellationToken ct) =>
-            Results.Ok(await svc.SetAttemptDecisionAsync(attemptId, http.User.GetUserId(), req.Decision, ct)))
+            Results.Ok(await svc.SetAttemptDecisionAsync(attemptId, http.User.GetUserId(), req.Decision, req.Reason, ct)))
             .WithTags("Violations")
+            .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>()
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         return endpoints;

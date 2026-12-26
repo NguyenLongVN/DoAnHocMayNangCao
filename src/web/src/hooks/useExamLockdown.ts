@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch, isApiError } from '../lib/api-client';
 import {
   enqueuePendingEvent,
@@ -20,6 +20,7 @@ export interface UseExamLockdownOptions {
   requireFullscreen: boolean;
   blockClipboard: boolean;
   blurGraceSeconds?: number;
+  initialViolationScore?: number;
   initialRemainingViolations?: number;
   onAutoSubmitted?: () => void;
   onSessionConflict?: () => void;
@@ -73,7 +74,8 @@ export function useExamLockdown({
   requireFullscreen,
   blockClipboard,
   blurGraceSeconds = 3,
-  initialRemainingViolations = 5,
+  initialViolationScore = 0,
+  initialRemainingViolations = 0,
   onAutoSubmitted,
   onSessionConflict,
   onBlockedShortcut,
@@ -81,8 +83,12 @@ export function useExamLockdown({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
     typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false,
   );
-  const [violationScore, setViolationScore] = useState(0);
+  const [violationScore, setViolationScore] = useState(initialViolationScore);
   const [remainingViolations, setRemainingViolations] = useState(initialRemainingViolations);
+  useEffect(() => {
+    setViolationScore(initialViolationScore);
+    setRemainingViolations(initialRemainingViolations);
+  }, [attemptId, initialViolationScore, initialRemainingViolations]);
   const [pendingEventsCount, setPendingEventsCount] = useState(0);
 
   const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -298,12 +304,12 @@ export function useExamLockdown({
     onBlockedShortcut,
   ]);
 
-  return {
+  return useMemo(() => ({
     isFullscreen,
     violationScore,
     remainingViolations,
     pendingEventsCount,
     requestFullscreen,
     flushEvents,
-  };
+  }), [isFullscreen, violationScore, remainingViolations, pendingEventsCount, requestFullscreen, flushEvents]);
 }

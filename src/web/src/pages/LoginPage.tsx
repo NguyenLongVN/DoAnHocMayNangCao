@@ -270,7 +270,7 @@ export function GoogleCallbackPage() {
     sessionStorage.removeItem(PKCE_EPHEMERAL_KEY);
 
     if (!code || !state || !rawTxn) {
-      setError('Thiếu tham số xác thực Google OAuth PKCE. Vui lòng thử đăng nhập lại.');
+      setError('Chưa nhận được thông tin đăng nhập từ Google. Vui lòng thử đăng nhập lại.');
       return;
     }
 

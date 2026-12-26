@@ -3529,6 +3529,8 @@ export interface components {
             position?: number;
             /** Format: double */
             maxPoints?: number;
+            sectionTitle?: string | null;
+            sectionInstructions?: string | null;
         };
         RecordViolationEventsRequest: {
             events?: components["schemas"]["ViolationEventInput"][] | null;

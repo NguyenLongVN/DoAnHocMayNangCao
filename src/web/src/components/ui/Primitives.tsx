@@ -2,22 +2,23 @@ import React, { useId } from 'react';
 import { Loader2 } from 'lucide-react';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  variant?: 'primary' | 'soft' | 'secondary' | 'danger' | 'ghost';
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
 }
 
 const variantStyles: Record<NonNullable<ButtonProps['variant']>, string> = {
-  primary: 'bg-[#1D4ED8] text-white hover:bg-[#1E40AF] border border-transparent',
-  secondary: 'bg-white text-[#0F172A] border border-[#CBD5E1] hover:bg-[#F8FAFC]',
-  danger: 'bg-[#B91C1C] text-white hover:bg-[#991B1B] border border-transparent',
-  ghost: 'bg-transparent text-[#334155] hover:bg-[#E2E8F0]/60 border border-transparent',
+  primary: 'bg-indigo-600 text-white hover:bg-indigo-700 border border-transparent shadow-xs',
+  soft: 'bg-indigo-50 text-indigo-700 border border-indigo-200/80 hover:bg-indigo-100',
+  secondary: 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 shadow-2xs',
+  danger: 'bg-rose-600 text-white hover:bg-rose-700 border border-transparent shadow-xs',
+  ghost: 'bg-transparent text-slate-600 hover:bg-slate-100/80 border border-transparent',
 };
 
 const sizeStyles: Record<NonNullable<ButtonProps['size']>, string> = {
-  sm: 'h-8 px-3 text-xs rounded-md',
-  md: 'h-10 px-4 text-sm rounded-lg',
-  lg: 'h-11 px-5 text-base rounded-lg',
+  sm: 'h-8 px-3 text-xs rounded-lg',
+  md: 'h-10 px-4 text-sm rounded-xl',
+  lg: 'h-11 px-5 text-base rounded-xl',
 };
 
 export function Button({

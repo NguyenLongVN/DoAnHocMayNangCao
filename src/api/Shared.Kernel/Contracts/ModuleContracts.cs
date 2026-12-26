@@ -75,6 +75,7 @@ public interface IObjectStorageService
     Task<byte[]> ReadHeaderBytesAsync(string objectKey, int count = 16, CancellationToken ct = default);
     Task DeleteObjectAsync(string objectKey, CancellationToken ct = default);
     Task PutRawBytesAsync(string objectKey, byte[] content, string contentType, CancellationToken ct = default);
+    Task<(byte[] Content, string ContentType)?> TryReadBytesAsync(string objectKey, CancellationToken ct = default);
 }
 
 public interface IExamSubmissionContract

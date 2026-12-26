@@ -163,5 +163,14 @@ describe('AppShell Sidebar role-aware class list', () => {
 
     const mainWrapper = screen.getByRole('main').parentElement;
     expect(mainWrapper?.className).toContain('lg:pl-64');
+
+    const collapseBtn = screen.getByRole('button', { name: 'Thu gọn thanh điều hướng' });
+    fireEvent.click(collapseBtn);
+    expect(aside?.className).toContain('lg:w-20');
+    expect(mainWrapper?.className).toContain('lg:pl-20');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mở rộng thanh điều hướng' }));
+    expect(aside?.className).toContain('lg:w-64');
+    expect(mainWrapper?.className).toContain('lg:pl-64');
   });
 });

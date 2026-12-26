@@ -1,4 +1,5 @@
 import { openDB, type IDBPDatabase } from 'idb';
+import type { StudentStructuredAnswer } from '../types/interaction';
 
 export interface PendingAnswerRecord {
   key: string; // `${attemptId}:${snapshotId}`
@@ -6,6 +7,7 @@ export interface PendingAnswerRecord {
   snapshotId: string;
   selectedOptionIds: string[];
   textAnswer: string | null;
+  structuredAnswer?: StudentStructuredAnswer | null;
   clientSeq: number;
   updatedAt: string;
 }
@@ -80,11 +82,11 @@ export class ClientSeqManager {
     this.seq += 1;
     const db = await getDb();
     if (db) {
-      const existing = (await db.get('seqState', this.attemptId)) as SeqStateRecord | undefined;
-      if (existing && existing.lastSeq >= this.seq) {
-        this.seq = existing.lastSeq + 1;
-      }
-      await db.put('seqState', { attemptId: this.attemptId, lastSeq: this.seq } satisfies SeqStateRecord);
+      const tx = db.transaction('seqState', 'readwrite');
+      const existing = (await tx.store.get(this.attemptId)) as SeqStateRecord | undefined;
+      if (existing && existing.lastSeq >= this.seq) this.seq = existing.lastSeq + 1;
+      await tx.store.put({ attemptId: this.attemptId, lastSeq: this.seq } satisfies SeqStateRecord);
+      await tx.done;
     } else {
       const prev = memSeqs.get(this.attemptId) ?? 0;
       if (prev >= this.seq) this.seq = prev + 1;
@@ -101,10 +103,10 @@ export async function enqueuePendingAnswer(record: Omit<PendingAnswerRecord, 'ke
   };
   const db = await getDb();
   if (db) {
-    const existing = (await db.get('pendingAnswers', full.key)) as PendingAnswerRecord | undefined;
-    if (!existing || existing.clientSeq <= full.clientSeq) {
-      await db.put('pendingAnswers', full);
-    }
+    const tx = db.transaction('pendingAnswers', 'readwrite');
+    const existing = await tx.store.get(full.key);
+    if (!existing || existing.clientSeq <= full.clientSeq) await tx.store.put(full);
+    await tx.done;
     return;
   }
   const existing = memAnswers.get(full.key);
@@ -162,9 +164,14 @@ export async function removePendingEvents(eventUids: string[]): Promise<void> {
   for (const id of eventUids) memEvents.delete(id);
 }
 
-export async function clearAttemptOfflineQueue(attemptId: string): Promise<void> {
-  const answers = await getPendingAnswers(attemptId);
-  await removePendingAnswers(answers.map((a) => a.key));
+export async function clearAttemptOfflineQueue(attemptId: string, confirmed?: PendingAnswerRecord[]): Promise<void> {
+  if (confirmed) {
+    await acknowledgeAnswers(confirmed);
+    if ((await getPendingAnswers(attemptId)).length) throw new Error('Có câu trả lời mới chưa đồng bộ.');
+  } else {
+    const answers = await getPendingAnswers(attemptId);
+    await removePendingAnswers(answers.map((a) => a.key));
+  }
   const events = await getPendingEvents(attemptId);
   await removePendingEvents(events.map((e) => e.eventUid));
 }
@@ -182,18 +189,23 @@ export async function flushPendingAnswers(
   if (pending.length === 0) return 0;
 
   await sender(pending);
-  // Remove only entries whose clientSeq wasn't superseded while the network request ran
-  const latestAfter = await getPendingAnswers(attemptId);
-  const sentSeqByKey = new Map(pending.map((p) => [p.key, p.clientSeq]));
-  const keysToDelete = latestAfter
-    .filter((cur) => {
-      const sentSeq = sentSeqByKey.get(cur.key);
-      return sentSeq !== undefined && cur.clientSeq <= sentSeq;
-    })
-    .map((cur) => cur.key);
+  return acknowledgeAnswers(pending);
+}
 
-  await removePendingAnswers(keysToDelete);
-  return keysToDelete.length;
+// A second tab or a pending keystroke can write between a separate read and delete.
+async function acknowledgeAnswers(batch: PendingAnswerRecord[]): Promise<number> {
+  const db = await getDb();
+  const tx = db?.transaction('pendingAnswers', 'readwrite');
+  let removed = 0;
+  for (const { key, clientSeq } of batch) {
+    const current = tx ? await tx.store.get(key) : memAnswers.get(key);
+    if (current?.clientSeq !== clientSeq) continue;
+    if (tx) await tx.store.delete(key);
+    else memAnswers.delete(key);
+    removed++;
+  }
+  await tx?.done;
+  return removed;
 }
 
 export function resetInMemoryExamQueueForTests(): void {

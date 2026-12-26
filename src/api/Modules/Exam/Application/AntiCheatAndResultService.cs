@@ -6,6 +6,7 @@ using Modules.Exam.Infrastructure;
 using Npgsql;
 using Shared.Kernel.Contracts;
 using Shared.Kernel.Exceptions;
+using Shared.Kernel.Interactions;
 using StackExchange.Redis;
 
 namespace Modules.Exam.Application;
@@ -58,10 +59,7 @@ internal sealed class AntiCheatAndResultService(
             // Do not block exam event logging if Redis is temporarily unreachable
         }
 
-        if (req.Events is null || req.Events.Count == 0)
-            return new { addedWeight = 0, violationScore = 0, remainingViolations = 5, autoSubmitted = false };
-
-        if (req.Events.Count > 20)
+        if (req.Events?.Count > 20)
             throw new BadRequestException("Batch cannot exceed 20 violation events.");
 
         var attempt = await db.QuizAttempts.AsNoTracking()
@@ -70,13 +68,13 @@ internal sealed class AntiCheatAndResultService(
 
         var quiz = await db.Quizzes.AsNoTracking().FirstAsync(q => q.Id == attempt.QuizId, ct);
 
-        if (attempt.Status != "IN_PROGRESS")
+        if (attempt.Status != "IN_PROGRESS" || req.Events is not { Count: > 0 })
             return new
             {
                 addedWeight = 0,
                 attempt.ViolationScore,
                 remainingViolations = Math.Max(0, quiz.MaxViolations - attempt.ViolationScore),
-                autoSubmitted = attempt.Status == "AUTO_SUBMITTED"
+                autoSubmitted = attempt.Status == "SUBMITTED" && attempt.SubmitReason == "VIOLATION_LIMIT"
             };
 
         var conn = (NpgsqlConnection)db.Database.GetDbConnection();
@@ -210,14 +208,7 @@ internal sealed class AntiCheatAndResultService(
             };
         }
 
-        var now = DateTimeOffset.UtcNow;
-        var canSeeScore = quiz.ShowResultPolicy switch
-        {
-            "IMMEDIATE" => attempt.Status == "SUBMITTED",
-            "AFTER_CLOSE" => attempt.Status == "SUBMITTED" && (quiz.Status == "CLOSED" || (quiz.CloseAt.HasValue && now >= quiz.CloseAt.Value)),
-            "NEVER" => false,
-            _ => false
-        };
+        var canSeeScore = attempt.Status == "SUBMITTED" && ExamService.CanShowScore(quiz);
 
         if (!canSeeScore)
         {
@@ -227,6 +218,7 @@ internal sealed class AntiCheatAndResultService(
                 status = attempt.Status,
                 submittedAt = attempt.SubmittedAt,
                 policy = quiz.ShowResultPolicy,
+                quiz.CloseAt,
                 resultsHidden = true
             };
         }
@@ -258,17 +250,31 @@ internal sealed class AntiCheatAndResultService(
                     snapshotId = s.Id,
                     s.Position,
                     s.Type,
+                    interactionType = QuestionInteractionTypes.Normalize(s.InteractionType, s.Type),
+                    interactionConfig = ParseJsonElementOrNull(s.InteractionConfig),
                     s.ContentSnapshot,
+                    optionsSnapshot = JsonDocument.Parse(s.OptionsSnapshot).RootElement,
+                    gradingStatus = a?.Status,
+                    feedback = a?.GraderFeedback,
                     s.MaxPoints,
                     selectedOptionIds = a?.SelectedOptionIds,
                     textAnswer = a?.TextAnswer,
+                    structuredAnswer = ParseJsonElementOrNull(a?.StructuredAnswer),
                     awardedPoints = a?.AwardedPoints,
                     isCorrect = a?.IsCorrect,
                     correctOptionIds = quiz.ShowCorrectAnswers ? s.CorrectOptionIds : null,
+                    correctInteractionAnswer = quiz.ShowCorrectAnswers ? ParseJsonElementOrNull(s.CorrectInteractionAnswer) : null,
                     acceptedAnswers = quiz.ShowCorrectAnswers ? s.AcceptedAnswers : null,
                     explanation = quiz.ShowCorrectAnswers ? s.Explanation : null
                 };
             })
         };
+    }
+
+    private static JsonElement? ParseJsonElementOrNull(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        try { return JsonDocument.Parse(raw).RootElement; }
+        catch { return null; }
     }
 }

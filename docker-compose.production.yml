@@ -66,6 +66,9 @@ services:
       AiService__BaseUrl: http://ai-service:8000
       AiService__InternalToken: ${AI_INTERNAL_API_KEY:?AI_INTERNAL_API_KEY is required}
       Sentry__Dsn: ${SENTRY_DSN:-}
+      Storage__LocalRootPath: /app/storage
+    volumes:
+      - prod_uploads:/app/storage
     networks:
       - internal_net
     healthcheck:
@@ -174,3 +177,4 @@ networks:
 volumes:
   prod_postgres_data:
   prod_redis_data:
+  prod_uploads:

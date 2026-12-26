@@ -12,13 +12,18 @@ using Modules.Exam.Infrastructure;
 using Npgsql;
 using Shared.Kernel.Contracts;
 using Shared.Kernel.Exceptions;
+using Shared.Kernel.Interactions;
 using Shared.Kernel.Results;
 using StackExchange.Redis;
 
 namespace Modules.Exam.Application;
 
-public sealed record QuizQuestionInput(Guid QuestionId, int Position, decimal MaxPoints);
-public sealed record MatrixCellInput(Guid TopicId, short Difficulty, int Count, decimal PointsPerQuestion);
+public sealed record QuizQuestionInput(
+    Guid QuestionId,
+    int Position,
+    decimal MaxPoints,
+    string? SectionTitle = null,
+    string? SectionInstructions = null);
 
 public sealed record CreateQuizRequest(
     string Title,
@@ -59,9 +64,15 @@ public sealed record UpdateQuizRequest(
     bool AutoSubmitOnLimit,
     int RowVersion);
 
-public sealed record AutoSaveAnswerItem(Guid SnapshotId, Guid[]? SelectedOptionIds, string? TextAnswer, int ClientSeq);
+public sealed record AutoSaveAnswerItem(
+    Guid SnapshotId,
+    Guid[]? SelectedOptionIds,
+    string? TextAnswer,
+    int ClientSeq,
+    JsonElement? StructuredAnswer = null);
 public sealed record AutoSaveAnswersRequest(string? SessionToken, List<AutoSaveAnswerItem> Answers);
-public sealed record GradeManualAnswerRequest(decimal AwardedPoints, string? Feedback);
+public sealed record SubmitAttemptRequest(List<AutoSaveAnswerItem>? FinalAnswers, string? SessionToken);
+public sealed record GradeManualAnswerRequest(decimal? AwardedPoints, string? Feedback);
 public sealed record ReopenAttemptRequest(int ExtraMinutes, string? Reason);
 
 internal sealed partial class ExamService(
@@ -75,6 +86,20 @@ internal sealed partial class ExamService(
     [GeneratedRegex(@"\s+")]
     private static partial Regex MultiWhitespaceRegex();
 
+    public async Task<int> AvailableAsync(Guid classId, Guid teacherId, Guid topicId, short difficulty, CancellationToken ct)
+        => await questionBankReader.CountActiveQuestionsAsync(teacherId,
+            await GetClassSubjectIdAsync(classId, ct), topicId, difficulty, ct);
+
+    private static void ValidatePoints(decimal maxScore, string mode, List<QuizQuestionInput>? questions,
+        List<MatrixCellInput>? matrix)
+    {
+        var total = mode == "MATRIX" ? matrix?.Sum(c => c.Count * c.PointsPerQuestion)
+            : questions?.Sum(q => q.MaxPoints);
+        if (!total.HasValue || Math.Round(total.Value, 2, MidpointRounding.AwayFromZero) !=
+            Math.Round(maxScore, 2, MidpointRounding.AwayFromZero))
+            throw new BusinessRuleException($"Tổng điểm các câu ({total:0.##}) phải bằng điểm tối đa ({maxScore:0.##}).");
+    }
+
     public async Task<Quiz> CreateQuizAsync(Guid classId, Guid teacherId, CreateQuizRequest req, CancellationToken ct)
     {
         ValidateQuizTimingAndPolicy(req.MaxScore, req.DurationMinutes, req.MaxAttempts, req.OpenAt, req.CloseAt, req.ShowResultPolicy);
@@ -83,6 +108,7 @@ internal sealed partial class ExamService(
         if (mode is not ("MANUAL" or "MATRIX"))
             throw new BadRequestException("selection_mode must be MANUAL or MATRIX.");
 
+        ValidatePoints(req.MaxScore, mode, req.Questions, req.Matrix);
         var quiz = new Quiz
         {
             ClassId = classId,
@@ -90,7 +116,7 @@ internal sealed partial class ExamService(
             Title = req.Title.Trim(),
             Description = req.Description?.Trim(),
             SelectionMode = mode,
-            Matrix = mode == "MATRIX" && req.Matrix is not null ? JsonSerializer.Serialize(req.Matrix) : null,
+            Matrix = mode == "MATRIX" && req.Matrix is not null ? JsonSerializer.Serialize(req.Matrix, Quiz.MatrixJson) : null,
             MaxScore = req.MaxScore,
             DurationMinutes = req.DurationMinutes,
             MaxAttempts = req.MaxAttempts,
@@ -117,7 +143,9 @@ internal sealed partial class ExamService(
                     QuizId = quiz.Id,
                     QuestionId = qq.QuestionId,
                     Position = qq.Position,
-                    MaxPoints = qq.MaxPoints
+                    MaxPoints = qq.MaxPoints,
+                    SectionTitle = string.IsNullOrWhiteSpace(qq.SectionTitle) ? null : qq.SectionTitle.Trim(),
+                    SectionInstructions = string.IsNullOrWhiteSpace(qq.SectionInstructions) ? null : qq.SectionInstructions.Trim()
                 });
             }
         }
@@ -138,12 +166,14 @@ internal sealed partial class ExamService(
 
         var hasAttempts = await db.QuizAttempts.AnyAsync(a => a.QuizId == quizId, ct);
         var mode = req.SelectionMode.Trim().ToUpperInvariant();
-        var newMatrixJson = mode == "MATRIX" && req.Matrix is not null ? JsonSerializer.Serialize(req.Matrix) : null;
+        if (mode is not ("MANUAL" or "MATRIX")) throw new BadRequestException("Chế độ đề không hợp lệ.");
+        var newMatrixJson = mode != "MATRIX" ? null : req.Matrix == null ? quiz.Matrix
+            : JsonSerializer.Serialize(req.Matrix, Quiz.MatrixJson);
 
         if (hasAttempts)
         {
             if (quiz.SelectionMode != mode ||
-                quiz.Matrix != newMatrixJson ||
+                req.Matrix is not null ||
                 quiz.MaxScore != req.MaxScore ||
                 quiz.DurationMinutes != req.DurationMinutes ||
                 req.Questions is not null)
@@ -152,6 +182,19 @@ internal sealed partial class ExamService(
                     "Quiz structure (selection_mode, matrix, questions, max_score, duration_minutes) is locked after attempts exist.",
                     ErrorCode.QuizLockedByAttempts);
             }
+        }
+        if (!hasAttempts)
+        {
+            var items = req.Questions;
+            if (mode == "MANUAL" && items == null)
+                items = await db.QuizQuestions.Where(q => q.QuizId == quizId)
+                    .Select(q => new QuizQuestionInput(q.QuestionId, q.Position, q.MaxPoints, q.SectionTitle, q.SectionInstructions)).ToListAsync(ct);
+            ValidatePoints(req.MaxScore, mode, items, req.Matrix ?? quiz.MatrixCells);
+            if (quiz.Status == "PUBLISHED" && mode == "MATRIX" && req.Matrix != null)
+                await MatchMatrixAsync(quiz, await GetClassSubjectIdAsync(quiz.ClassId, ct), req.Matrix, null, ct);
+            if (quiz.Status == "PUBLISHED" && mode == "MANUAL" && req.Questions != null)
+                await ReadManualQuestionsAsync(quiz, await GetClassSubjectIdAsync(quiz.ClassId, ct),
+                    req.Questions.Select(q => new QuizQuestion { QuestionId = q.QuestionId }).ToList(), ct);
         }
 
         db.Entry(quiz).Property(x => x.RowVersion).OriginalValue = req.RowVersion;
@@ -175,18 +218,20 @@ internal sealed partial class ExamService(
             quiz.DurationMinutes = req.DurationMinutes;
             quiz.MaxAttempts = req.MaxAttempts;
 
-            if (mode == "MANUAL" && req.Questions is not null)
+            if (mode == "MANUAL" && req.Questions is not null || mode == "MATRIX" && req.Matrix is not null)
             {
                 var old = await db.QuizQuestions.Where(x => x.QuizId == quizId).ToListAsync(ct);
                 db.QuizQuestions.RemoveRange(old);
-                foreach (var qq in req.Questions)
+                foreach (var qq in req.Questions ?? [])
                 {
                     db.QuizQuestions.Add(new QuizQuestion
                     {
                         QuizId = quizId,
                         QuestionId = qq.QuestionId,
                         Position = qq.Position,
-                        MaxPoints = qq.MaxPoints
+                        MaxPoints = qq.MaxPoints,
+                        SectionTitle = string.IsNullOrWhiteSpace(qq.SectionTitle) ? null : qq.SectionTitle.Trim(),
+                        SectionInstructions = string.IsNullOrWhiteSpace(qq.SectionInstructions) ? null : qq.SectionInstructions.Trim()
                     });
                 }
             }
@@ -208,33 +253,21 @@ internal sealed partial class ExamService(
             var items = await db.QuizQuestions.AsNoTracking().Where(x => x.QuizId == quizId).ToListAsync(ct);
             if (items.Count == 0)
                 throw new BusinessRuleException("MANUAL quiz must contain at least 1 question.");
+            await ReadManualQuestionsAsync(quiz, subjectId, items, ct);
 
-            var totalPoints = Math.Round(items.Sum(x => x.MaxPoints), 2);
-            if (totalPoints != Math.Round(quiz.MaxScore, 2))
-                throw new BusinessRuleException($"Sum of question points ({totalPoints}) must equal quiz max_score ({quiz.MaxScore}).");
+            ValidatePoints(quiz.MaxScore, quiz.SelectionMode, items.Select(q =>
+                new QuizQuestionInput(q.QuestionId, q.Position, q.MaxPoints)).ToList(), null);
         }
         else
         {
-            var cells = string.IsNullOrWhiteSpace(quiz.Matrix)
-                ? []
-                : JsonSerializer.Deserialize<List<MatrixCellInput>>(quiz.Matrix) ?? [];
+            var cells = quiz.MatrixCells ?? [];
 
             if (cells.Count == 0)
                 throw new BusinessRuleException("MATRIX quiz requires at least 1 matrix cell.");
 
-            var matrixTotal = Math.Round(cells.Sum(c => c.Count * c.PointsPerQuestion), 2);
-            if (matrixTotal != Math.Round(quiz.MaxScore, 2))
-                throw new BusinessRuleException($"Matrix total points ({matrixTotal}) must equal quiz max_score ({quiz.MaxScore}).");
+            ValidatePoints(quiz.MaxScore, quiz.SelectionMode, null, cells);
 
-            foreach (var cell in cells)
-            {
-                var available = await questionBankReader.CountActiveQuestionsAsync(subjectId, cell.TopicId, cell.Difficulty, ct);
-                if (available < cell.Count)
-                {
-                    throw new BusinessRuleException(
-                        $"Insufficient active questions for topic {cell.TopicId}, difficulty {cell.Difficulty}: needed {cell.Count}, available {available}.");
-                }
-            }
+            await MatchMatrixAsync(quiz, subjectId, cells, null, ct);
         }
 
         quiz.Status = "PUBLISHED";
@@ -252,11 +285,22 @@ internal sealed partial class ExamService(
             .OrderBy(x => x.Position)
             .ToListAsync(ct);
 
-        var questions = qq.Count > 0
-            ? await questionBankReader.GetQuestionsByIdsAsync(qq.Select(x => x.QuestionId).ToList(), ct)
-            : [];
+        var hasAttempts = await db.QuizAttempts.AnyAsync(a => a.QuizId == quizId, ct);
+        var subjectId = await GetClassSubjectIdAsync(quiz.ClassId, ct);
+        IReadOnlyList<SnapshotSourceQuestion> questions;
+        try
+        {
+            questions = quiz.SelectionMode == "MANUAL"
+                ? await ReadManualQuestionsAsync(quiz, subjectId, qq, ct)
+                : (await DrawQuestionsAsync(quiz, subjectId, Random.Shared, ct)).Select(q => q.Question).ToList();
+        }
+        catch (BusinessRuleException ex) when (quiz.Status == "DRAFT")
+        {
+            // Keep an incomplete draft editable without disclosing unavailable questions.
+            return new { quiz, hasAttempts, quizQuestions = qq, questions = Array.Empty<SnapshotSourceQuestion>(), warning = ex.Message };
+        }
 
-        return new { quiz, quizQuestions = qq, questions };
+        return new { quiz, hasAttempts, quizQuestions = qq, questions };
     }
 
     public async Task<Quiz> CloseQuizAsync(Guid quizId, CancellationToken ct)
@@ -297,21 +341,23 @@ internal sealed partial class ExamService(
             var quiz = await db.Quizzes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == quizId, ct)
                        ?? throw new NotFoundException("Quiz not found.");
 
-            if (quiz.Status != "PUBLISHED")
-                throw new BusinessRuleException("Quiz is not open for attempts.");
-
-            var now = DateTimeOffset.UtcNow;
-            if (quiz.OpenAt.HasValue && now < quiz.OpenAt.Value)
-                throw new BusinessRuleException("Quiz has not opened yet.");
-            if (quiz.CloseAt.HasValue && now >= quiz.CloseAt.Value)
-                throw new BusinessRuleException("Quiz has already closed.");
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var nextNumber = await AttemptSession.NextNumberAsync(db.Database.GetDbConnection(),
+                tx.GetDbTransaction(), quizId, studentId, ct);
 
             // Resume if an IN_PROGRESS GRADED attempt already exists
             var existingInProgress = await db.QuizAttempts
                 .FirstOrDefaultAsync(a => a.QuizId == quizId && a.StudentId == studentId && a.Status == "IN_PROGRESS" && a.AttemptMode == "GRADED", ct);
 
+            var now = DateTimeOffset.UtcNow;
+            if (existingInProgress?.ReopenedUntil == null || GetEffectiveDeadline(existingInProgress, quiz) <= now)
+            {
+                if (quiz.Status != "PUBLISHED" || quiz.OpenAt > now || quiz.CloseAt <= now)
+                    throw new BusinessRuleException("Đề thi chưa mở hoặc đã đóng.");
+            }
             if (existingInProgress is not null)
             {
+                await tx.CommitAsync(ct);
                 var resumedToken = await IssueExamSessionTokenAsync(studentId, existingInProgress.Id, ct);
                 return await BuildAttemptStateResponseAsync(existingInProgress, quiz, resumedToken, ct);
             }
@@ -328,21 +374,42 @@ internal sealed partial class ExamService(
             var rng = CreateSeededRandom(seedHex);
 
             var drawnQuestions = await DrawQuestionsAsync(quiz, subjectId, rng, ct);
-            if (quiz.ShuffleQuestions)
-                FisherYatesShuffle(drawnQuestions, rng);
+            if (quiz.ShuffleQuestions && drawnQuestions.Count > 1)
+            {
+                var orderedSectionKeys = new List<string>();
+                var sectionBuckets = new Dictionary<string, List<(SnapshotSourceQuestion Question, decimal MaxPoints, string? SectionTitle)>>(StringComparer.Ordinal);
+                foreach (var item in drawnQuestions)
+                {
+                    var secKey = item.SectionTitle?.Trim() ?? string.Empty;
+                    if (!sectionBuckets.TryGetValue(secKey, out var bucket))
+                    {
+                        bucket = new List<(SnapshotSourceQuestion, decimal, string?)>();
+                        sectionBuckets[secKey] = bucket;
+                        orderedSectionKeys.Add(secKey);
+                    }
+                    bucket.Add(item);
+                }
+
+                var shuffled = new List<(SnapshotSourceQuestion Question, decimal MaxPoints, string? SectionTitle)>(drawnQuestions.Count);
+                foreach (var secKey in orderedSectionKeys)
+                {
+                    var bucket = sectionBuckets[secKey];
+                    FisherYatesShuffle(bucket, rng);
+                    shuffled.AddRange(bucket);
+                }
+                drawnQuestions = shuffled;
+            }
 
             var durationDeadline = now.AddMinutes(quiz.DurationMinutes);
             var effectiveDeadline = quiz.StrictClose && quiz.CloseAt.HasValue && quiz.CloseAt.Value < durationDeadline
                 ? quiz.CloseAt.Value
                 : durationDeadline;
 
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-
             var attempt = new QuizAttempt
             {
                 QuizId = quiz.Id,
                 StudentId = studentId,
-                AttemptNumber = priorAttemptsCount + 1,
+                AttemptNumber = nextNumber,
                 AttemptMode = "GRADED",
                 Seed = seedHex,
                 Status = "IN_PROGRESS",
@@ -357,16 +424,28 @@ internal sealed partial class ExamService(
             var snapshots = new List<AttemptQuestionSnapshot>(drawnQuestions.Count);
             for (var idx = 0; idx < drawnQuestions.Count; idx++)
             {
-                var (src, maxPoints) = drawnQuestions[idx];
+                var (src, maxPoints, _) = drawnQuestions[idx];
                 var opts = src.Options.OrderBy(o => o.Position).ToList();
-                if (quiz.ShuffleOptions && opts.Count > 1)
+                if (IsTrueFalseOptionSet(opts))
+                {
+                    opts = opts
+                        .OrderBy(o => o.Content.Trim().Equals("Đúng", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                        .ToList();
+                }
+                else if (quiz.ShuffleOptions && opts.Count > 1)
+                {
                     FisherYatesShuffle(opts, rng);
+                }
 
                 var publicOptsJson = JsonSerializer.Serialize(
-                    opts.Select(o => new { id = o.Id, label = o.Label, content = o.Content }));
+                    opts.Select((o, oIdx) => new { id = o.Id, label = ((char)('A' + oIdx)).ToString(), content = o.Content }));
 
                 var topicWeightsJson = JsonSerializer.Serialize(
                     src.Topics.Select(t => new { topic_id = t.TopicId, weight = t.Weight }));
+
+                var interactionType = QuestionInteractionTypes.Normalize(src.InteractionType, src.Type);
+                var (publicInteractionCfg, correctInteractionAns) = QuestionInteractionSupport.BuildPublicAndAnswerSnapshots(
+                    interactionType, src.InteractionConfigJson, rng);
 
                 snapshots.Add(new AttemptQuestionSnapshot
                 {
@@ -374,10 +453,13 @@ internal sealed partial class ExamService(
                     SourceQuestionId = src.Id,
                     Position = idx + 1,
                     Type = src.Type,
+                    InteractionType = interactionType,
+                    InteractionConfig = publicInteractionCfg,
                     ContentSnapshot = src.Content,
                     OptionsSnapshot = publicOptsJson,
                     MaxPoints = maxPoints,
                     CorrectOptionIds = opts.Where(o => o.IsCorrect).Select(o => o.Id).ToArray(),
+                    CorrectInteractionAnswer = correctInteractionAns,
                     AcceptedAnswers = src.AcceptedAnswersJson,
                     GradingRubric = src.GradingRubricJson,
                     Explanation = src.Explanation,
@@ -414,7 +496,8 @@ internal sealed partial class ExamService(
             ?? throw new NotFoundException("Attempt not found.");
 
         var quiz = await db.Quizzes.AsNoTracking().FirstAsync(q => q.Id == attempt.QuizId, ct);
-        return await BuildAttemptStateResponseAsync(attempt, quiz, null, ct);
+        var token = attempt.AttemptMode == "PRACTICE" ? PracticeToken(studentId, attemptId) : null;
+        return await BuildAttemptStateResponseAsync(attempt, quiz, token, ct);
     }
 
     public async Task<object> AutoSaveAnswersAsync(
@@ -425,6 +508,9 @@ internal sealed partial class ExamService(
         CancellationToken ct)
     {
         var token = headerSessionToken ?? req.SessionToken;
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT id FROM quiz_attempts WHERE id = {attemptId} FOR UPDATE", ct);
         await ValidateExamSessionAsync(studentId, attemptId, token);
 
         var attempt = await db.QuizAttempts.AsNoTracking()
@@ -439,49 +525,52 @@ internal sealed partial class ExamService(
         if (DateTimeOffset.UtcNow > effectiveDeadline.AddSeconds(5))
             throw new BusinessRuleException("Attempt deadline has passed.");
 
-        if (req.Answers.Count == 0)
-            return new { saved = 0 };
-
-        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
-        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
-
-        await conn.ExecuteAsync(new CommandDefinition(
-            "UPDATE quiz_attempts SET last_heartbeat_at = now(), updated_at = now() WHERE id = @AttemptId;",
-            new { AttemptId = attemptId },
-            cancellationToken: ct));
-
-        var savedCount = 0;
-        foreach (var item in req.Answers)
-        {
-            var rows = await conn.ExecuteAsync(new CommandDefinition(
-                """
-                INSERT INTO attempt_answers (id, attempt_id, snapshot_id, selected_option_ids, text_answer, status, client_seq, updated_at)
-                VALUES (gen_random_uuid(), @AttemptId, @SnapshotId, @SelectedOptionIds, @TextAnswer, 'PENDING', @ClientSeq, now())
-                ON CONFLICT (attempt_id, snapshot_id) DO UPDATE
-                SET selected_option_ids = EXCLUDED.selected_option_ids,
-                    text_answer = EXCLUDED.text_answer,
-                    client_seq = EXCLUDED.client_seq,
-                    updated_at = now()
-                WHERE attempt_answers.client_seq <= EXCLUDED.client_seq;
-                """,
-                new
-                {
-                    AttemptId = attemptId,
-                    item.SnapshotId,
-                    item.SelectedOptionIds,
-                    item.TextAnswer,
-                    item.ClientSeq
-                },
-                cancellationToken: ct));
-
-            savedCount += rows;
-        }
-
-        return new { saved = savedCount, serverTime = DateTimeOffset.UtcNow };
+        var validIds = await db.AttemptQuestionSnapshots.Where(s => s.AttemptId == attemptId)
+            .Select(s => s.Id).ToListAsync(ct);
+        var answers = await db.AttemptAnswers.Where(a => a.AttemptId == attemptId)
+            .ToDictionaryAsync(a => a.SnapshotId, ct);
+        var saved = MergeAnswers(attemptId, req.Answers, validIds.ToHashSet(), answers, false);
+        await db.QuizAttempts.Where(a => a.Id == attemptId)
+            .ExecuteUpdateAsync(u => u.SetProperty(a => a.LastHeartbeatAt, DateTimeOffset.UtcNow), ct);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return new { saved, serverTime = DateTimeOffset.UtcNow };
     }
 
-    public Task<object> SubmitAttemptAsync(Guid attemptId, Guid? callerStudentId, string submitReason, CancellationToken ct)
-        => SubmitAttemptCoreAsync(attemptId, callerStudentId, submitReason, ct);
+    private int MergeAnswers(Guid attemptId, List<AutoSaveAnswerItem> items, HashSet<Guid> validIds,
+        Dictionary<Guid, AttemptAnswer> answers, bool final)
+    {
+        var saved = 0;
+        foreach (var item in items)
+        {
+            if (!validIds.Remove(item.SnapshotId) || item.ClientSeq < 0)
+                throw new BadRequestException("Câu trả lời bị trùng hoặc không thuộc lượt làm bài.");
+            if (!answers.TryGetValue(item.SnapshotId, out var answer))
+            {
+                answer = new AttemptAnswer { AttemptId = attemptId, SnapshotId = item.SnapshotId };
+                db.AttemptAnswers.Add(answer);
+                answers.Add(item.SnapshotId, answer);
+            }
+            else if (answer.ClientSeq > item.ClientSeq)
+            {
+                if (final) throw new ConflictException("Đã có câu trả lời mới hơn trên máy chủ.");
+                continue;
+            }
+            answer.SelectedOptionIds = item.SelectedOptionIds;
+            answer.TextAnswer = item.TextAnswer;
+            answer.StructuredAnswer = item.StructuredAnswer.HasValue && item.StructuredAnswer.Value.ValueKind != JsonValueKind.Null
+                ? item.StructuredAnswer.Value.GetRawText()
+                : null;
+            answer.ClientSeq = item.ClientSeq;
+            answer.UpdatedAt = DateTimeOffset.UtcNow;
+            saved++;
+        }
+        return saved;
+    }
+
+    public Task<object> SubmitAttemptAsync(Guid attemptId, Guid? callerStudentId, string submitReason, CancellationToken ct,
+        List<AutoSaveAnswerItem>? finalAnswers = null, string? token = null)
+        => SubmitAttemptCoreAsync(attemptId, callerStudentId, submitReason, ct, finalAnswers, token);
 
     public Task SubmitAttemptInternalAsync(Guid attemptId, string submitReason, CancellationToken ct = default)
         => SubmitAttemptCoreAsync(attemptId, null, submitReason, ct);
@@ -490,7 +579,9 @@ internal sealed partial class ExamService(
         Guid attemptId,
         Guid? callerStudentId,
         string submitReason,
-        CancellationToken ct)
+        CancellationToken ct,
+        List<AutoSaveAnswerItem>? finalAnswers = null,
+        string? token = null)
     {
         Guid? pendingAiJobId = null;
 
@@ -516,53 +607,92 @@ internal sealed partial class ExamService(
         if (callerStudentId.HasValue && lockedAttempt.StudentId != callerStudentId.Value)
             throw new ForbiddenException();
 
+        finalAnswers ??= [];
+        if (callerStudentId.HasValue && (token != null || finalAnswers.Count > 0 || lockedAttempt.AttemptMode == "PRACTICE"))
+            await ValidateExamSessionAsync(callerStudentId.Value, attemptId, token);
+
+        var quiz = await db.Quizzes.AsNoTracking().FirstAsync(q => q.Id == lockedAttempt.QuizId, ct);
+        var attemptEntity = await db.QuizAttempts.FirstAsync(a => a.Id == attemptId, ct);
+        // A delayed timeout job may predate a teacher's extension. Recheck under the row lock.
+        if (submitReason == "TIMEOUT" && DateTimeOffset.UtcNow < GetEffectiveDeadline(attemptEntity, quiz))
+            return new { attemptId, status = attemptEntity.Status };
+
+        object Receipt(decimal? score, bool manual, DateTimeOffset? submittedAt, string? reason)
+        {
+            var confirmedAnswerCount = finalAnswers.Count;
+            if (attemptEntity.Decision == "VOID" || !CanShowScore(quiz))
+                return new { attemptId, confirmedAnswerCount, status = "SUBMITTED", submitReason = reason, submittedAt, resultsHidden = true };
+            return new { attemptId, confirmedAnswerCount, status = "SUBMITTED", submitReason = reason,
+                submittedAt, finalScore = score, needsManualGrading = manual };
+        }
+
+        var answerBySnapshot = await db.AttemptAnswers.Where(a => a.AttemptId == attemptId)
+            .ToDictionaryAsync(a => a.SnapshotId, ct);
         // Idempotent return if already submitted (zero duplicate AI jobs)
         if (lockedAttempt.Status == "SUBMITTED")
         {
+            // A timeout or another tab may have submitted a different set of answers.
+            if (finalAnswers.Any(item => !answerBySnapshot.TryGetValue(item.SnapshotId, out var saved)
+                || saved.ClientSeq != item.ClientSeq || saved.TextAnswer != item.TextAnswer
+                || !(saved.SelectedOptionIds ?? []).SequenceEqual(item.SelectedOptionIds ?? [])))
+                throw new ConflictException("Bài đã nộp chưa có đủ câu trả lời cuối.");
             await tx.CommitAsync(ct);
-            return new
-            {
-                attemptId = lockedAttempt.Id,
-                status = lockedAttempt.Status,
-                submitReason = lockedAttempt.SubmitReason,
-                finalScore = lockedAttempt.FinalScore,
-                needsManualGrading = lockedAttempt.NeedsManualGrading,
-                submittedAt = lockedAttempt.SubmittedAt
-            };
+            return Receipt(lockedAttempt.FinalScore, lockedAttempt.NeedsManualGrading, lockedAttempt.SubmittedAt, lockedAttempt.SubmitReason);
         }
 
         var snapshots = await db.AttemptQuestionSnapshots.AsNoTracking()
             .Where(s => s.AttemptId == attemptId)
             .ToListAsync(ct);
 
-        var answers = await db.AttemptAnswers
-            .Where(a => a.AttemptId == attemptId)
-            .ToListAsync(ct);
-
-        var answerBySnapshot = answers.ToDictionary(a => a.SnapshotId);
+        if (finalAnswers.Count > 0)
+        {
+            if (DateTimeOffset.UtcNow > GetEffectiveDeadline(attemptEntity, quiz).AddSeconds(5))
+                throw new BusinessRuleException("Đã hết thời gian làm bài.");
+            MergeAnswers(attemptId, finalAnswers, snapshots.Select(s => s.Id).ToHashSet(), answerBySnapshot, true);
+        }
         decimal totalScore = 0m;
         var needsManual = false;
         var now = DateTimeOffset.UtcNow;
 
         foreach (var snap in snapshots)
         {
+            var interactionType = QuestionInteractionTypes.Normalize(snap.InteractionType, snap.Type);
             if (!answerBySnapshot.TryGetValue(snap.Id, out var ans))
             {
+                var manualMissing = QuestionInteractionTypes.IsManualOnly(interactionType, snap.Type);
                 ans = new AttemptAnswer
                 {
                     AttemptId = attemptId,
                     SnapshotId = snap.Id,
-                    Status = "GRADED",
-                    AwardedPoints = 0m,
-                    IsCorrect = false,
-                    GradedAt = now,
+                    Status = manualMissing ? "NEEDS_MANUAL" : "GRADED",
+                    AwardedPoints = manualMissing ? null : 0m,
+                    IsCorrect = manualMissing ? null : false,
+                    GradedAt = manualMissing ? null : now,
                     UpdatedAt = now
                 };
+                if (manualMissing) needsManual = true;
                 db.AttemptAnswers.Add(ans);
                 continue;
             }
 
-            if (snap.Type == "SINGLE")
+            if (QuestionInteractionTypes.IsInteractiveStructured(interactionType))
+            {
+                var (_, isCorrect, points) = QuestionInteractionSupport.GradeStructuredAnswer(
+                    interactionType, snap.MaxPoints, snap.CorrectInteractionAnswer, ans.StructuredAnswer);
+                ans.AwardedPoints = points ?? 0m;
+                ans.IsCorrect = isCorrect ?? false;
+                ans.Status = "GRADED";
+                ans.GradedAt = now;
+                totalScore += ans.AwardedPoints.Value;
+            }
+            else if (QuestionInteractionTypes.IsManualOnly(interactionType, snap.Type))
+            {
+                ans.AwardedPoints = null;
+                ans.IsCorrect = null;
+                ans.Status = "NEEDS_MANUAL";
+                needsManual = true;
+            }
+            else if (snap.Type == "SINGLE")
             {
                 var selected = ans.SelectedOptionIds ?? [];
                 var correct = snap.CorrectOptionIds ?? [];
@@ -633,7 +763,6 @@ internal sealed partial class ExamService(
         }
 
         totalScore = Math.Round(totalScore, 2);
-        var attemptEntity = await db.QuizAttempts.FirstAsync(a => a.Id == attemptId, ct);
         attemptEntity.Status = "SUBMITTED";
         attemptEntity.SubmitReason = submitReason;
         attemptEntity.SubmittedAt = now;
@@ -646,7 +775,6 @@ internal sealed partial class ExamService(
         // Outbox AI job for GRADED attempts
         if (lockedAttempt.AttemptMode == "GRADED")
         {
-            var quiz = await db.Quizzes.AsNoTracking().FirstAsync(q => q.Id == lockedAttempt.QuizId, ct);
             var jobStatus = needsManual ? "WAITING_MANUAL_GRADING" : "PENDING";
 
             var jobId = await conn.ExecuteScalarAsync<Guid>(new CommandDefinition(
@@ -671,15 +799,7 @@ internal sealed partial class ExamService(
             backgroundJobs.Enqueue<IAiAnalysisDispatcher>(d => d.DispatchJobToAiServiceAsync(jobIdToDispatch, CancellationToken.None));
         }
 
-        return new
-        {
-            attemptId,
-            status = "SUBMITTED",
-            submitReason,
-            finalScore = totalScore,
-            needsManualGrading = needsManual,
-            submittedAt = now
-        };
+        return Receipt(totalScore, needsManual, now, submitReason);
     }
 
     private async Task<object> BuildAttemptStateResponseAsync(
@@ -695,7 +815,7 @@ internal sealed partial class ExamService(
             .OrderBy(q => q.Position)
             .ToListAsync(ct);
 
-        var savedAnswers = await db.AttemptAnswers
+        var savedAnswersRaw = await db.AttemptAnswers
             .AsNoTracking()
             .Where(a => a.AttemptId == attempt.Id)
             .Select(a => new
@@ -703,10 +823,21 @@ internal sealed partial class ExamService(
                 a.SnapshotId,
                 a.SelectedOptionIds,
                 a.TextAnswer,
+                a.StructuredAnswer,
                 a.ClientSeq,
                 a.UpdatedAt
             })
             .ToListAsync(ct);
+
+        var savedAnswers = savedAnswersRaw.Select(a => new
+        {
+            a.SnapshotId,
+            a.SelectedOptionIds,
+            a.TextAnswer,
+            structuredAnswer = ParseJsonElementOrNull(a.StructuredAnswer),
+            a.ClientSeq,
+            a.UpdatedAt
+        }).ToList();
 
         var now = DateTimeOffset.UtcNow;
         var effectiveDeadline = GetEffectiveDeadline(attempt, quiz);
@@ -716,8 +847,13 @@ internal sealed partial class ExamService(
         {
             attemptId = attempt.Id,
             quizId = attempt.QuizId,
+            classId = quiz.ClassId,
             status = attempt.Status,
             attemptMode = attempt.AttemptMode,
+            quiz.MaxViolations,
+            attempt.ViolationScore,
+            remainingViolationPoints = Math.Max(0, quiz.MaxViolations - attempt.ViolationScore),
+            quiz.AutoSubmitOnLimit,
             startedAt = attempt.StartedAt,
             deadlineAt = effectiveDeadline,
             serverTime = now,
@@ -729,6 +865,8 @@ internal sealed partial class ExamService(
                 q.AttemptId,
                 q.Position,
                 q.Type,
+                interactionType = QuestionInteractionTypes.Normalize(q.InteractionType, q.Type),
+                interactionConfig = ParseJsonElementOrNull(q.InteractionConfig),
                 contentSnapshot = q.ContentSnapshot,
                 optionsSnapshot = JsonDocument.Parse(q.OptionsSnapshot).RootElement,
                 q.MaxPoints
@@ -737,7 +875,14 @@ internal sealed partial class ExamService(
         };
     }
 
-    private async Task<List<(SnapshotSourceQuestion Question, decimal MaxPoints)>> DrawQuestionsAsync(
+    private static JsonElement? ParseJsonElementOrNull(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        try { return JsonDocument.Parse(raw).RootElement; }
+        catch { return null; }
+    }
+
+    private async Task<List<(SnapshotSourceQuestion Question, decimal MaxPoints, string? SectionTitle)>> DrawQuestionsAsync(
         Quiz quiz,
         Guid subjectId,
         Random rng,
@@ -750,34 +895,67 @@ internal sealed partial class ExamService(
                 .OrderBy(x => x.Position)
                 .ToListAsync(ct);
 
-            var questions = await questionBankReader.GetQuestionsByIdsAsync(qq.Select(x => x.QuestionId).ToList(), ct);
+            var questions = await ReadManualQuestionsAsync(quiz, subjectId, qq, ct);
             var map = questions.ToDictionary(q => q.Id);
-            return qq.Select(x => (map[x.QuestionId], x.MaxPoints)).ToList();
+            return qq.Select(x => (map[x.QuestionId], x.MaxPoints, x.SectionTitle)).ToList();
         }
 
-        var cells = JsonSerializer.Deserialize<List<MatrixCellInput>>(quiz.Matrix ?? "[]") ?? [];
-        var chosenIds = new HashSet<Guid>();
-        var result = new List<(SnapshotSourceQuestion, decimal)>();
+        var cells = quiz.MatrixCells ?? [];
+        return (await MatchMatrixAsync(quiz, subjectId, cells, rng, ct))
+            .Select(x => (x.Item1, x.Item2, (string?)null))
+            .ToList();
+    }
 
-        foreach (var cell in cells)
+    private async Task<IReadOnlyList<SnapshotSourceQuestion>> ReadManualQuestionsAsync(
+        Quiz quiz, Guid subjectId, List<QuizQuestion> items, CancellationToken ct)
+    {
+        var questions = await questionBankReader.GetQuestionsByIdsAsync(quiz.CreatedBy, subjectId,
+            items.Select(x => x.QuestionId).ToList(), ct);
+        if (questions.Count != items.Count)
+            throw new BusinessRuleException("Đề có câu hỏi không còn khả dụng hoặc không có quyền sử dụng.");
+        return questions;
+    }
+
+    private async Task<List<(SnapshotSourceQuestion, decimal)>> MatchMatrixAsync(
+        Quiz quiz, Guid subjectId, List<MatrixCellInput> cells, Random? rng, CancellationToken ct)
+    {
+        var pools = new List<List<SnapshotSourceQuestion>>();
+        var slots = new List<int>();
+        var chosen = new List<SnapshotSourceQuestion>();
+        var owner = new Dictionary<Guid, int>();
+
+        // Augmenting paths let a more constrained cell displace an earlier pick.
+        bool Match(int slot, HashSet<Guid> visited)
         {
-            var pool = (await questionBankReader.GetActiveQuestionsByTopicAndDifficultyAsync(
-                    subjectId, cell.TopicId, cell.Difficulty, ct))
-                .Where(q => !chosenIds.Contains(q.Id))
-                .ToList();
-
-            if (pool.Count < cell.Count)
-                throw new BusinessRuleException($"Not enough distinct questions for matrix cell ({cell.TopicId}, d={cell.Difficulty}).");
-
-            FisherYatesShuffle(pool, rng);
-            foreach (var picked in pool.Take(cell.Count))
+            foreach (var q in pools[slots[slot]])
             {
-                chosenIds.Add(picked.Id);
-                result.Add((picked, cell.PointsPerQuestion));
+                if (!visited.Add(q.Id)) continue;
+                if (owner.TryGetValue(q.Id, out var previous) && !Match(previous, visited)) continue;
+                owner[q.Id] = slot;
+                chosen[slot] = q;
+                return true;
+            }
+            return false;
+        }
+
+        for (var i = 0; i < cells.Count; i++)
+        {
+            var cell = cells[i];
+            if (cell.Count <= 0 || cell.PointsPerQuestion <= 0)
+                throw new BusinessRuleException($"Ô {i + 1} cần số câu và điểm lớn hơn 0.");
+            var pool = (await questionBankReader.GetActiveQuestionsByTopicAndDifficultyAsync(
+                quiz.CreatedBy, subjectId, cell.TopicId, cell.Difficulty, ct)).ToList();
+            if (rng != null) FisherYatesShuffle(pool, rng);
+            pools.Add(pool);
+            for (var j = 0; j < cell.Count; j++)
+            {
+                slots.Add(i);
+                if (pool.Count > 0) chosen.Add(pool[0]);
+                if (!Match(slots.Count - 1, []))
+                    throw new BusinessRuleException($"Ô {i + 1} (độ khó {cell.Difficulty}) thiếu {cell.Count - j} câu hỏi không trùng với các ô trước.");
             }
         }
-
-        return result;
+        return chosen.Select((q, slot) => (q, cells[slots[slot]].PointsPerQuestion)).ToList();
     }
 
     private async Task<Guid> GetClassSubjectIdAsync(Guid classId, CancellationToken ct)
@@ -843,10 +1021,22 @@ internal sealed partial class ExamService(
         return token;
     }
 
+    private string PracticeToken(Guid studentId, Guid attemptId) =>
+        AttemptSession.PracticeToken(studentId, attemptId, configuration["Auth:Jwt:SigningKey"]!);
+
     private async Task ValidateExamSessionAsync(Guid studentId, Guid attemptId, string? token)
     {
         if (string.IsNullOrWhiteSpace(token))
             throw new ConflictException("Missing exam session token.", ErrorCode.ExamSessionConflict);
+
+        if (await db.QuizAttempts.AsNoTracking().AnyAsync(a =>
+            a.Id == attemptId && a.StudentId == studentId && a.AttemptMode == "PRACTICE"))
+        {
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(token),
+                    Encoding.UTF8.GetBytes(PracticeToken(studentId, attemptId))))
+                throw new ConflictException("Phiên luyện tập không hợp lệ.", ErrorCode.ExamSessionConflict);
+            return;
+        }
 
         try
         {
@@ -896,6 +1086,15 @@ internal sealed partial class ExamService(
         return new Random(intSeed);
     }
 
+    private static bool IsTrueFalseOptionSet(IReadOnlyList<SnapshotSourceOption> opts)
+    {
+        if (opts.Count != 2) return false;
+        var a = opts[0].Content.Trim();
+        var b = opts[1].Content.Trim();
+        return (string.Equals(a, "Đúng", StringComparison.OrdinalIgnoreCase) && string.Equals(b, "Sai", StringComparison.OrdinalIgnoreCase))
+            || (string.Equals(a, "Sai", StringComparison.OrdinalIgnoreCase) && string.Equals(b, "Đúng", StringComparison.OrdinalIgnoreCase));
+    }
+
     private static void FisherYatesShuffle<T>(IList<T> list, Random rng)
     {
         for (var i = list.Count - 1; i > 0; i--)
@@ -905,10 +1104,16 @@ internal sealed partial class ExamService(
         }
     }
 
-    private static DateTimeOffset GetEffectiveDeadline(QuizAttempt attempt, Quiz quiz)
-        => quiz.StrictClose && quiz.CloseAt.HasValue && quiz.CloseAt.Value < attempt.DeadlineAt
-            ? quiz.CloseAt.Value
-            : attempt.DeadlineAt;
+    internal static bool CanShowScore(Quiz quiz) => quiz.ShowResultPolicy == "IMMEDIATE" ||
+        (quiz.ShowResultPolicy == "AFTER_CLOSE" && (quiz.Status == "CLOSED" || quiz.CloseAt <= DateTimeOffset.UtcNow));
+
+    internal static DateTimeOffset GetEffectiveDeadline(QuizAttempt attempt, Quiz quiz)
+    {
+        if (attempt.ReopenedUntil is { } extension)
+            return extension > attempt.DeadlineAt ? extension : attempt.DeadlineAt;
+        return attempt.AttemptMode == "GRADED" && quiz.StrictClose && quiz.CloseAt < attempt.DeadlineAt
+            ? quiz.CloseAt.Value : attempt.DeadlineAt;
+    }
 
     private static string NormalizeText(string? input)
         => string.IsNullOrWhiteSpace(input) ? string.Empty : MultiWhitespaceRegex().Replace(input.Trim(), " ");
