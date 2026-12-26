@@ -60,6 +60,8 @@ public sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
 
         builder.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(x => x.Type).HasMaxLength(30).IsRequired();
+        builder.Property(x => x.InteractionType).HasMaxLength(40);
+        builder.Property(x => x.InteractionConfig).HasColumnType("jsonb");
         builder.Property(x => x.Content).IsRequired();
         builder.Property(x => x.Difficulty).HasDefaultValue((short)1).IsRequired();
         builder.Property(x => x.AcceptedAnswers).HasColumnType("jsonb");

@@ -6,6 +6,7 @@ using Modules.QuestionBank.Infrastructure;
 using Npgsql;
 using Shared.Kernel.Authorization;
 using Shared.Kernel.Exceptions;
+using Shared.Kernel.Interactions;
 using Shared.Kernel.Results;
 using StackExchange.Redis;
 
@@ -28,7 +29,9 @@ public sealed record CreateQuestionRequest(
     JsonElement? GradingRubric,
     List<QuestionOptionInput>? Options,
     List<QuestionTopicInput> Topics,
-    string? Visibility = null);
+    string? Visibility = null,
+    string? InteractionType = null,
+    JsonElement? InteractionConfig = null);
 
 public sealed record UpdateQuestionRequest(
     string Type,
@@ -40,7 +43,9 @@ public sealed record UpdateQuestionRequest(
     List<QuestionOptionInput>? Options,
     List<QuestionTopicInput> Topics,
     int RowVersion,
-    string? Visibility = null);
+    string? Visibility = null,
+    string? InteractionType = null,
+    JsonElement? InteractionConfig = null);
 
 internal sealed class QuestionBankService(
     QuestionBankDbContext db,
@@ -247,47 +252,124 @@ internal sealed class QuestionBankService(
         bool isAdmin,
         CancellationToken ct)
     {
-        if (isAdmin)
-        {
-            return await db.Questions.AsNoTracking()
-                .Where(q => q.SubjectId == subjectId && q.Status == "ACTIVE")
-                .OrderByDescending(q => q.CreatedAt)
-                .ToListAsync(ct);
-        }
+        return await db.Questions.AsNoTracking().VisibleTo(callerId, subjectId, isAdmin)
+            .OrderByDescending(q => q.CreatedAt)
+            .ToListAsync(ct);
+    }
+
+    public async Task<object> GetEditableQuestionAsync(Guid id, Guid callerId, bool isAdmin, CancellationToken ct)
+    {
+        var q = await db.Questions.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id && x.Status == "ACTIVE", ct)
+            ?? throw new NotFoundException("Không tìm thấy câu hỏi.");
+
+        var canEdit = isAdmin || q.CreatedBy == callerId;
+        var isShared = string.Equals(q.Visibility, "SHARED", StringComparison.OrdinalIgnoreCase);
+        if (!canEdit && !isShared)
+            throw new NotFoundException("Không tìm thấy câu hỏi.");
 
         var conn = (NpgsqlConnection)db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
 
-        const string sql = """
-            SELECT q.id, q.subject_id, q.created_by, q.type, q.content, q.explanation,
-                   q.difficulty, q.accepted_answers, q.grading_rubric, q.version,
-                   q.status, q.visibility, q.row_version, q.created_at, q.updated_at
-            FROM questions q
-            WHERE q.subject_id = @SubjectId
-              AND q.status = 'ACTIVE'
-              AND (
-                  q.created_by = @CallerId
-                  OR (
-                      q.visibility = 'SHARED'
-                      AND EXISTS (
-                          SELECT 1 FROM users u WHERE u.id = q.created_by AND u.sys_role = 'ADMIN'
-                      )
-                  )
-              )
-            ORDER BY q.created_at DESC;
-            """;
-
-        var rows = await conn.QueryAsync<Question>(new CommandDefinition(
-            sql,
-            new { SubjectId = subjectId, CallerId = callerId },
+        var subject = await conn.QuerySingleOrDefaultAsync<(string Name, string Code)>(new CommandDefinition(
+            "SELECT name AS Name, code AS Code FROM subjects WHERE id = @SubjectId LIMIT 1;",
+            new { q.SubjectId },
             cancellationToken: ct));
 
-        return rows.ToList();
+        var options = await db.QuestionOptions.AsNoTracking()
+            .Where(o => o.QuestionId == q.Id)
+            .OrderBy(o => o.Position)
+            .Select(o => new
+            {
+                o.Id,
+                o.Label,
+                o.Content,
+                Text = o.Content,
+                o.IsCorrect,
+                o.Position,
+                Order = o.Position
+            })
+            .ToListAsync(ct);
+
+        var topics = await (
+            from qt in db.QuestionTopics.AsNoTracking()
+            join t in db.Topics.AsNoTracking() on qt.TopicId equals t.Id
+            where qt.QuestionId == q.Id
+            select new
+            {
+                qt.TopicId,
+                TopicName = t.Name,
+                qt.Weight
+            }).ToListAsync(ct);
+
+        var (mediaImageUrl, mediaAudioUrl) = ExtractRichMediaUrls(q.Content);
+        JsonElement? interactionConfigEl = null;
+        if (!string.IsNullOrWhiteSpace(q.InteractionConfig))
+        {
+            try { interactionConfigEl = JsonDocument.Parse(q.InteractionConfig).RootElement; }
+            catch { }
+        }
+
+        return new
+        {
+            q.Id,
+            q.SubjectId,
+            SubjectCode = subject.Code ?? string.Empty,
+            SubjectName = subject.Name ?? string.Empty,
+            q.RowVersion,
+            q.Content,
+            q.Type,
+            QuestionType = q.Type,
+            InteractionType = QuestionInteractionTypes.Normalize(q.InteractionType, q.Type),
+            InteractionConfig = interactionConfigEl,
+            q.Difficulty,
+            q.Explanation,
+            q.Visibility,
+            q.CreatedBy,
+            CanEdit = canEdit,
+            q.CreatedAt,
+            q.UpdatedAt,
+            q.AcceptedAnswers,
+            q.GradingRubric,
+            MediaImageUrl = mediaImageUrl,
+            MediaAudioUrl = mediaAudioUrl,
+            options,
+            topics
+        };
+    }
+
+    private static (string? ImageUrl, string? AudioUrl) ExtractRichMediaUrls(string? rawContent)
+    {
+        if (string.IsNullOrWhiteSpace(rawContent))
+            return (null, null);
+
+        var trimmed = rawContent.Trim();
+        if (!trimmed.StartsWith("{\"__rich\":1,", StringComparison.Ordinal))
+            return (null, null);
+
+        try
+        {
+            using var doc = JsonDocument.Parse(trimmed);
+            var root = doc.RootElement;
+            string? img = root.TryGetProperty("mediaImageUrl", out var imgProp) && imgProp.ValueKind == JsonValueKind.String
+                ? imgProp.GetString()
+                : null;
+            string? audio = root.TryGetProperty("mediaAudioUrl", out var audProp) && audProp.ValueKind == JsonValueKind.String
+                ? audProp.GetString()
+                : null;
+            return (string.IsNullOrWhiteSpace(img) ? null : img, string.IsNullOrWhiteSpace(audio) ? null : audio);
+        }
+        catch (JsonException)
+        {
+            return (null, null);
+        }
     }
 
     public async Task<Question> CreateQuestionAsync(Guid userId, bool isAdmin, CreateQuestionRequest req, CancellationToken ct)
     {
-        var type = ValidateQuestionPayload(req.Type, req.Difficulty, req.AcceptedAnswers, req.GradingRubric, req.Options, req.Topics);
+        var (type, interactionType, normalizedConfigJson) = ValidateQuestionPayload(
+            req.Type, req.InteractionType, req.InteractionConfig,
+            req.Difficulty, req.AcceptedAnswers, req.GradingRubric, req.Options, req.Topics);
 
         var visibility = isAdmin && string.Equals(req.Visibility?.Trim(), "SHARED", StringComparison.OrdinalIgnoreCase)
             ? "SHARED"
@@ -298,6 +380,8 @@ internal sealed class QuestionBankService(
             SubjectId = req.SubjectId,
             CreatedBy = userId,
             Type = type,
+            InteractionType = interactionType,
+            InteractionConfig = normalizedConfigJson,
             Content = req.Content.Trim(),
             Explanation = req.Explanation?.Trim(),
             Difficulty = req.Difficulty,
@@ -355,7 +439,9 @@ internal sealed class QuestionBankService(
         if (req.RowVersion != q.RowVersion)
             throw new ConflictException("Concurrency conflict on question.", ErrorCode.ConcurrencyConflict);
 
-        var type = ValidateQuestionPayload(req.Type, req.Difficulty, req.AcceptedAnswers, req.GradingRubric, req.Options, req.Topics);
+        var (type, interactionType, normalizedConfigJson) = ValidateQuestionPayload(
+            req.Type, req.InteractionType, req.InteractionConfig,
+            req.Difficulty, req.AcceptedAnswers, req.GradingRubric, req.Options, req.Topics);
 
         var conn = (NpgsqlConnection)db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
@@ -370,6 +456,8 @@ internal sealed class QuestionBankService(
 
         db.Entry(q).Property(x => x.RowVersion).OriginalValue = req.RowVersion;
         q.Type = type;
+        q.InteractionType = interactionType;
+        q.InteractionConfig = normalizedConfigJson;
         q.Content = req.Content.Trim();
         q.Explanation = req.Explanation?.Trim();
         q.Difficulty = req.Difficulty;
@@ -428,24 +516,47 @@ internal sealed class QuestionBankService(
         await db.SaveChangesAsync(ct);
     }
 
-    private static string ValidateQuestionPayload(
+    private static (string CoreType, string InteractionType, string? NormalizedConfigJson) ValidateQuestionPayload(
         string rawType,
+        string? rawInteractionType,
+        JsonElement? interactionConfig,
         short difficulty,
         JsonElement? acceptedAnswers,
         JsonElement? gradingRubric,
         List<QuestionOptionInput>? options,
         List<QuestionTopicInput> topics)
     {
-        var type = rawType.Trim().ToUpperInvariant();
         if (difficulty is < 1 or > 5)
             throw new BadRequestException("difficulty must be between 1 and 5.");
 
         if (topics is null || topics.Count == 0)
             throw new BusinessRuleException("Question must map to at least 1 topic.", ErrorCode.InvalidTopicWeights);
 
+        if (options?.Any(option => string.IsNullOrWhiteSpace(option.Content)) == true)
+            throw new BadRequestException("Phương án trả lời không được để trống.");
+
         var weightSum = Math.Round(topics.Sum(t => t.Weight), 2);
         if (weightSum != 1.00m || topics.Any(t => t.Weight <= 0))
             throw new BusinessRuleException("Sum of question_topics weights must equal 1.00.", ErrorCode.InvalidTopicWeights);
+
+        var interactionType = QuestionInteractionTypes.Normalize(rawInteractionType, rawType);
+        var coreType = QuestionInteractionTypes.ToCoreQuestionType(interactionType);
+
+        if (QuestionInteractionTypes.IsInteractiveStructured(interactionType) ||
+            QuestionInteractionTypes.IsManualOnly(interactionType, coreType))
+        {
+            var rawCfg = interactionConfig.HasValue && interactionConfig.Value.ValueKind != JsonValueKind.Null
+                ? interactionConfig.Value.GetRawText()
+                : null;
+            var (normalizedCfg, err) = QuestionInteractionSupport.ValidateAndNormalizeConfig(interactionType, rawCfg);
+            if (!string.IsNullOrEmpty(err))
+                throw new BadRequestException(err);
+            return (coreType, interactionType, normalizedCfg);
+        }
+
+        var type = rawType.Trim().ToUpperInvariant();
+        if (!string.IsNullOrWhiteSpace(rawInteractionType) && type != coreType)
+            type = coreType;
 
         switch (type)
         {
@@ -471,7 +582,7 @@ internal sealed class QuestionBankService(
                 throw new BadRequestException("type must be SINGLE, MULTI, or SHORT.");
         }
 
-        return type;
+        return (type, interactionType, null);
     }
 
     private async Task InvalidateDagCacheAsync(Guid subjectId)
