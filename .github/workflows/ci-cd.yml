@@ -92,7 +92,7 @@ jobs:
       - name: Apply EF Core migrations to AI CI PostgreSQL
         run: |
           dotnet restore src/api/Api.Host/Api.Host.csproj
-          dotnet run --project src/api/Api.Host/Api.Host.csproj -c Release -- --migrate-only
+          dotnet run --project src/api/Api.Host/Api.Host.csproj -c Release --no-launch-profile -- --migrate-only
       - name: Install AI Service dependencies
         run: pip install -r src/ai-service/requirements.txt pytest
       - name: Verify PostgreSQL schema & Redis connectivity

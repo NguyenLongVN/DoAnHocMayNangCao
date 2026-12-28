@@ -41,8 +41,13 @@ Log.Logger = new LoggerConfiguration()
 
 try
 {
+    if (args.Contains("--migrate-only", StringComparer.OrdinalIgnoreCase))
+    {
+        await Api.Host.MigrationRunner.RunAsync(args, redactor);
+        return;
+    }
+
     var builder = WebApplication.CreateBuilder(args);
-    var migrateOnly = args.Contains("--migrate-only", StringComparer.OrdinalIgnoreCase);
     builder.WebHost.ConfigureKestrel(options =>
     {
         // Support 50 MB material uploads with small header/overhead margin
@@ -177,21 +182,18 @@ try
             tags: ["cache", "ready"]);
 
     // 8. Hangfire (PostgreSQL Storage)
-    if (!migrateOnly)
+    builder.Services.AddHangfire((sp, cfg) =>
     {
-        builder.Services.AddHangfire((sp, cfg) =>
-        {
-            var pgConn = sp.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection")
-                         ?? throw new InvalidOperationException("Missing ConnectionStrings:DefaultConnection.");
-            cfg.SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
-               .UseSimpleAssemblyNameTypeSerializer()
-               .UseRecommendedSerializerSettings()
-               .UsePostgreSqlStorage(opt => opt.UseNpgsqlConnection(pgConn));
-        });
-        var hangfireWorkers = builder.Configuration.GetValue<int?>("Hangfire:WorkerCount")
-                              ?? (builder.Environment.IsProduction() ? 4 : 10);
-        builder.Services.AddHangfireServer(opt => opt.WorkerCount = Math.Clamp(hangfireWorkers, 1, 20));
-    }
+        var pgConn = sp.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection")
+                     ?? throw new InvalidOperationException("Missing ConnectionStrings:DefaultConnection.");
+        cfg.SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+           .UseSimpleAssemblyNameTypeSerializer()
+           .UseRecommendedSerializerSettings()
+           .UsePostgreSqlStorage(opt => opt.UseNpgsqlConnection(pgConn));
+    });
+    var hangfireWorkers = builder.Configuration.GetValue<int?>("Hangfire:WorkerCount")
+                          ?? (builder.Environment.IsProduction() ? 4 : 10);
+    builder.Services.AddHangfireServer(opt => opt.WorkerCount = Math.Clamp(hangfireWorkers, 1, 20));
 
     // 9. Swagger / OpenAPI (FE TypeScript codegen)
     builder.Services.AddEndpointsApiExplorer();
@@ -237,15 +239,6 @@ try
 
     // Double-check Startup Guard on built app
     StartupGuard.EnsureSafeConfiguration(app.Environment, app.Configuration);
-
-    if (migrateOnly)
-    {
-        using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.Database.MigrateAsync();
-        Log.Information("Database migrations completed successfully.");
-        return;
-    }
 
     var forwardedHeadersOptions = new ForwardedHeadersOptions
     {
