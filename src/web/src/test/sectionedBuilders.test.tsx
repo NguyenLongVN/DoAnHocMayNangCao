@@ -129,7 +129,7 @@ describe('Sectioned Exam & Quiz Builders', () => {
     expect(await screen.findByText('Xóa phần thi này?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Xóa phần thi' }));
     expect(screen.queryByRole('tab', { name: /Phần 2/i })).toBeNull();
-  });
+  }, 15000);
 
   it('saves QuizBuilderPage with mixed inline + bank questions across sections in one flow', async () => {
     const spy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path, init) => {

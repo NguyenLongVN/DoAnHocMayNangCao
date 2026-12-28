@@ -6,13 +6,13 @@ pipeline {
     parameters {
         choice(
             name: 'DEPLOY_MODE',
-            choices: ['MANUAL_HANDOVER', 'AUTO_SSH_BLOCKED'],
-            description: 'MANUAL_HANDOVER archives verified release-manifest.env for manual VPS pull-only deploy; AUTO_SSH_BLOCKED fails closed until Step 21 root-owned staging is verified.'
+            choices: ['MANUAL_HANDOVER', 'AUTO_SSH'],
+            description: 'MANUAL_HANDOVER archives verified release-manifest.env for manual VPS pull-only deploy; AUTO_SSH runs automated forced-command SSH deploy (<SHA12> + stdin manifest) after all CI, Trivy, GHCR push, and remote digest gates pass.'
         )
         booleanParam(
             name: 'ALLOW_UNSCANNED_RELEASE',
             defaultValue: false,
-            description: 'Only set true for an explicit emergency bypass when Trivy is unavailable; default blocks unscanned releases.'
+            description: 'Only set true for an explicit emergency bypass when Trivy is unavailable in MANUAL_HANDOVER; always forbidden for AUTO_SSH.'
         )
     }
 
@@ -61,6 +61,10 @@ pipeline {
                             error("BLOCKED: Working tree must be clean before main release build:\n${statusOut}")
                         }
                         env.IS_MAIN_RELEASE = 'true'
+                    }
+
+                    if (params.DEPLOY_MODE == 'AUTO_SSH' && params.ALLOW_UNSCANNED_RELEASE) {
+                        error("BLOCKED: ALLOW_UNSCANNED_RELEASE=true is forbidden when DEPLOY_MODE=AUTO_SSH.")
                     }
 
                     env.FULL_GIT_COMMIT = fullSha
@@ -224,7 +228,7 @@ PY
                     python3 -m venv .ci_ai_venv
                     # shellcheck disable=SC1091
                     . .ci_ai_venv/bin/activate
-                    pip install --no-cache-dir -r src/ai-service/requirements.txt pytest
+                    PIP_CACHE_DIR=/tmp/jenkins-cache/pip pip install -r src/ai-service/requirements.txt pytest
 
                     python3 - <<'PY'
 import os
@@ -267,9 +271,10 @@ PY
                 dir('src/web') {
                     sh '''#!/usr/bin/env bash
                         set -euo pipefail
-                        npm ci
+                        export npm_config_cache=/tmp/jenkins-cache/npm
+                        npm ci --prefer-offline
                         npx tsc -b
-                        npx vitest run --run
+                        npx vitest run --minWorkers=1 --maxWorkers=2
                         npm run build
                     '''
                 }
@@ -322,12 +327,26 @@ PY
                     current_head="$(git rev-parse HEAD)"
                     [ "$current_head" = "${FULL_GIT_COMMIT}" ] || { echo "ERROR: HEAD changed since checkout (${current_head} != ${FULL_GIT_COMMIT})." >&2; exit 1; }
 
+                    export DOCKER_BUILDKIT=1
+                    export COMPOSE_DOCKER_CLI_BUILD=1
                     export POSTGRES_PASSWORD="build_only_unused"
                     export REDIS_PASSWORD="build_only_unused"
                     export JWT_SIGNING_KEY="build_only_placeholder_secret_32_chars_min"
                     export AI_INTERNAL_API_KEY="build_only_internal_key"
                     export AI_ANON_SALT="build_only_anon_salt"
-                    export GOOGLE_CLIENT_ID="${VITE_GOOGLE_CLIENT_ID:-}"
+                    unset GOOGLE_CLIENT_SECRET || true
+                    export GOOGLE_CLIENT_ID="${VITE_GOOGLE_CLIENT_ID:-${GOOGLE_CLIENT_ID:-}}"
+                    if [[ "${GOOGLE_CLIENT_ID}" == GOCSPX-* ]]; then
+                        echo "ERROR: GOOGLE_CLIENT_ID appears to contain a Google OAuth Client Secret (GOCSPX-*). Refusing to embed secrets into Frontend image." >&2
+                        exit 1
+                    fi
+                    if [ -z "${GOOGLE_CLIENT_ID}" ]; then
+                        if [ "${DEPLOY_MODE:-MANUAL_HANDOVER}" = "AUTO_SSH" ]; then
+                            echo "ERROR: VITE_GOOGLE_CLIENT_ID / GOOGLE_CLIENT_ID must be set in Jenkins environment for AUTO_SSH production Frontend build so Google OAuth login is preserved." >&2
+                            exit 1
+                        fi
+                        echo "WARNING: VITE_GOOGLE_CLIENT_ID / GOOGLE_CLIENT_ID is empty; Google OAuth button will be disabled in built web image." >&2
+                    fi
 
                     docker compose -f "${COMPOSE_PROD}" -f "${COMPOSE_BUILD}" build api ai-service web
 
@@ -347,14 +366,18 @@ PY
             steps {
                 sh '''#!/usr/bin/env bash
                     set -euo pipefail
+                    if [ "${DEPLOY_MODE:-MANUAL_HANDOVER}" = "AUTO_SSH" ] && [ "${ALLOW_UNSCANNED_RELEASE:-false}" = "true" ]; then
+                        echo "ERROR: Security scan bypass (ALLOW_UNSCANNED_RELEASE=true) is forbidden for AUTO_SSH." >&2
+                        exit 1
+                    fi
                     if command -v trivy >/dev/null 2>&1; then
                         for repo in smartclasshub-api smartclasshub-ai smartclasshub-web; do
                             trivy image --severity HIGH,CRITICAL --exit-code 1 "${DOCKER_REGISTRY_NAMESPACE}/${repo}:${IMAGE_TAG}"
                         done
-                    elif [ "${ALLOW_UNSCANNED_RELEASE:-false}" = "true" ]; then
-                        echo "WARNING: trivy unavailable; explicit ALLOW_UNSCANNED_RELEASE=true override used."
+                    elif [ "${ALLOW_UNSCANNED_RELEASE:-false}" = "true" ] && [ "${DEPLOY_MODE:-MANUAL_HANDOVER}" != "AUTO_SSH" ]; then
+                        echo "WARNING: trivy unavailable; explicit ALLOW_UNSCANNED_RELEASE=true override used for MANUAL_HANDOVER only."
                     else
-                        echo "ERROR: trivy is not installed on Jenkins agent. Release security scan cannot be silently skipped." >&2
+                        echo "ERROR: trivy is not installed on Jenkins agent or scan bypass is forbidden for AUTO_SSH. Release security scan cannot be skipped." >&2
                         exit 1
                     fi
                 '''
@@ -454,14 +477,54 @@ PY
 
         stage('Deploy Sequentially via SSH') {
             when {
-                expression { env.IS_MAIN_RELEASE == 'true' && params.DEPLOY_MODE == 'AUTO_SSH_BLOCKED' }
+                expression { env.IS_MAIN_RELEASE == 'true' && params.DEPLOY_MODE == 'AUTO_SSH' }
             }
             steps {
-                sh '''#!/usr/bin/env bash
-                    set -euo pipefail
-                    echo "BLOCKED (REL-F06 / GHCR-06): Automatic Jenkins SSH deployment is disabled until root-owned staging, artifact verification, and non-deploy-writable production permissions are verified on VPS (Step 21)." >&2
-                    exit 1
-                '''
+                sshagent(credentials: ['smartclasshub-vps-ssh']) {
+                    withCredentials([file(credentialsId: 'smartclasshub-known-hosts', variable: 'KNOWN_HOSTS')]) {
+                        sh '''#!/usr/bin/env bash
+                            set -euo pipefail
+                            if [ "${ALLOW_UNSCANNED_RELEASE:-false}" = "true" ]; then
+                                echo "ERROR: ALLOW_UNSCANNED_RELEASE=true is forbidden for AUTO_SSH." >&2
+                                exit 1
+                            fi
+
+                            expected_sha12="${FULL_GIT_COMMIT:0:12}"
+                            if [[ ! "${IMAGE_TAG}" =~ ^[0-9a-f]{12}$ ]] || [ "${IMAGE_TAG}" != "${expected_sha12}" ]; then
+                                echo "ERROR: IMAGE_TAG '${IMAGE_TAG}' does not match FULL_GIT_COMMIT SHA12 '${expected_sha12}'." >&2
+                                exit 1
+                            fi
+
+                            test -f release-manifest.env || { echo "ERROR: release-manifest.env is missing." >&2; exit 1; }
+                            grep -Fxq "GIT_COMMIT=${FULL_GIT_COMMIT}" release-manifest.env || { echo "ERROR: release-manifest.env GIT_COMMIT mismatch." >&2; exit 1; }
+                            grep -Fxq "IMAGE_TAG=${IMAGE_TAG}" release-manifest.env || { echo "ERROR: release-manifest.env IMAGE_TAG mismatch." >&2; exit 1; }
+                            grep -Fxq "DOCKER_REGISTRY_NAMESPACE=${DOCKER_REGISTRY_NAMESPACE}" release-manifest.env || { echo "ERROR: release-manifest.env namespace mismatch." >&2; exit 1; }
+                            grep -Eq "^API_IMAGE_DIGEST=${DOCKER_REGISTRY_NAMESPACE}/smartclasshub-api@sha256:[0-9a-f]{64}$" release-manifest.env || { echo "ERROR: Missing valid API_IMAGE_DIGEST in release-manifest.env." >&2; exit 1; }
+                            grep -Eq "^AI_IMAGE_DIGEST=${DOCKER_REGISTRY_NAMESPACE}/smartclasshub-ai@sha256:[0-9a-f]{64}$" release-manifest.env || { echo "ERROR: Missing valid AI_IMAGE_DIGEST in release-manifest.env." >&2; exit 1; }
+                            grep -Eq "^WEB_IMAGE_DIGEST=${DOCKER_REGISTRY_NAMESPACE}/smartclasshub-web@sha256:[0-9a-f]{64}$" release-manifest.env || { echo "ERROR: Missing valid WEB_IMAGE_DIGEST in release-manifest.env." >&2; exit 1; }
+
+                            test -s "${KNOWN_HOSTS}" || { echo "ERROR: smartclasshub-known-hosts file is missing or empty." >&2; exit 1; }
+
+                            ssh_opts=(
+                                -T
+                                -o BatchMode=yes
+                                -o StrictHostKeyChecking=yes
+                                -o "UserKnownHostsFile=${KNOWN_HOSTS}"
+                                -o ConnectTimeout=10
+                                -o ServerAliveInterval=30
+                                -o ServerAliveCountMax=3
+                            )
+                            target="${VPS_USER}@${VPS_HOST}"
+
+                            echo "Probing VPS forced-command SSH gateway (${target})..."
+                            ssh "${ssh_opts[@]}" "${target}" "probe"
+
+                            echo "Deploying release ${IMAGE_TAG} to ${target} via stdin manifest..."
+                            ssh "${ssh_opts[@]}" "${target}" "deploy ${IMAGE_TAG}" < release-manifest.env
+                            echo "AUTO_SSH deployment succeeded for tag ${IMAGE_TAG}."
+                        '''
+                    }
+                }
             }
         }
     }

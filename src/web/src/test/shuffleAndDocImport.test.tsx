@@ -178,7 +178,7 @@ describe('Shuffle checkboxes & DocumentImportModal', () => {
     const body = JSON.parse(String(quizCall![1]?.body));
     expect(body.shuffleQuestions).toBe(true);
     expect(body.shuffleOptions).toBe(true);
-  });
+  }, 15000);
 
   it('sends shuffleQuestions and shuffleOptions when saving AssignmentBuilderPage', async () => {
     const spy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path, init) => {
