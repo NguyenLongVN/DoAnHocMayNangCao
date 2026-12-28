@@ -1,9 +1,10 @@
 # BÁO CÁO NGHIỆM THU PRODUCTION READINESS & FINAL PRE-DEPLOYMENT AUDIT — SMARTCLASSHUB
 
-- **Ngày kiểm định cuối:** 28/12/2026
-- **Repository:** `E:\nam4\DA-hocmay` (nhánh `main`, HEAD `e9ce06b`)
+- **Ngày cập nhật:** 29/12/2026
+- **Repository:** `E:\nam4\DA-hocmay` (nhánh `main`, baseline CI xanh `d272d05ad6c2437007d9492ff7b1141d7a603d9c`, PR #7 đã merge)
+- **Registry mục tiêu:** GitHub Container Registry (**`ghcr.io/nguyenlongvn`**), tài khoản `NguyenLongVN` *(chuyển từ Docker Hub do giới hạn private repository; official base images giữ nguyên từ upstream)*.
 - **Hạ tầng đích:** LANIT Ubuntu 24.04 LTS VPS (`103.146.122.70`, `2 vCPU`, `2 GB RAM`, `2 GB Swap`, `40 GB SSD`, `linux/amd64`), Domain `smartclasshub.id.vn` + `www.smartclasshub.id.vn`, Cloudflare R2 Bucket `ai-web-storage`.
-- **Trạng thái cuối cùng:** **`READY_FOR_GIT_REVIEW_WITH_CONDITIONS`** *(Tất cả mã nguồn, cấu hình Docker pull-only, Cloudflare R2 provider, bảo mật Nginx/ForwardedHeaders, Jenkinsfile, scripts vận hành và tài liệu 25 bước đều đã kiểm định và sẵn sàng cho người dùng review → commit → push GitHub → chạy CI trước khi build/deploy chính thức; các thao tác trên VPS thật, Registry thật, R2 bucket thật và Cloudflare thật chưa được thực thi theo đúng phạm vi).*
+- **Trạng thái cuối cùng:** **`READY_FOR_GIT_REVIEW_WITH_RUNTIME_CONDITIONS`** *(Toàn bộ bản vá GHCR, Step 6.11 REL-01..REL-08 và Final Targeted Fixes REL-F01..REL-F08 đã hoàn thiện và kiểm tra tĩnh/mock cô lập; mọi bước runtime trên VPS, GHCR push/pull, R2 thật, Jenkins agent và backup/restore thật vẫn ở trạng thái NOT_RUN/BLOCKED).*
 
 ---
 
@@ -74,12 +75,10 @@ Tổng cộng `src/ai-service/tests` thu thập được **`95` tests**, trong �
 
 | Hạng mục | Phạm vi kiểm thử | Kết quả thực tế | Ghi chú thời điểm |
 |---|---|---|---|
-| **Kiểm tra hẹp sau vá cuối (`Program.cs`, `smartclasshub.id.vn.conf`, scripts)** | `bash -n` 6/6 script (LF clean), `docker compose ... config --quiet`, `dotnet test --filter "R2AndSecurityProductionTests\|GapAuditVerificationTests"` | **6/6 script PASS**, **Compose PASS**, **Backend narrow test: `8/8` PASS (0 failed)** | Chạy offline sau các bản vá PRE-01..03 (`task-5705`) |
-| **Full Backend Integration Suite** | `tests/Api.IntegrationTests/Api.IntegrationTests.csproj` (DB `aiclassroom_it_p10_test`, Redis DB 7) | **`Passed: 92, Failed: 0, Skipped: 0`** (25s) | Chạy trước bản vá thu hẹp CIDR `TrustedCidrs` trong `Program.cs` |
-| **Frontend Suite** | `npx tsc -b`, `npx vitest run --run`, `npm run build` | **`34` file / `162` test PASS**, build sạch | Chạy ở P10 (chỉ đổi tài liệu & config sau đó) |
-| **AI Service Suite** | `pytest tests -m "not live" -k "not test_pg_ and not test_phase3_ and not test_docker_container_e2e"` | **`86 passed, 1 skipped, 8 deselected`** | Chạy ở P10 |
-| **7-Service Production Sandbox (`smartclasshub_p10_sandbox`)** | Sequential startup, `--migrate-only`, `/health`, auth guards, PG/Redis/Celery, RAM stats, `pg_dump \| gzip` → `psql` restore | **PASS** (`354.92 MiB` idle, `33/33` bảng khôi phục); đã `down -v` dọn sạch | Chạy ở P10 |
-| **Hạng mục CHƯA kiểm chứng (`NOT_RUN` / `BLOCKED`)** | Push Docker Hub, R2 bucket `ai-web-storage` thật + CORS browser, Let's Encrypt Certbot trên `103.146.122.70`, Cloudflare Proxy `Full (strict)`, Google OAuth Production, Jenkins pipeline & Trivy live, Peak load `k6` trên VPS 2 GB | **NOT_RUN / BLOCKED** | Chờ thực thi thủ công theo 25 bước sau khi release GitHub |
+| **1. Kết quả lịch sử Sandbox (P10 — baseline cũ)** | Full Backend (`92/92`), Frontend (`34` file / `162` test), AI offline (`86 passed, 1 skipped, 8 deselected`), 7-Service Sandbox (`354.92 MiB` idle, `33/33` bảng restore) | **Lịch sử (cũ)** | Chạy trước PR #7 & GHCR migration |
+| **2. GitHub Actions CI của PR #7 (`d272d05` — đã merge `main`)** | `backend-build-test` (101/101), `ai-service-test` (88 unit + 9 PG/Redis integration với `--no-launch-profile -- --migrate-only`), `frontend-build-test` (162/162), `compose-and-script-validation` | **PASS (4/4)** | Đã xác nhận trên PR #7 trước đợt GHCR |
+| **3. Kiểm định GHCR & Targeted Fixes hiện tại (cục bộ)** | `bash -n` 7/7 script (LF), YAML parse, `docker compose config --quiet` + per-service digest verify, `git diff --check`, mock CLI tests (`N1`–`N13` gồm REL-F01..REL-F08: psql stdin, cấm fallback `aiclassroom-postgres`, inherited `API_IMAGE_REF` bị chặn, manifest promotion journal recovery, restore bị chặn bởi `release.lock`, dotenv trùng key/inline comment/quote/`$`/`#`/CRLF) | **PASS (Static/Mock)** | Không động VPS, không kết nối Docker daemon thật, không chạy thật production restore/deploy |
+| **4. Hạng mục CHƯA kiểm chứng (`NOT_RUN` / `BLOCKED`)** | Push GHCR (`ghcr.io/nguyenlongvn`), CI PR mới cho nhánh `deploy/ghcr-migration`, Jenkins pipeline runtime, SSH auto-deploy (`BLOCKED` tới Bước 21), R2 `ai-web-storage` thật + CORS, Certbot/HTTPS, Cloudflare `Full (strict)`, OAuth Production, Peak load `k6` 2 GB | **NOT_RUN / BLOCKED** | Chờ PR `deploy/ghcr-migration` CI xanh và triển khai thủ công theo 25 bước |
 
 ---
 
@@ -98,5 +97,5 @@ Tổng cộng `src/ai-service/tests` thu thập được **`95` tests**, trong �
 ## 7. Điều kiện bắt đầu GitHub Release (Bước tiếp theo của người dùng)
 
 1. Review diff (`git status -sb`, `git diff`) và xác nhận giữ `src/web/tsconfig.tsbuildinfo` ngoài commit.
-2. Thực hiện **Bước 3 → Bước 5** trong [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md) (commit các file ở Mục 1 → `git push origin main` → chờ GitHub Actions `CI Validation Pipeline` xanh).
-3. Chỉ sau khi CI xanh mới bắt đầu **Bước 6 → Bước 25** (tạo repo Docker Hub → kiểm tra R2 Private + CORS → build & push `linux/amd64` từ SHA commit sạch vừa push → triển khai tuần tự lên `103.146.122.70`).
+2. Tạo nhánh **`deploy/ghcr-migration`**, stage & commit thay đổi, push nhánh và mở Pull Request vào `main` (**không push trực tiếp `main`**) theo **Bước 3 → Bước 5** trong [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md).
+3. Chỉ sau khi CI **4/4 PASS**, merge vào `main`, đồng bộ `main` sạch và thực hiện **Bước 6 → Bước 25** (tạo `release-<SHA12>.env` có đủ 3 `@sha256:` digest cho mỗi lần build/push `API → AI → Web` lên `ghcr.io/nguyenlongvn` và triển khai qua vùng staging → thư mục `root:root` trên `103.146.122.70`).

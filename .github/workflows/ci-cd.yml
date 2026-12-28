@@ -149,14 +149,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
+          bash -n deploy/scripts/_common.sh
           bash -n deploy/scripts/deploy_vps.sh
           bash -n deploy/scripts/rollback_vps.sh
           bash -n deploy/scripts/backup_postgres.sh
           bash -n deploy/scripts/restore_postgres.sh
           bash -n deploy/scripts/smoke_test.sh
           bash -n deploy/scripts/monitor_vps.sh
-          DOCKER_REGISTRY_NAMESPACE=ci-placeholder \
-          IMAGE_TAG=ci-test \
+          CI_TAG="${GITHUB_SHA:0:12}"
+          DOCKER_REGISTRY_NAMESPACE=ghcr.io/ci-placeholder \
+          IMAGE_TAG="${CI_TAG}" \
           POSTGRES_PASSWORD=ci_pg_pwd \
           REDIS_PASSWORD=ci_redis_pwd \
           JWT_SIGNING_KEY=ci_jwt_signing_key_at_least_32_characters_long \
@@ -164,4 +166,13 @@ jobs:
           AI_ANON_SALT=ci_anon_salt_value \
           STORAGE_PROVIDER=Local \
           docker compose -f docker-compose.production.yml config --quiet
+          DOCKER_REGISTRY_NAMESPACE=ghcr.io/ci-placeholder \
+          IMAGE_TAG="${CI_TAG}" \
+          POSTGRES_PASSWORD=ci_pg_pwd \
+          REDIS_PASSWORD=ci_redis_pwd \
+          JWT_SIGNING_KEY=ci_jwt_signing_key_at_least_32_characters_long \
+          AI_INTERNAL_API_KEY=ci_internal_key \
+          AI_ANON_SALT=ci_anon_salt_value \
+          STORAGE_PROVIDER=Local \
+          docker compose -f docker-compose.production.yml -f docker-compose.production.build.yml config --quiet
           docker compose -f docker-compose.yml config --quiet

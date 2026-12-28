@@ -64,7 +64,7 @@ services:
         max-file: "5"
 
   migrate:
-    image: ${DOCKER_REGISTRY_NAMESPACE:?DOCKER_REGISTRY_NAMESPACE is required}/smartclasshub-api:${IMAGE_TAG:?IMAGE_TAG is required}
+    image: ${API_IMAGE_REF:-${DOCKER_REGISTRY_NAMESPACE:?DOCKER_REGISTRY_NAMESPACE is required}/smartclasshub-api:${IMAGE_TAG:?IMAGE_TAG is required}}
     restart: "no"
     command: ["--migrate-only"]
     mem_limit: 384m
@@ -96,7 +96,7 @@ services:
         max-file: "3"
 
   api:
-    image: ${DOCKER_REGISTRY_NAMESPACE:?DOCKER_REGISTRY_NAMESPACE is required}/smartclasshub-api:${IMAGE_TAG:?IMAGE_TAG is required}
+    image: ${API_IMAGE_REF:-${DOCKER_REGISTRY_NAMESPACE:?DOCKER_REGISTRY_NAMESPACE is required}/smartclasshub-api:${IMAGE_TAG:?IMAGE_TAG is required}}
     restart: unless-stopped
     mem_limit: 700m
     depends_on:
@@ -151,7 +151,7 @@ services:
         max-file: "5"
 
   ai-service:
-    image: ${DOCKER_REGISTRY_NAMESPACE:?DOCKER_REGISTRY_NAMESPACE is required}/smartclasshub-ai:${IMAGE_TAG:?IMAGE_TAG is required}
+    image: ${AI_IMAGE_REF:-${DOCKER_REGISTRY_NAMESPACE:?DOCKER_REGISTRY_NAMESPACE is required}/smartclasshub-ai:${IMAGE_TAG:?IMAGE_TAG is required}}
     restart: unless-stopped
     mem_limit: 256m
     depends_on:
@@ -187,7 +187,7 @@ services:
         max-file: "5"
 
   ai-worker:
-    image: ${DOCKER_REGISTRY_NAMESPACE:?DOCKER_REGISTRY_NAMESPACE is required}/smartclasshub-ai:${IMAGE_TAG:?IMAGE_TAG is required}
+    image: ${AI_IMAGE_REF:-${DOCKER_REGISTRY_NAMESPACE:?DOCKER_REGISTRY_NAMESPACE is required}/smartclasshub-ai:${IMAGE_TAG:?IMAGE_TAG is required}}
     restart: unless-stopped
     command: ["sh", "-c", "exec celery -A app.worker.celery_app worker --loglevel=info --concurrency=${AI_WORKER_CONCURRENCY:-1}"]
     mem_limit: 320m
@@ -226,7 +226,7 @@ services:
         max-file: "5"
 
   web:
-    image: ${DOCKER_REGISTRY_NAMESPACE:?DOCKER_REGISTRY_NAMESPACE is required}/smartclasshub-web:${IMAGE_TAG:?IMAGE_TAG is required}
+    image: ${WEB_IMAGE_REF:-${DOCKER_REGISTRY_NAMESPACE:?DOCKER_REGISTRY_NAMESPACE is required}/smartclasshub-web:${IMAGE_TAG:?IMAGE_TAG is required}}
     restart: unless-stopped
     mem_limit: 96m
     depends_on:

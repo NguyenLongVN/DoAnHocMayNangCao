@@ -3,24 +3,28 @@ set -euo pipefail
 
 # Lightweight VPS health, resource, DB connection, Redis memory, Celery, and TLS expiry monitor.
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=deploy/scripts/_common.sh
+source "${SCRIPT_DIR}/_common.sh"
+
 DEPLOY_DIR="${DEPLOY_DIR:-/opt/smartclasshub}"
 COMPOSE_FILE="${COMPOSE_FILE:-${DEPLOY_DIR}/docker-compose.production.yml}"
 ENV_FILE="${ENV_FILE:-${DEPLOY_DIR}/.env.production}"
 PROJECT_NAME="${COMPOSE_PROJECT_NAME:-smartclasshub}"
 DOMAIN="${DOMAIN:-smartclasshub.id.vn}"
 
-if [ "$(id -u)" -eq 0 ] || docker info >/dev/null 2>&1; then
-  DOCKER_BIN=(docker)
-elif sudo -n docker info >/dev/null 2>&1; then
-  DOCKER_BIN=(sudo -n docker)
-elif [ -t 0 ]; then
-  DOCKER_BIN=(sudo docker)
-else
-  echo "[monitor] ERROR: Docker requires root or sudo." >&2
+resolve_docker_bin
+
+if [ ! -f "$COMPOSE_FILE" ]; then
+  echo "[monitor] ERROR: Compose file not found: $COMPOSE_FILE" >&2
   exit 1
 fi
-
-dc() { "${DOCKER_BIN[@]}" compose --project-name "$PROJECT_NAME" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"; }
+if [ -f "$ENV_FILE" ]; then
+  validate_dotenv_structure "$ENV_FILE"
+  dc() { "${DOCKER_BIN[@]}" compose --project-name "$PROJECT_NAME" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" "$@"; }
+else
+  dc() { "${DOCKER_BIN[@]}" compose --project-name "$PROJECT_NAME" -f "$COMPOSE_FILE" "$@"; }
+fi
 
 echo "=== SmartClassHub VPS Monitor ($(date -u +%Y-%m-%dT%H:%M:%SZ)) ==="
 echo "--- Memory & Swap ---"
@@ -34,13 +38,17 @@ echo "--- Container Stats & Restarts ---"
 dc ps -q | xargs -r "${DOCKER_BIN[@]}" inspect --format '{{.Name}}: status={{.State.Status}} restarts={{.RestartCount}} oom={{.State.OOMKilled}}'
 
 if [ -f "$ENV_FILE" ]; then
-  set -a
-  # shellcheck disable=SC1090
-  source "$ENV_FILE"
-  set +a
+  ENV_POSTGRES_USER="$(read_dotenv_scalar "$ENV_FILE" "POSTGRES_USER")"
+  ENV_POSTGRES_DB="$(read_dotenv_scalar "$ENV_FILE" "POSTGRES_DB")"
+  DB_USER="${POSTGRES_USER:-${ENV_POSTGRES_USER:-aiclassroom}}"
+  DB_NAME="${POSTGRES_DB:-${ENV_POSTGRES_DB:-aiclassroom}}"
+  validate_pg_identifier "user" "$DB_USER"
+  validate_pg_identifier "database" "$DB_NAME"
 
-  echo "--- PostgreSQL Connections ---"
-  dc exec -T postgres psql -U "${POSTGRES_USER:-aiclassroom}" -d "${POSTGRES_DB:-aiclassroom}" -c \
+  resolve_verified_postgres_container "$COMPOSE_FILE" "$ENV_FILE" "$PROJECT_NAME"
+
+  echo "--- PostgreSQL Connections (${VERIFIED_PG_CONTAINER}) ---"
+  "${DOCKER_BIN[@]}" exec "$VERIFIED_PG_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -c \
     "SELECT count(*) AS active_connections, current_setting('max_connections') AS max_connections FROM pg_stat_activity;"
 
   echo "--- Redis Memory ---"
