@@ -1,4 +1,9 @@
 import { formatSourceLabel, formatPathItemTypeLabel } from '../lib/displayLabels';
+import {
+  parseLearningPathSummary,
+  resolvePedagogicalGroup,
+  type PedagogicalGroup,
+} from '../lib/learningPathSummary';
 import { QueryError } from '../components/ui/QueryError';
 import React, { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -42,6 +47,7 @@ interface PathItemDto {
   status: 'TODO' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
   completed_at?: string | null;
   material_status?: 'AVAILABLE' | 'UNAVAILABLE' | null;
+  pedagogicalGroup?: PedagogicalGroup | null;
 }
 
 interface MasteryDto {
@@ -64,31 +70,6 @@ interface PracticeResponse {
   targetMaxDifficulty?: number;
   fallbackMaterialId?: string | null;
   message?: string;
-}
-
-function parseGoalSummary(raw?: string | null): {
-  summary: string;
-  strengths?: string[];
-  weaknesses?: string[];
-} {
-  if (!raw) return { summary: '' };
-  try {
-    const obj = JSON.parse(raw) as {
-      summary?: string;
-      strengths?: string[];
-      weaknesses?: string[];
-    };
-    if (obj && typeof obj === 'object' && typeof obj.summary === 'string') {
-      return {
-        summary: obj.summary,
-        strengths: Array.isArray(obj.strengths) ? obj.strengths : undefined,
-        weaknesses: Array.isArray(obj.weaknesses) ? obj.weaknesses : undefined,
-      };
-    }
-  } catch {
-    // Plain text fallback
-  }
-  return { summary: raw };
 }
 
 export function StudentLearningPathPage() {
@@ -212,15 +193,18 @@ export function StudentLearningPathPage() {
   const path = pathQuery.data?.path ?? null;
   const items = pathQuery.data?.items ?? [];
 
-  const grouped = useMemo(() => {
-    return {
-      review: items.filter(i => i.item_type === 'REVIEW_MATERIAL'),
-      practice: items.filter(i => i.item_type === 'PRACTICE_QUIZ'),
-      remedial: items.filter(i => i.item_type === 'REMEDIAL_ASSIGNMENT'),
-    };
-  }, [items]);
+  const parsedGoal = useMemo(() => parseLearningPathSummary(path?.goalSummary), [path?.goalSummary]);
 
-  const parsedGoal = useMemo(() => parseGoalSummary(path?.goalSummary), [path?.goalSummary]);
+  const grouped = useMemo(() => {
+    const add: PathItemDto[] = [];
+    const reinforce: PathItemDto[] = [];
+    for (const item of items) {
+      const group = resolvePedagogicalGroup(item.topic_id, item.pedagogicalGroup, parsedGoal.stepGroups);
+      if (group === 'ADD') add.push(item);
+      else reinforce.push(item);
+    }
+    return { add, reinforce };
+  }, [items, parsedGoal.stepGroups]);
   const masteries = progressQuery.data?.masteries ?? [];
   if (classQuery.isError) return <QueryError query={classQuery} label="lớp học" />;
   if (topicsQuery.isError) return <QueryError query={topicsQuery} label="chủ đề" />;
@@ -324,13 +308,24 @@ export function StudentLearningPathPage() {
                       </ul>
                     </div>
                   )}
-                  {parsedGoal.weaknesses && parsedGoal.weaknesses.length > 0 && (
+                  {parsedGoal.weaknesses.length > 0 && (
                     <div className="rounded-xl bg-[#FEE2E2]/50 p-3 text-xs text-[#7F1D1D]">
                       <p className="font-semibold">Chủ đề cần ưu tiên bổ sung</p>
-                      <ul className="mt-1 list-disc pl-4 space-y-0.5">
-                        {parsedGoal.weaknesses.map((w, i) => (
-                          <li key={i}>{w}</li>
-                        ))}
+                      <ul className="mt-1 list-disc pl-4 space-y-1">
+                        {parsedGoal.weaknesses.map((w, i) => {
+                          const label = w.topicName || (w.topicId ? topicNameMap.get(w.topicId) : '');
+                          return (
+                            <li key={w.topicId ?? i}>
+                              {label ? <strong>{label}: </strong> : null}
+                              <span>{w.explanation}</span>
+                              {w.commonMistakes.length > 0 && (
+                                <span className="mt-0.5 block text-[11px] opacity-90">
+                                  Lỗi thường gặp: {w.commonMistakes.join(' • ')}
+                                </span>
+                              )}
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
                   )}
@@ -339,14 +334,30 @@ export function StudentLearningPathPage() {
             </section>
 
             {[
-              { title: formatPathItemTypeLabel('REVIEW_MATERIAL'), rows: grouped.review },
-              { title: formatPathItemTypeLabel('PRACTICE_QUIZ'), rows: grouped.practice },
-              { title: formatPathItemTypeLabel('REMEDIAL_ASSIGNMENT'), rows: grouped.remedial },
+              {
+                key: 'ADD',
+                title: 'Kiến thức cần bổ sung',
+                subtitle: 'Ưu tiên lấp lỗ hổng kiến thức nền tảng trước theo thứ tự tiên quyết.',
+                badgeTone: 'danger' as const,
+                badgeLabel: 'Cần bổ sung',
+                rows: grouped.add,
+              },
+              {
+                key: 'REINFORCE',
+                title: 'Kiến thức cần củng cố',
+                subtitle: 'Ôn luyện thêm để nâng độ vững chắc và tránh quên kiến thức.',
+                badgeTone: 'warning' as const,
+                badgeLabel: 'Cần củng cố',
+                rows: grouped.reinforce,
+              },
             ].map(
               (group) =>
                 group.rows.length > 0 && (
-                  <section key={group.title} className="space-y-3">
-                    <h3 className="text-base font-semibold text-[#0F172A]">{group.title}</h3>
+                  <section key={group.key} className="space-y-3">
+                    <div>
+                      <h3 className="text-base font-semibold text-[#0F172A]">{group.title}</h3>
+                      <p className="text-xs text-[#64748B]">{group.subtitle}</p>
+                    </div>
                     <div className="space-y-3">
                       {group.rows.map((item) => {
                         const isUnavailable = item.material_status === 'UNAVAILABLE';
@@ -357,10 +368,12 @@ export function StudentLearningPathPage() {
                             className="rounded-xl border border-[#E2E8F0] bg-white p-5 space-y-3"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <span className="font-mono-num text-xs font-bold text-[#64748B]">
                                   #{item.priority_order}
                                 </span>
+                                <Badge tone={group.badgeTone}>{group.badgeLabel}</Badge>
+                                <Badge tone="neutral">{formatPathItemTypeLabel(item.item_type)}</Badge>
                                 <Badge
                                   tone={
                                     item.status === 'COMPLETED'
