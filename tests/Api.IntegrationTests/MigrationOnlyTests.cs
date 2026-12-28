@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Api.Host;
 using Api.Host.Persistence;
 using Hangfire;
@@ -105,8 +106,99 @@ public sealed class MigrationOnlyUnitTests
 }
 
 [Collection("IntegrationTests")]
-public sealed class MigrationOnlyIntegrationTests(TestWebAppFactory factory)
+public sealed partial class MigrationOnlyIntegrationTests(TestWebAppFactory factory)
 {
+    [GeneratedRegex("^aiclassroom_mig_ci_[0-9a-f]{11}$", RegexOptions.CultureInvariant)]
+    private static partial Regex ScratchDbNameRegex();
+
+    private static void EnsureSafeScratchDatabaseName(string dbName)
+    {
+        if (!ScratchDbNameRegex().IsMatch(dbName))
+        {
+            throw new InvalidOperationException(
+                $"SAFETY GUARD: Refused unexpected scratch database identifier '{dbName}'.");
+        }
+    }
+
+    private static async Task CleanupScratchDatabaseAsync(
+        string adminConnectionString,
+        string scratchConnectionString,
+        string scratchDb)
+    {
+        EnsureSafeScratchDatabaseName(scratchDb);
+
+        await using (var scratchPoolConn = new NpgsqlConnection(scratchConnectionString))
+        {
+            NpgsqlConnection.ClearPool(scratchPoolConn);
+        }
+
+        await using var adminConn = new NpgsqlConnection(adminConnectionString);
+        await adminConn.OpenAsync();
+
+        await using (var termCmd = adminConn.CreateCommand())
+        {
+            termCmd.CommandText = """
+                SELECT pg_terminate_backend(pid)
+                FROM pg_stat_activity
+                WHERE datname = @db AND pid <> pg_backend_pid()
+                """;
+            termCmd.Parameters.AddWithValue("db", scratchDb);
+            await termCmd.ExecuteNonQueryAsync();
+        }
+
+        await using (var dropCmd = adminConn.CreateCommand())
+        {
+            dropCmd.CommandText = $"DROP DATABASE IF EXISTS \"{scratchDb}\"";
+            await dropCmd.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static async Task<int> RunMigrateCliAsync(
+        string runtimeConfig,
+        string depsFile,
+        string apiDll,
+        string connectionString,
+        TimeSpan timeout)
+    {
+        using var proc = Process.Start(new ProcessStartInfo("dotnet")
+        {
+            Arguments = $"exec --runtimeconfig \"{runtimeConfig}\" --depsfile \"{depsFile}\" \"{apiDll}\" --migrate-only",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            Environment =
+            {
+                ["ASPNETCORE_ENVIRONMENT"] = "Production",
+                ["ConnectionStrings__DefaultConnection"] = connectionString,
+                ["Auth__EnableDevAuth"] = "false",
+                ["Auth__Jwt__SigningKey"] = "ci_jwt_signing_key_at_least_32_characters_long",
+                ["AiService__InternalToken"] = "ci_internal_ai_token_value",
+                ["Storage__Provider"] = "Local"
+            }
+        }) ?? throw new InvalidOperationException("Failed to start dotnet --migrate-only subprocess.");
+
+        using var cts = new CancellationTokenSource(timeout);
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync(cts.Token);
+        var stderrTask = proc.StandardError.ReadToEndAsync(cts.Token);
+
+        try
+        {
+            await proc.WaitForExitAsync(cts.Token);
+            await Task.WhenAll(stdoutTask, stderrTask);
+            return proc.ExitCode;
+        }
+        catch (OperationCanceledException ex)
+        {
+            if (!proc.HasExited)
+            {
+                proc.Kill(entireProcessTree: true);
+            }
+            throw new TimeoutException(
+                $"dotnet --migrate-only subprocess timed out after {timeout.TotalSeconds:0}s.",
+                ex);
+        }
+    }
+
     [Fact]
     public void NormalApiStartup_still_registers_hangfire_client_and_server()
     {
@@ -124,8 +216,10 @@ public sealed class MigrationOnlyIntegrationTests(TestWebAppFactory factory)
     {
         var baseConn = Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
             ?? "Host=localhost;Port=5434;Database=aiclassroom_it_test;Username=aiclassroom;Password=aiclassroom_dev_pwd";
-        var baseBuilder = new NpgsqlConnectionStringBuilder(baseConn);
+        TestWebAppFactory.ValidateTestEnvironment(baseConn, "localhost:6379,defaultDatabase=6,abortConnect=false");
+
         var scratchDb = $"aiclassroom_mig_ci_{Guid.NewGuid():N}"[..30];
+        EnsureSafeScratchDatabaseName(scratchDb);
 
         var adminBuilder = new NpgsqlConnectionStringBuilder(baseConn) { Database = "postgres" };
         var scratchBuilder = new NpgsqlConnectionStringBuilder(baseConn) { Database = scratchDb };
@@ -138,6 +232,7 @@ public sealed class MigrationOnlyIntegrationTests(TestWebAppFactory factory)
             await createCmd.ExecuteNonQueryAsync();
         }
 
+        Exception? primaryException = null;
         try
         {
             var prodArgs = new[]
@@ -191,19 +286,31 @@ public sealed class MigrationOnlyIntegrationTests(TestWebAppFactory factory)
                 Assert.Contains(required, tables);
             }
         }
+        catch (Exception ex)
+        {
+            primaryException = ex;
+            throw;
+        }
         finally
         {
-            NpgsqlConnection.ClearAllPools();
-            await using var adminConn = new NpgsqlConnection(adminBuilder.ConnectionString);
-            await adminConn.OpenAsync();
-            await using var termCmd = adminConn.CreateCommand();
-            termCmd.CommandText = $"""
-                SELECT pg_terminate_backend(pid)
-                FROM pg_stat_activity
-                WHERE datname = '{scratchDb}' AND pid <> pg_backend_pid();
-                DROP DATABASE IF EXISTS "{scratchDb}";
-                """;
-            await termCmd.ExecuteNonQueryAsync();
+            try
+            {
+                await CleanupScratchDatabaseAsync(
+                    adminBuilder.ConnectionString,
+                    scratchBuilder.ConnectionString,
+                    scratchDb);
+            }
+            catch (Exception cleanupEx)
+            {
+                if (primaryException is not null)
+                {
+                    throw new AggregateException(
+                        "Primary migration test failure followed by scratch database cleanup failure.",
+                        primaryException,
+                        cleanupEx);
+                }
+                throw;
+            }
         }
     }
 
@@ -220,42 +327,20 @@ public sealed class MigrationOnlyIntegrationTests(TestWebAppFactory factory)
         var testDbConn = Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
             ?? "Host=localhost;Port=5434;Database=aiclassroom_it_test;Username=aiclassroom;Password=aiclassroom_dev_pwd";
 
-        using var okProc = Process.Start(new ProcessStartInfo("dotnet")
-        {
-            Arguments = $"exec --runtimeconfig \"{runtimeConfig}\" --depsfile \"{depsFile}\" \"{apiDll}\" --migrate-only",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            Environment =
-            {
-                ["ASPNETCORE_ENVIRONMENT"] = "Production",
-                ["ConnectionStrings__DefaultConnection"] = testDbConn,
-                ["Auth__EnableDevAuth"] = "false",
-                ["Auth__Jwt__SigningKey"] = "ci_jwt_signing_key_at_least_32_characters_long",
-                ["AiService__InternalToken"] = "ci_internal_ai_token_value",
-                ["Storage__Provider"] = "Local"
-            }
-        })!;
-        await okProc.WaitForExitAsync();
-        Assert.Equal(0, okProc.ExitCode);
+        var okExitCode = await RunMigrateCliAsync(
+            runtimeConfig,
+            depsFile,
+            apiDll,
+            testDbConn,
+            TimeSpan.FromSeconds(30));
+        Assert.Equal(0, okExitCode);
 
-        using var failProc = Process.Start(new ProcessStartInfo("dotnet")
-        {
-            Arguments = $"exec --runtimeconfig \"{runtimeConfig}\" --depsfile \"{depsFile}\" \"{apiDll}\" --migrate-only",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            Environment =
-            {
-                ["ASPNETCORE_ENVIRONMENT"] = "Production",
-                ["ConnectionStrings__DefaultConnection"] = "Host=127.0.0.1;Port=59999;Database=nonexistent;Username=bad;Password=bad;Timeout=2",
-                ["Auth__EnableDevAuth"] = "false",
-                ["Auth__Jwt__SigningKey"] = "ci_jwt_signing_key_at_least_32_characters_long",
-                ["AiService__InternalToken"] = "ci_internal_ai_token_value",
-                ["Storage__Provider"] = "Local"
-            }
-        })!;
-        await failProc.WaitForExitAsync();
-        Assert.NotEqual(0, failProc.ExitCode);
+        var failExitCode = await RunMigrateCliAsync(
+            runtimeConfig,
+            depsFile,
+            apiDll,
+            "Host=127.0.0.1;Port=59999;Database=nonexistent;Username=bad;Password=bad;Timeout=2",
+            TimeSpan.FromSeconds(30));
+        Assert.NotEqual(0, failExitCode);
     }
 }
