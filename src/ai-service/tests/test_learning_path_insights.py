@@ -4,7 +4,6 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
@@ -13,16 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.config import settings
 from app.llm_schemas import AiPathOutputSchema, PathStepSchema, WeaknessSchema
 from app.pipeline import build_structured_goal_summary, process_ai_job
-
-
-def _pg_engine_or_skip():
-    engine = create_engine(settings.database_url, pool_pre_ping=True)
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-    except Exception as exc:
-        pytest.skip(f"PostgreSQL unavailable: {exc}")
-    return engine
 
 
 def test_build_structured_goal_summary_preserves_strengths_weaknesses_and_step_groups():
@@ -54,7 +43,7 @@ def test_build_structured_goal_summary_preserves_strengths_weaknesses_and_step_g
 
 
 def test_process_ai_job_persists_structured_goal_summary_in_postgres():
-    engine = _pg_engine_or_skip()
+    engine = create_engine(settings.database_url, pool_pre_ping=True)
     tag = uuid.uuid4().hex[:8]
     teacher_id = str(uuid.uuid4())
     student_id = str(uuid.uuid4())
