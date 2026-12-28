@@ -311,11 +311,28 @@ public static class QuestionInteractionSupport
                     return (null, "Giới hạn số từ không hợp lệ.");
                 if (cfg.MaxFileSizeMb is <= 0 or > 50)
                     return (null, "Dung lượng tệp tối đa phải trong khoảng 1–50 MB.");
-                return (JsonSerializer.Serialize(cfg, JsonOptions), null);
+                var normExts = FileFormatValidator.NormalizeExtensions(cfg.AllowedExtensions);
+                var normalized = cfg with
+                {
+                    AllowedExtensions = normExts.Count > 0 ? normExts : null,
+                    MaxFileSizeMb = cfg.MaxFileSizeMb ?? (normType == QuestionInteractionTypes.FileUpload ? 10 : null),
+                    GradingRubric = string.IsNullOrWhiteSpace(cfg.GradingRubric) ? null : cfg.GradingRubric.Trim()
+                };
+                return (JsonSerializer.Serialize(normalized, JsonOptions), null);
             }
             default:
                 return (string.IsNullOrWhiteSpace(rawConfigJson) ? null : rawConfigJson, null);
         }
+    }
+
+    public static EssayUploadConfig ParseEssayUploadConfig(string? rawConfigJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawConfigJson))
+            return new EssayUploadConfig();
+        var cfg = DeserializeOrDefault<EssayUploadConfig>(rawConfigJson);
+        if (cfg is null) return new EssayUploadConfig();
+        var norm = FileFormatValidator.NormalizeExtensions(cfg.AllowedExtensions);
+        return cfg with { AllowedExtensions = norm.Count > 0 ? norm : null };
     }
 
     public static (string? PublicConfigJson, string? CorrectAnswerJson) BuildPublicAndAnswerSnapshots(

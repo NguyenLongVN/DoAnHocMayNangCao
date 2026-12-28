@@ -146,6 +146,9 @@ public sealed class AssignmentConfiguration : IEntityTypeConfiguration<Assignmen
         builder.Property(x => x.ShowCorrectAnswers).HasDefaultValue(false).IsRequired();
         builder.Property(x => x.PublishGradesPolicy).HasMaxLength(32).HasDefaultValue("AFTER_GRADING").IsRequired();
         builder.Property(x => x.Status).HasMaxLength(20).HasDefaultValue("DRAFT").IsRequired();
+        builder.Property(x => x.RequireFileSubmission).HasDefaultValue(false).IsRequired();
+        builder.Property(x => x.AllowedFileExtensions).HasColumnType("jsonb");
+        builder.Property(x => x.MaxFileSizeMb);
         builder.Property(x => x.IsActive).HasDefaultValue(true).IsRequired();
         builder.Property(x => x.RowVersion).HasDefaultValue(1).IsConcurrencyToken().IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnType("timestamptz").HasDefaultValueSql("now()");

@@ -22,6 +22,9 @@ public static class ErrorCode
     public const string InvalidJoinCode = "INVALID_JOIN_CODE";
     public const string AssignmentHasSubmissions = "ASSIGNMENT_HAS_SUBMISSIONS";
     public const string ClassArchived = "CLASS_ARCHIVED";
+    public const string FileRequired = "FILE_REQUIRED";
+    public const string InvalidFileFormat = "INVALID_FILE_FORMAT";
+    public const string FileRejected = "FILE_REJECTED";
 
     // QuestionBank & Exam
     public const string CyclicPrerequisite = "CYCLIC_PREREQUISITE";

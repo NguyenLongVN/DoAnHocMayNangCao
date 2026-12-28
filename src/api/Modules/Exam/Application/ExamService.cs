@@ -79,6 +79,7 @@ internal sealed partial class ExamService(
     ExamDbContext db,
     IConnectionMultiplexer redis,
     IQuestionBankSnapshotReader questionBankReader,
+    IObjectStorageService storage,
     IBackgroundJobClient backgroundJobs,
     IAuditLogger auditLogger,
     IConfiguration configuration) : IExamSubmissionContract
@@ -687,6 +688,25 @@ internal sealed partial class ExamService(
             }
             else if (QuestionInteractionTypes.IsManualOnly(interactionType, snap.Type))
             {
+                if (callerStudentId.HasValue && interactionType == QuestionInteractionTypes.FileUpload &&
+                    !string.IsNullOrWhiteSpace(ans.StructuredAnswer))
+                {
+                    var fileKey = ExtractFileKey(ans.StructuredAnswer);
+                    if (!string.IsNullOrWhiteSpace(fileKey))
+                    {
+                        if (!fileKey.StartsWith($"uploads/{quiz.ClassId}/submission/", StringComparison.Ordinal)
+                            || fileKey.Contains("..") || fileKey.Contains('\\'))
+                            throw new ForbiddenException("Tệp không thuộc lớp này.");
+                        var fileCfg = QuestionInteractionSupport.ParseEssayUploadConfig(snap.InteractionConfig);
+                        await FileFormatValidator.ValidateStoredObjectAsync(
+                            storage,
+                            fileKey,
+                            fileCfg.AllowedExtensions,
+                            fileCfg.MaxFileSizeMb,
+                            ct,
+                            $"Câu #{snap.Position}: ");
+                    }
+                }
                 ans.AwardedPoints = null;
                 ans.IsCorrect = null;
                 ans.Status = "NEEDS_MANUAL";
@@ -956,6 +976,25 @@ internal sealed partial class ExamService(
             }
         }
         return chosen.Select((q, slot) => (q, cells[slots[slot]].PointsPerQuestion)).ToList();
+    }
+
+    private static string? ExtractFileKey(string structuredJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(structuredJson);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("fileKey", out var fk) &&
+                fk.ValueKind == JsonValueKind.String)
+            {
+                return fk.GetString();
+            }
+        }
+        catch
+        {
+            // Ignore malformed JSON
+        }
+        return null;
     }
 
     private async Task<Guid> GetClassSubjectIdAsync(Guid classId, CancellationToken ct)

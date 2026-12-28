@@ -425,6 +425,10 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("allow_late");
 
+                    b.Property<string>("AllowedFileExtensions")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("allowed_file_extensions");
+
                     b.Property<string>("AssignmentType")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -469,6 +473,10 @@ namespace Api.Host.Persistence.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("is_active");
 
+                    b.Property<int?>("MaxFileSizeMb")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_file_size_mb");
+
                     b.Property<decimal>("MaxScore")
                         .ValueGeneratedOnAdd()
                         .HasPrecision(6, 2)
@@ -487,6 +495,12 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("character varying(32)")
                         .HasDefaultValue("AFTER_GRADING")
                         .HasColumnName("publish_grades_policy");
+
+                    b.Property<bool>("RequireFileSubmission")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("require_file_submission");
 
                     b.Property<int>("RowVersion")
                         .IsConcurrencyToken()
