@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom';
 import { ProfilePage } from '../pages/ProfilePage';
 import { useAuthStore, type AuthUser } from '../stores/authStore';
+import { THEME_STORAGE_KEY, useThemeStore } from '../stores/themeStore';
 import * as api from '../lib/api-client';
 
 const baseTeacher: AuthUser = {
@@ -19,42 +20,33 @@ const baseTeacher: AuthUser = {
   createdAt: '2026-12-01T08:00:00Z',
 };
 
-describe('ProfilePage redesign & password change', () => {
+describe('ProfilePage 1-column Floating Cards, Theme Switcher, Avatar Upload & Password Modal', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    window.localStorage.removeItem(THEME_STORAGE_KEY);
+    useThemeStore.getState().setTheme('light');
     useAuthStore.getState().clearSession();
   });
 
   afterEach(() => {
     cleanup();
+    window.localStorage.removeItem(THEME_STORAGE_KEY);
+    useThemeStore.getState().setTheme('light');
     useAuthStore.getState().clearSession();
   });
 
-  it('renders initials fallback avatar, previews preset/URL avatar, and saves updated full name', async () => {
+  it('renders 3 core cards, switches Light/Dark theme, uploads/removes avatar, and updates display name', async () => {
+    const uploadedAvatarUrl = '/api/v1/users/avatars/t1_abc123.png';
+
     const fetchSpy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path, init) => {
+      if (path === '/api/v1/users/me/avatar' && init?.method === 'POST') {
+        return { ...baseTeacher, avatarUrl: uploadedAvatarUrl };
+      }
       if (path === '/api/v1/users/me' && init?.method === 'PATCH') {
         const body = JSON.parse(String(init.body));
         return { ...baseTeacher, fullName: body.fullName, avatarUrl: body.avatarUrl };
       }
       if (path === '/api/v1/users/me') return baseTeacher;
-      if (path === '/api/v1/classes') {
-        return [
-          {
-            id: 'c-1',
-            subjectId: 'sub-cs',
-            ownerTeacherId: 't-1',
-            joinCode: 'TIN11A1K',
-            joinCodeExpiresAt: '2027-01-01T00:00:00Z',
-            name: 'Tin học 11A1',
-            status: 'ACTIVE',
-            settings: '{}',
-            rowVersion: 1,
-          },
-        ];
-      }
-      if (path === '/api/v1/subjects') {
-        return [{ id: 'sub-cs', code: 'CS', name: 'Tin học' }];
-      }
       return [];
     });
 
@@ -66,24 +58,74 @@ describe('ProfilePage redesign & password change', () => {
       </MemoryRouter>,
     );
 
-    // Initials fallback ("MT" for "Thầy Nguyễn Minh Tuấn") appears when no avatarUrl
-    expect(screen.getAllByText('MT').length).toBeGreaterThanOrEqual(1);
-    expect(await screen.findByText('Tin học 11A1')).toBeInTheDocument();
-    expect(screen.getByText('1/5 lớp đang dạy')).toBeInTheDocument();
-    expect(screen.getByText('22/12/2026 17:00')).toBeInTheDocument();
+    // 1. Header role pill & 3 cards present; old account details & URL field absent
+    expect(screen.getByText('Hồ sơ cá nhân')).toBeInTheDocument();
+    expect(screen.getByText('Giáo viên')).toBeInTheDocument();
+    expect(screen.getByText('Giao diện hiển thị')).toBeInTheDocument();
+    expect(screen.getByText('Thông tin tài khoản')).toBeInTheDocument();
+    expect(screen.getByText('Bảo mật tài khoản')).toBeInTheDocument();
+    expect(screen.queryByText('Chi tiết tài khoản')).toBeNull();
+    expect(screen.queryByLabelText(/Ảnh đại diện \(URL\)/i)).toBeNull();
 
-    // Select a preset avatar -> live preview image appears & "Có thay đổi chưa lưu" shown
-    fireEvent.click(screen.getByRole('button', { name: /Chọn ảnh đại diện mẫu Xanh Indigo/i }));
-    expect(screen.getByText('Có thay đổi chưa lưu')).toBeInTheDocument();
-    const imgs = screen.getAllByRole('img', { name: /Ảnh đại diện của/i });
-    expect(imgs[0]).toHaveAttribute('src', '/avatars/indigo.svg');
+    // 2. Theme switching adds/removes `.dark` on documentElement and persists to localStorage
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /Giao diện tối/i }));
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
 
-    // Clear avatar -> reverts to initials
+    fireEvent.click(screen.getByRole('button', { name: /Giao diện sáng/i }));
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+
+    // 3. Initials fallback ("MT" for "Thầy Nguyễn Minh Tuấn") appears before image upload
+    expect(screen.getByText('MT')).toBeInTheDocument();
+
+    // 4. Invalid file (.txt) shows error without calling upload API
+    const fileInput = screen.getByLabelText('Tệp ảnh đại diện') as HTMLInputElement;
+    const badFile = new File(['hello'], 'doc.txt', { type: 'text/plain' });
+    fireEvent.change(fileInput, { target: { files: [badFile] } });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Chỉ chấp nhận ảnh JPG, PNG hoặc WebP (tối đa 5 MB).',
+    );
+    expect(fetchSpy).not.toHaveBeenCalledWith('/api/v1/users/me/avatar', expect.anything());
+
+    // 5. Click "Thay đổi ảnh" & select valid PNG -> POST /api/v1/users/me/avatar & updates store
+    const clickSpy = vi.spyOn(fileInput, 'click');
+    fireEvent.click(screen.getByRole('button', { name: /Thay đổi ảnh/i }));
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+
+    const validPng = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', {
+      type: 'image/png',
+    });
+    fireEvent.change(fileInput, { target: { files: [validPng] } });
+
+    await waitFor(() =>
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/v1/users/me/avatar',
+        expect.objectContaining({ method: 'POST' }),
+      ),
+    );
+    await waitFor(() => expect(useAuthStore.getState().user?.avatarUrl).toBe(uploadedAvatarUrl));
+    expect(screen.getByRole('img', { name: /Ảnh đại diện của/i })).toHaveAttribute(
+      'src',
+      expect.stringContaining(uploadedAvatarUrl),
+    );
+
+    // 6. Remove avatar -> PATCH with avatarUrl: null
     fireEvent.click(screen.getByRole('button', { name: 'Xóa ảnh' }));
-    expect(screen.queryByRole('img', { name: /Ảnh đại diện của/i })).toBeNull();
+    await waitFor(() =>
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/v1/users/me',
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({ fullName: 'Thầy Nguyễn Minh Tuấn', avatarUrl: null }),
+        }),
+      ),
+    );
+    expect(useAuthStore.getState().user?.avatarUrl).toBeNull();
 
-    // Edit fullName and save
-    const nameInput = screen.getByLabelText('Họ và tên');
+    // 7. Edit TÊN HIỂN THỊ and save
+    const nameInput = screen.getByLabelText('TÊN HIỂN THỊ');
     fireEvent.change(nameInput, { target: { value: 'Nguyễn Minh Tuấn' } });
     fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
 
@@ -96,13 +138,12 @@ describe('ProfilePage redesign & password change', () => {
     expect(useAuthStore.getState().user?.fullName).toBe('Nguyễn Minh Tuấn');
   });
 
-  it('submits change-password when hasPassword=true and hides form for Google-only accounts', async () => {
+  it('hides password inputs by default, opens modal on click, clears on cancel, and hides button for Google-only', async () => {
     const fetchSpy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
       if (path === '/api/v1/auth/change-password') return { message: 'Đã cập nhật mật khẩu.' };
       return [];
     });
 
-    // Password-enabled student
     useAuthStore.setState({
       accessToken: null,
       user: {
@@ -122,7 +163,20 @@ describe('ProfilePage redesign & password change', () => {
       </MemoryRouter>,
     );
 
+    expect(screen.getByText('Học sinh')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Mật khẩu hiện tại')).toBeNull();
+
+    // Open modal -> type & cancel resets values
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
     expect(screen.getByLabelText('Mật khẩu hiện tại')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Mật khẩu hiện tại'), { target: { value: 'temp1234' } });
+    const cancelButtons = screen.getAllByRole('button', { name: 'Hủy' });
+    fireEvent.click(cancelButtons[cancelButtons.length - 1]);
+    expect(screen.queryByLabelText('Mật khẩu hiện tại')).toBeNull();
+
+    // Re-open -> fields reset -> fill & submit
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+    expect(screen.getByLabelText('Mật khẩu hiện tại')).toHaveValue('');
     fireEvent.change(screen.getByLabelText('Mật khẩu hiện tại'), { target: { value: 'Demo@123456' } });
     fireEvent.change(screen.getByLabelText('Mật khẩu mới'), { target: { value: 'NewStrong@99' } });
     fireEvent.change(screen.getByLabelText('Xác nhận mật khẩu mới'), { target: { value: 'NewStrong@99' } });
@@ -137,8 +191,9 @@ describe('ProfilePage redesign & password change', () => {
         }),
       ),
     );
+    await waitFor(() => expect(screen.queryByLabelText('Mật khẩu hiện tại')).toBeNull());
 
-    // Google-only account -> hides password form & shows Google OAuth notice
+    // Google-only account -> hides password change button & shows Google OAuth notice
     useAuthStore.setState({
       accessToken: null,
       user: {
@@ -154,7 +209,7 @@ describe('ProfilePage redesign & password change', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.queryByLabelText('Mật khẩu hiện tại')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Đổi mật khẩu' })).toBeNull();
     expect(screen.getByText(/Tài khoản đang được bảo vệ bởi Google OAuth/i)).toBeInTheDocument();
   });
 });

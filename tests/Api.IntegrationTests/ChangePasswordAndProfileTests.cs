@@ -128,4 +128,82 @@ public sealed class ChangePasswordAndProfileTests(TestWebAppFactory factory)
         Assert.Equal(HttpStatusCode.BadRequest, gChangeRes.StatusCode);
         Assert.Equal("PASSWORD_LOGIN_NOT_ENABLED", (await gChangeRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
     }
+
+    [Fact]
+    public async Task UploadAvatar_And_GetAvatar_EnforcesFormatSizeMagicBytes_AndWorksForStudent()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var (client, _, _, _) = await factory.CreateAuthenticatedClientAsync($"stu_avatar_{tag}@gmail.com", "STUDENT");
+
+        // 1. Valid PNG upload
+        byte[] validPng = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D];
+        using (var form = new MultipartFormDataContent())
+        {
+            var fileContent = new ByteArrayContent(validPng);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            form.Add(fileContent, "file", "avatar.png");
+
+            var upRes = await client.PostAsync("/api/v1/users/me/avatar", form);
+            Assert.Equal(HttpStatusCode.OK, upRes.StatusCode);
+            var upJson = await upRes.Content.ReadFromJsonAsync<JsonElement>();
+            var avatarUrl = upJson.GetProperty("avatarUrl").GetString()!;
+            Assert.StartsWith("/api/v1/users/avatars/", avatarUrl, StringComparison.Ordinal);
+
+            // 2. Persisted on GET /users/me
+            var meRes = await client.GetAsync("/api/v1/users/me");
+            meRes.EnsureSuccessStatusCode();
+            var meJson = await meRes.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(avatarUrl, meJson.GetProperty("avatarUrl").GetString());
+
+            // 3. Direct image read works without auth header (for <img src>)
+            var anonClient = factory.CreateClient();
+            var imgRes = await anonClient.GetAsync(avatarUrl);
+            Assert.Equal(HttpStatusCode.OK, imgRes.StatusCode);
+            Assert.Equal("image/png", imgRes.Content.Headers.ContentType?.MediaType);
+            Assert.Equal(validPng, await imgRes.Content.ReadAsByteArrayAsync());
+
+            // 4. Rejects .txt extension
+            using var txtForm = new MultipartFormDataContent();
+            var txtContent = new ByteArrayContent("plain text"u8.ToArray());
+            txtContent.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
+            txtForm.Add(txtContent, "file", "notes.txt");
+            var txtRes = await client.PostAsync("/api/v1/users/me/avatar", txtForm);
+            Assert.Equal(HttpStatusCode.BadRequest, txtRes.StatusCode);
+
+            // 5. Rejects disguised .png with invalid magic bytes
+            using var fakeForm = new MultipartFormDataContent();
+            var fakeContent = new ByteArrayContent("not a real png file"u8.ToArray());
+            fakeContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            fakeForm.Add(fakeContent, "file", "fake.png");
+            var fakeRes = await client.PostAsync("/api/v1/users/me/avatar", fakeForm);
+            Assert.Equal(HttpStatusCode.BadRequest, fakeRes.StatusCode);
+
+            // 6. Rejects oversized file (> 5 MB)
+            using var bigForm = new MultipartFormDataContent();
+            var bigBytes = new byte[(5 * 1024 * 1024) + 128];
+            Array.Copy(validPng, bigBytes, validPng.Length);
+            var bigContent = new ByteArrayContent(bigBytes);
+            bigContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            bigForm.Add(bigContent, "file", "huge.png");
+            var bigRes = await client.PostAsync("/api/v1/users/me/avatar", bigForm);
+            Assert.Equal(HttpStatusCode.BadRequest, bigRes.StatusCode);
+
+            // 7. Rejects path traversal on avatar read
+            var travRes = await anonClient.GetAsync("/api/v1/users/avatars/..%2Fsecret.png");
+            Assert.True(travRes.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.NotFound);
+
+            // 8. Clear avatar via PATCH /users/me removes old internal avatar file
+            var clearRes = await client.PatchAsJsonAsync("/api/v1/users/me", new
+            {
+                fullName = "Trần Minh Học",
+                avatarUrl = (string?)null
+            });
+            Assert.Equal(HttpStatusCode.OK, clearRes.StatusCode);
+            var cleared = await clearRes.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(JsonValueKind.Null, cleared.GetProperty("avatarUrl").ValueKind);
+
+            var deletedImgRes = await anonClient.GetAsync(avatarUrl);
+            Assert.Equal(HttpStatusCode.NotFound, deletedImgRes.StatusCode);
+        }
+    }
 }
