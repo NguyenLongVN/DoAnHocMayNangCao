@@ -12,6 +12,8 @@ jobs:
     env:
       TEST_DB_CONNECTION: "Host=127.0.0.1;Port=5432;Database=aiclassroom_it_test;Username=aiclassroom;Password=ci_pg_pwd"
       TEST_REDIS_CONNECTION: "127.0.0.1:6379,defaultDatabase=6,abortConnect=false"
+      ConnectionStrings__DefaultConnection: "Host=127.0.0.1;Port=5432;Database=aiclassroom_it_test;Username=aiclassroom;Password=ci_pg_pwd"
+      ConnectionStrings__Redis: "127.0.0.1:6379,defaultDatabase=6,abortConnect=false"
     services:
       postgres:
         image: postgres:16
