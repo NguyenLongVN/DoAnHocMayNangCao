@@ -12,7 +12,12 @@ import {
   Upload,
 } from 'lucide-react';
 import { API_BASE_URL } from '../../lib/api-client';
-import { presignAndUploadFile, validateUploadFile } from '../../lib/upload';
+import {
+  normalizeAllowedExtensions,
+  presignAndUploadFile,
+  validateSubmissionFileAgainstRules,
+  validateUploadFile,
+} from '../../lib/upload';
 import { useAuthStore } from '../../stores/authStore';
 import { Button } from '../ui/Primitives';
 
@@ -37,6 +42,10 @@ interface Props {
   items: AttachmentUploadItem[];
   onChange: React.Dispatch<React.SetStateAction<AttachmentUploadItem[]>>;
   disabled?: boolean;
+  purpose?: 'MATERIAL' | 'SUBMISSION';
+  assignmentId?: string;
+  allowedExtensions?: string[] | null;
+  maxFileSizeMb?: number | null;
 }
 
 function formatBytes(bytes: number): string {
@@ -62,6 +71,10 @@ export function AttachmentUploadSection({
   items,
   onChange,
   disabled = false,
+  purpose = 'MATERIAL',
+  assignmentId,
+  allowedExtensions,
+  maxFileSizeMb,
 }: Props) {
   const [isDragging, setIsDragging] = useState(false);
   const [previewErr, setPreviewErr] = useState<string | null>(null);
@@ -87,7 +100,11 @@ export function AttachmentUploadSection({
 
   const startUploadForItem = async (localId: string, file: File) => {
     const activeClassId = classIdRef.current.trim();
-    const validationErr = validateUploadFile(file, 'MATERIAL');
+    const normAllowed = normalizeAllowedExtensions(allowedExtensions);
+    const validationErr =
+      purpose === 'SUBMISSION' || normAllowed.length > 0 || maxFileSizeMb
+        ? validateSubmissionFileAgainstRules(file, normAllowed, maxFileSizeMb)
+        : validateUploadFile(file, 'MATERIAL');
     if (validationErr) {
       onChange((prev) =>
         prev.map((it) =>
@@ -124,15 +141,23 @@ export function AttachmentUploadSection({
     );
 
     try {
-      const up = await presignAndUploadFile(activeClassId, 'MATERIAL', file, (pct) => {
-        onChange((prev) =>
-          prev.map((it) =>
-            it.localId === localId && it.status === 'UPLOADING'
-              ? { ...it, progress: Math.min(99, pct) }
-              : it,
-          ),
-        );
-      });
+      const up = await presignAndUploadFile(
+        activeClassId,
+        purpose,
+        file,
+        (pct) => {
+          onChange((prev) =>
+            prev.map((it) =>
+              it.localId === localId && it.status === 'UPLOADING'
+                ? { ...it, progress: Math.min(99, pct) }
+                : it,
+            ),
+          );
+        },
+        purpose === 'SUBMISSION'
+          ? { assignmentId, allowedExtensions: normAllowed, maxFileSizeMb }
+          : undefined,
+      );
 
       onChange((prev) =>
         prev.map((it) =>
@@ -249,6 +274,7 @@ export function AttachmentUploadSection({
         ref={fileInputRef}
         type="file"
         multiple
+        accept={normalizeAllowedExtensions(allowedExtensions).join(',') || undefined}
         disabled={uploadDisabled}
         className="sr-only"
         onChange={(e) => {

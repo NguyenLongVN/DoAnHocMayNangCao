@@ -28,6 +28,8 @@ import {
   AttachmentUploadSection,
   type AttachmentUploadItem,
 } from '../components/assignment/AttachmentUploadSection';
+import { FileRequirementFields } from '../components/assignment/FileRequirementFields';
+import { normalizeAllowedExtensions } from '../lib/upload';
 
 export function SimpleAssignmentEditorPage() {
   const { classId: paramClassId, assignmentId } = useParams();
@@ -44,6 +46,9 @@ export function SimpleAssignmentEditorPage() {
   const [attachmentItems, setAttachmentItems] = useState<AttachmentUploadItem[]>([]);
   const [dueAt, setDueAt] = useState('');
   const [allowLate, setAllowLate] = useState(true);
+  const [requireFileSubmission, setRequireFileSubmission] = useState(false);
+  const [allowedFileExtensions, setAllowedFileExtensions] = useState<string[]>(['.pdf', '.docx']);
+  const [maxFileSizeMb, setMaxFileSizeMb] = useState(10);
   const [showPreview, setShowPreview] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
@@ -104,6 +109,13 @@ export function SimpleAssignmentEditorPage() {
     );
     setDueAt(toDatetimeLocalValue(assignment.dueAt));
     setAllowLate(assignment.allowLate ?? true);
+    setRequireFileSubmission(Boolean(assignment.requireFileSubmission));
+    if (assignment.allowedFileExtensions && assignment.allowedFileExtensions.length > 0) {
+      setAllowedFileExtensions(normalizeAllowedExtensions(assignment.allowedFileExtensions));
+    }
+    if (assignment.maxFileSizeMb && assignment.maxFileSizeMb > 0) {
+      setMaxFileSizeMb(assignment.maxFileSizeMb);
+    }
     setHydrated(true);
   }, [detailQuery.data, hydrated]);
 
@@ -146,6 +158,11 @@ export function SimpleAssignmentEditorPage() {
         throw new Error('Vui lòng nhập nội dung, hình ảnh hoặc tệp đính kèm trước khi giao bài.');
       }
 
+      const normalizedAllowed = normalizeAllowedExtensions(allowedFileExtensions);
+      if (requireFileSubmission && normalizedAllowed.length === 0) {
+        throw new Error('Khi bật bắt buộc nộp tệp, vui lòng chọn ít nhất 1 định dạng cho phép.');
+      }
+
       const serializedInstructions = serializeRichContent(
         parsed.text,
         parsed.images,
@@ -164,6 +181,9 @@ export function SimpleAssignmentEditorPage() {
             allowLate,
             status: targetStatus,
             assignmentType: 'HOMEWORK',
+            requireFileSubmission,
+            allowedFileExtensions: requireFileSubmission ? normalizedAllowed : [],
+            maxFileSizeMb: requireFileSubmission ? maxFileSizeMb : null,
             topics: [],
           }),
         });
@@ -179,6 +199,9 @@ export function SimpleAssignmentEditorPage() {
           allowLate,
           status: targetStatus,
           assignmentType: 'HOMEWORK',
+          requireFileSubmission,
+          allowedFileExtensions: requireFileSubmission ? normalizedAllowed : [],
+          maxFileSizeMb: requireFileSubmission ? maxFileSizeMb : null,
           rowVersion: detailQuery.data?.assignment.rowVersion ?? 1,
           topics: [],
         }),
@@ -315,6 +338,44 @@ export function SimpleAssignmentEditorPage() {
             onChange={setAttachmentItems}
             disabled={isArchived}
           />
+
+          {/* File submission requirement config */}
+          <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4">
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-slate-900">
+              <input
+                type="checkbox"
+                disabled={isArchived}
+                checked={requireFileSubmission}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setRequireFileSubmission(checked);
+                  if (checked && allowedFileExtensions.length === 0) {
+                    setAllowedFileExtensions(['.pdf', '.docx']);
+                  }
+                }}
+                className="h-4 w-4 rounded accent-indigo-600"
+              />
+              <span>Bắt buộc học sinh nộp tệp đính kèm</span>
+            </label>
+
+            {requireFileSubmission && (
+              <div className="border-t border-slate-200/70 pt-3">
+                <FileRequirementFields
+                  allowedExtensions={allowedFileExtensions}
+                  maxFileSizeMb={maxFileSizeMb}
+                  maxLimitMb={20}
+                  disabled={isArchived}
+                  onChangeExtensions={setAllowedFileExtensions}
+                  onChangeMaxSizeMb={setMaxFileSizeMb}
+                />
+                {allowedFileExtensions.length === 0 && (
+                  <p role="alert" className="mt-2 text-xs font-medium text-rose-600">
+                    Vui lòng chọn ít nhất 1 định dạng tệp cho phép.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Due date */}
           <div className="grid gap-4 sm:grid-cols-2">

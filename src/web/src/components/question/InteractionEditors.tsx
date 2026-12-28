@@ -17,6 +17,8 @@ import type {
   OrderingConfig,
   TrueFalseGroupConfig,
 } from '../../types/interaction';
+import { FileRequirementFields } from '../assignment/FileRequirementFields';
+import { normalizeAllowedExtensions } from '../../lib/upload';
 
 interface BaseEditorProps<T> {
   value: T;
@@ -671,13 +673,6 @@ export function OrderingEditor({
 /* ------------------------------------------------------------------ */
 /* 5. ESSAY & FILE_UPLOAD Editor                                      */
 /* ------------------------------------------------------------------ */
-const FILE_PRESETS: Array<{ label: string; exts: string[] }> = [
-  { label: 'PDF', exts: ['pdf'] },
-  { label: 'Word (.docx)', exts: ['docx'] },
-  { label: 'Ảnh (PNG/JPG)', exts: ['png', 'jpg', 'jpeg', 'webp'] },
-  { label: 'Code / Nén (.py/.cpp/.zip)', exts: ['py', 'cpp', 'zip'] },
-];
-
 export function EssayUploadEditor({
   mode,
   value,
@@ -693,15 +688,7 @@ export function EssayUploadEditor({
   rubric: string;
   onRubricChange: (next: string) => void;
 }) {
-  const activeExts = new Set((value.allowedExtensions ?? []).map((e) => e.toLowerCase()));
-
-  const togglePreset = (exts: string[]) => {
-    const next = new Set(activeExts);
-    const allPresent = exts.every((e) => next.has(e));
-    if (allPresent) exts.forEach((e) => next.delete(e));
-    else exts.forEach((e) => next.add(e));
-    onChange({ ...value, allowedExtensions: Array.from(next) });
-  };
+  const normalizedExts = normalizeAllowedExtensions(value.allowedExtensions);
 
   return (
     <div className="space-y-3.5">
@@ -752,50 +739,14 @@ export function EssayUploadEditor({
           </label>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="space-y-1.5 sm:col-span-2">
-            <span className="block text-xs font-medium text-slate-700">Định dạng tệp cho phép</span>
-            <div className="flex flex-wrap gap-1.5">
-              {FILE_PRESETS.map((preset) => {
-                const selected = preset.exts.every((e) => activeExts.has(e));
-                return (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    disabled={disabled}
-                    aria-pressed={selected}
-                    onClick={() => togglePreset(preset.exts)}
-                    className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                      selected
-                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <label className="block space-y-1 text-xs font-medium text-slate-700">
-            <span>Dung lượng tối đa (MB)</span>
-            <input
-              type="number"
-              min={1}
-              max={50}
-              disabled={disabled}
-              value={value.maxFileSizeMb ?? 10}
-              onChange={(e) =>
-                onChange({
-                  ...value,
-                  maxFileSizeMb: Math.min(50, Math.max(1, Number(e.target.value) || 10)),
-                })
-              }
-              className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none"
-            />
-          </label>
-        </div>
+        <FileRequirementFields
+          allowedExtensions={normalizedExts}
+          maxFileSizeMb={value.maxFileSizeMb ?? 10}
+          maxLimitMb={50}
+          disabled={disabled}
+          onChangeExtensions={(next) => onChange({ ...value, allowedExtensions: next })}
+          onChangeMaxSizeMb={(next) => onChange({ ...value, maxFileSizeMb: next })}
+        />
       )}
 
       <div className="space-y-1.5">

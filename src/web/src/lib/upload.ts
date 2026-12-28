@@ -1,27 +1,87 @@
 import { formatUserFriendlyError } from './displayLabels';
-import { API_BASE_URL, apiFetch, type Schemas } from './api-client';
+import { API_BASE_URL, apiFetch } from './api-client';
 import { useAuthStore } from '../stores/authStore';
 
 const ALLOWED_EXT = new Set([
   'pdf',
   'docx',
+  'doc',
   'pptx',
   'xlsx',
   'png',
   'jpg',
   'jpeg',
   'webp',
+  'zip',
   'mp4',
   'mp3',
   'wav',
   'm4a',
   'ogg',
+  'py',
+  'cpp',
+  'c',
+  'cs',
+  'java',
+  'ts',
+  'tsx',
+  'txt',
+  'md',
+  'csv',
+  'json',
 ]);
+
+const DANGEROUS_EXT = new Set([
+  '.exe', '.dll', '.bat', '.cmd', '.msi', '.scr', '.com', '.pif', '.vbs', '.vbe', '.ps1', '.sh', '.elf', '.html', '.htm', '.svg',
+]);
+
+export function normalizeAllowedExtensions(raw?: string[] | null): string[] {
+  if (!raw || raw.length === 0) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const cleaned = item.trim().toLowerCase();
+    if (!cleaned) continue;
+    const withDot = cleaned.startsWith('.') ? cleaned : `.${cleaned}`;
+    if (withDot.length < 2 || withDot.includes(' ') || DANGEROUS_EXT.has(withDot)) continue;
+    if (!seen.has(withDot)) {
+      seen.add(withDot);
+      out.push(withDot);
+    }
+  }
+  return out;
+}
+
+export function formatFileSizeDisplay(bytes?: number | null): string {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 const ALLOWED_IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'webp']);
 const ALLOWED_IMAGE_MIME = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
 export const MAX_MATERIAL_BYTES = 50 * 1024 * 1024;
 export const MAX_SUBMISSION_BYTES = 20 * 1024 * 1024;
 export const MAX_QUESTION_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+const ALLOWED_AVATAR_EXT = new Set(['jpg', 'jpeg', 'png', 'webp']);
+const ALLOWED_AVATAR_MIME = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+const INVALID_AVATAR_MSG = 'Chỉ chấp nhận ảnh JPG, PNG hoặc WebP (tối đa 5 MB).';
+
+export function validateAvatarFile(file: File): string | null {
+  const ext = file.name.includes('.') ? (file.name.split('.').pop()?.toLowerCase() ?? '') : '';
+  const mime = (file.type || '').toLowerCase();
+  if (!ALLOWED_AVATAR_EXT.has(ext)) {
+    return INVALID_AVATAR_MSG;
+  }
+  if (mime && !ALLOWED_AVATAR_MIME.has(mime)) {
+    return INVALID_AVATAR_MSG;
+  }
+  if (file.size <= 0 || file.size > MAX_AVATAR_BYTES) {
+    return INVALID_AVATAR_MSG;
+  }
+  return null;
+}
 
 export function validateQuestionImageFile(file: File): string | null {
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
@@ -122,21 +182,64 @@ export function validateUploadFile(file: File, purpose: 'MATERIAL' | 'SUBMISSION
   return null;
 }
 
+export function validateSubmissionFileAgainstRules(
+  file: File,
+  allowedExtensions?: string[] | null,
+  maxFileSizeMb?: number | null,
+): string | null {
+  if (file.size <= 0) {
+    return 'Tệp rỗng, không thể tải lên.';
+  }
+  const rawExt = file.name.includes('.') ? file.name.split('.').pop()?.toLowerCase() ?? '' : '';
+  const dotExt = rawExt ? `.${rawExt}` : '';
+  if (dotExt && DANGEROUS_EXT.has(dotExt)) {
+    return 'Không cho phép tải lên tệp thực thi hoặc mã độc.';
+  }
+
+  const normAllowed = normalizeAllowedExtensions(allowedExtensions);
+  if (normAllowed.length > 0) {
+    if (!dotExt || !normAllowed.includes(dotExt)) {
+      return `Tệp "${file.name}" không đúng định dạng yêu cầu. Vui lòng chọn tệp: ${normAllowed.join(', ')}.`;
+    }
+  } else if (!rawExt || !ALLOWED_EXT.has(rawExt)) {
+    return 'Định dạng không hỗ trợ. Chỉ chấp nhận PDF, DOCX, PPTX, XLSX, PNG, JPG, WebP, ZIP, MP4, MP3, PY, CPP, CS.';
+  }
+
+  const limitBytes = maxFileSizeMb && maxFileSizeMb > 0
+    ? maxFileSizeMb * 1024 * 1024
+    : MAX_SUBMISSION_BYTES;
+  if (file.size > limitBytes) {
+    return `Dung lượng tệp "${file.name}" vượt quá giới hạn tối đa ${Math.round(limitBytes / (1024 * 1024))} MB.`;
+  }
+  return null;
+}
+
 export async function presignAndUploadFile(
   classId: string,
   purpose: 'MATERIAL' | 'SUBMISSION',
   file: File,
   onProgress?: (pct: number) => void,
+  options?: {
+    assignmentId?: string;
+    questionId?: string;
+    allowedExtensions?: string[] | null;
+    maxFileSizeMb?: number | null;
+  },
 ): Promise<{ objectKey: string; mimeType: string }> {
-  const validationErr = validateUploadFile(file, purpose);
+  const validationErr =
+    purpose === 'SUBMISSION' && (options?.allowedExtensions?.length || options?.maxFileSizeMb)
+      ? validateSubmissionFileAgainstRules(file, options.allowedExtensions, options.maxFileSizeMb)
+      : validateUploadFile(file, purpose);
   if (validationErr) throw new Error(validationErr);
 
-  const req: Schemas['PresignUploadRequest'] = {
+  const req = {
     classId,
     purpose,
     fileName: file.name,
     contentType: file.type || 'application/octet-stream',
     fileSizeBytes: file.size,
+    ...(options?.assignmentId ? { assignmentId: options.assignmentId } : {}),
+    ...(options?.questionId ? { questionId: options.questionId } : {}),
   };
 
   const controller = new AbortController();

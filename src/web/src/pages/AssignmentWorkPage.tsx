@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { ConfirmDialog } from '../components/ui/Modal';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2, Download, FileText, Save, Send, Upload } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download, FileText, Save, Send, Upload, X } from 'lucide-react';
 import { API_BASE_URL, apiFetch, isApiError } from '../lib/api-client';
 import { formatQuestionTypeLabel, formatStatusLabel } from '../lib/displayLabels';
 import { formatDateTimeVi } from '../lib/pkce';
@@ -13,13 +13,19 @@ import {
   getHomeworkProgressDisplay,
   getHomeworkProgressStatus,
 } from '../lib/homeworkProgress';
-import { presignAndUploadFile } from '../lib/upload';
+import {
+  formatFileSizeDisplay,
+  normalizeAllowedExtensions,
+  presignAndUploadFile,
+  validateSubmissionFileAgainstRules,
+} from '../lib/upload';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import type { AssignmentRecordDto, StudentWorkResponse } from '../types/assignment';
 import {
   isInteractiveStructuredType,
   resolveInteractionType,
+  type EssayUploadConfig,
   type StudentStructuredAnswer,
 } from '../types/interaction';
 import { QuestionInteractionView } from '../components/question/QuestionInteractionView';
@@ -56,6 +62,8 @@ export function AssignmentWorkPage() {
   // Legacy fallback state (for old assignments without questions)
   const [legacyText, setLegacyText] = useState('');
   const [legacyFile, setLegacyFile] = useState<File | null>(null);
+  const [legacyFileErr, setLegacyFileErr] = useState<string | null>(null);
+  const [questionFileErrors, setQuestionFileErrors] = useState<Record<string, string | null>>({});
   const [submitErr, setSubmitErr] = useState<string | null>(null);
   const [confirmRead, setConfirmRead] = useState(false);
   const hasLegacyDraft = Boolean(legacyText.trim() || legacyFile);
@@ -213,14 +221,33 @@ export function AssignmentWorkPage() {
   const legacySubmitMut = useMutation({
     mutationFn: async (overrideText?: string) => {
       setSubmitErr(null);
-      if (overrideText && hasLegacyDraft) throw new Error('Bạn đang có nội dung chưa nộp.');
+      const asg = workQuery.data?.assignment;
+      const requireFile = Boolean(asg?.requireFileSubmission);
+      const allowedExts = normalizeAllowedExtensions(asg?.allowedFileExtensions);
+      const maxMb = asg?.maxFileSizeMb ?? (requireFile ? 10 : 20);
+
+      if (overrideText && (hasLegacyDraft || requireFile)) {
+        throw new Error(requireFile ? 'Bài tập này bắt buộc nộp tệp bài làm.' : 'Bạn đang có nội dung chưa nộp.');
+      }
+      if (requireFile && !legacyFile) {
+        throw new Error('Bài tập này bắt buộc phải tải lên tệp bài làm trước khi nộp.');
+      }
       if (!overrideText && !hasLegacyDraft) throw new Error('Hãy nhập nội dung hoặc chọn tệp để nộp.');
-      const clsId = workQuery.data?.assignment.classId;
+      if (legacyFile) {
+        const err = validateSubmissionFileAgainstRules(legacyFile, allowedExts, maxMb);
+        if (err) throw new Error(err);
+      }
+
+      const clsId = asg?.classId;
       if (!clsId || !assignmentId) return;
       let attachmentKey: string | null = null;
       let attachmentMime: string | null = null;
       if (!overrideText && legacyFile) {
-        const up = await presignAndUploadFile(clsId, 'SUBMISSION', legacyFile);
+        const up = await presignAndUploadFile(clsId, 'SUBMISSION', legacyFile, undefined, {
+          assignmentId,
+          allowedExtensions: allowedExts,
+          maxFileSizeMb: maxMb,
+        });
         attachmentKey = up.objectKey;
         attachmentMime = up.mimeType;
       }
@@ -238,6 +265,7 @@ export function AssignmentWorkPage() {
       pushToast({ tone: 'success', title: 'Đã nộp bài tập' });
       setLegacyText('');
       setLegacyFile(null);
+      setLegacyFileErr(null);
       setSubmitErr(null);
       void qc.invalidateQueries({ queryKey: ['assignment-my-work', assignmentId] });
       void qc.invalidateQueries({ queryKey: ['assignments', workQuery.data?.assignment.classId] });
@@ -284,12 +312,28 @@ export function AssignmentWorkPage() {
     }
   };
 
-  const handleFileUploadForQuestion = async (qId: string, file: File) => {
+  const handleFileUploadForQuestion = async (
+    qId: string,
+    file: File,
+    allowedExts?: string[] | null,
+    maxMb?: number | null,
+  ) => {
     const clsId = workQuery.data?.assignment.classId;
     if (!clsId) return;
+    const validationErr = validateSubmissionFileAgainstRules(file, allowedExts, maxMb);
+    if (validationErr) {
+      setQuestionFileErrors((prev) => ({ ...prev, [qId]: validationErr }));
+      return;
+    }
+    setQuestionFileErrors((prev) => ({ ...prev, [qId]: null }));
     setUploadingQId(qId);
     try {
-      const up = await presignAndUploadFile(clsId, 'SUBMISSION', file);
+      const up = await presignAndUploadFile(clsId, 'SUBMISSION', file, undefined, {
+        assignmentId,
+        questionId: qId,
+        allowedExtensions: allowedExts,
+        maxFileSizeMb: maxMb,
+      });
       setAnswersMap((prev) => {
         const cur = prev[qId] ?? { selectedOptionIds: [], textAnswer: '', clientSeq: 0 };
         return {
@@ -603,8 +647,48 @@ export function AssignmentWorkPage() {
                   </div>
                 )}
               </div>
-            ) : (
+            ) : (() => {
+              const requireFileSubmission = Boolean(assignment.requireFileSubmission);
+              const allowedFileExts = normalizeAllowedExtensions(assignment.allowedFileExtensions);
+              const maxFileMb = assignment.maxFileSizeMb ?? (requireFileSubmission ? 10 : 20);
+              const acceptAttr = allowedFileExts.join(',');
+              const missingRequiredFile = requireFileSubmission && (!legacyFile || Boolean(legacyFileErr));
+              const legacyExt = legacyFile?.name.includes('.')
+                ? `.${legacyFile.name.split('.').pop()?.toLowerCase()}`
+                : '';
+
+              const handleLegacyFileSelect = (file: File | null) => {
+                if (!file) {
+                  setLegacyFile(null);
+                  setLegacyFileErr(null);
+                  return;
+                }
+                const err = validateSubmissionFileAgainstRules(file, allowedFileExts, maxFileMb);
+                if (err) {
+                  setLegacyFile(null);
+                  setLegacyFileErr(err);
+                  return;
+                }
+                setLegacyFileErr(null);
+                setLegacyFile(file);
+              };
+
+              return (
               <div className="space-y-4">
+                {requireFileSubmission && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/75 px-4 py-3 text-xs text-indigo-950">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                        Bắt buộc nộp tệp
+                      </span>
+                      <span className="font-semibold">
+                        Định dạng chấp nhận:{' '}
+                        {allowedFileExts.length > 0 ? allowedFileExts.join(', ') : 'Theo quy định'} • Tối đa {maxFileMb} MB
+                      </span>
+                    </div>
+                  </div>
+                )}
+
                 {submitErr && (
                   <div className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#B91C1C]">
                     {submitErr}
@@ -612,7 +696,7 @@ export function AssignmentWorkPage() {
                 )}
 
                 {rejected && <p role="alert">Tệp bị từ chối khi kiểm tra an toàn. Hãy chọn tệp hợp lệ để nộp lại.</p>}
-                {!rejected && !uploading && !hasLegacyDraft && !draftSubmission && questions.length === 0 && (<>
+                {!requireFileSubmission && !rejected && !uploading && !hasLegacyDraft && !draftSubmission && questions.length === 0 && (<>
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3">
                   <span className="text-xs text-[#166534]">
                     Nếu bài tập chỉ yêu cầu đọc tài liệu hoặc tự luyện, bạn có thể bấm đánh dấu hoàn thành ngay.
@@ -639,35 +723,96 @@ export function AssignmentWorkPage() {
                 <RichContentEditor
                   imagePurpose="SUBMISSION_IMAGE"
                   onUploadingChange={trackImages}
-                  label="Hoặc nhập nội dung / hình ảnh bài nộp (tùy chọn)"
+                  label={requireFileSubmission ? 'Ghi chú / nội dung kèm theo (tùy chọn)' : 'Hoặc nhập nội dung / hình ảnh bài nộp (tùy chọn)'}
                   classId={assignment.classId}
                   value={legacyText}
                   onChange={setLegacyText}
                   rows={4}
                   placeholder="Nhập câu trả lời, ghi chú hoặc dán/kéo thả ảnh bài làm…"
                 />
-                <div>
+                <div className="space-y-2">
                   <label htmlFor="legacy-sub-file" className="block text-sm font-medium text-[#0F172A]">
-                    Tệp đính kèm (≤ 20 MB)
+                    {requireFileSubmission
+                      ? `Tệp bài làm bắt buộc (${allowedFileExts.join(', ')}, ≤ ${maxFileMb} MB)`
+                      : `Tệp đính kèm (≤ ${maxFileMb} MB)`}
                   </label>
-                  <input
-                    id="legacy-sub-file"
-                    type="file"
-                    disabled={legacySubmitMut.isPending}
-                    onChange={(e) => setLegacyFile(e.target.files?.[0] ?? null)}
-                    className="mt-1 text-sm"
-                  />
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const dropped = e.dataTransfer?.files?.[0] ?? null;
+                      if (dropped && !legacySubmitMut.isPending) handleLegacyFileSelect(dropped);
+                    }}
+                    className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-3.5"
+                  >
+                    <input
+                      id="legacy-sub-file"
+                      type="file"
+                      accept={acceptAttr || undefined}
+                      disabled={legacySubmitMut.isPending}
+                      onChange={(e) => handleLegacyFileSelect(e.target.files?.[0] ?? null)}
+                      className="text-sm"
+                    />
+                  </div>
+                  {legacyFileErr && (
+                    <p role="alert" className="text-xs font-medium text-rose-600">
+                      {legacyFileErr}
+                    </p>
+                  )}
+                  {legacyFile && !legacyFileErr && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                        <span className="truncate font-semibold">{legacyFile.name}</span>
+                        {legacyExt && (
+                          <span className="rounded bg-white px-1.5 py-0.5 font-mono-num text-[10px] font-bold uppercase text-emerald-700 ring-1 ring-emerald-200">
+                            {legacyExt}
+                          </span>
+                        )}
+                        <span className="shrink-0 font-mono-num text-[11px] text-emerald-700">
+                          ({formatFileSizeDisplay(legacyFile.size)})
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Xóa tệp đã chọn"
+                        onClick={() => handleLegacyFileSelect(null)}
+                        className="rounded-lg p-1 text-emerald-700 hover:bg-emerald-100"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <Button
-                  disabled={legacySubmitMut.isPending || uploading || !hasLegacyDraft || (rejected && !legacyFile)}
-                  loading={legacySubmitMut.isPending}
-                  onClick={() => legacySubmitMut.mutate(undefined)}
-                >
-                  <Send className="h-4 w-4" aria-hidden="true" />
-                  {legacySubmitMut.isPending ? 'Đang nộp...' : 'Nộp bài'}
-                </Button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    disabled={
+                      legacySubmitMut.isPending ||
+                      uploading ||
+                      !hasLegacyDraft ||
+                      missingRequiredFile ||
+                      Boolean(legacyFileErr) ||
+                      (rejected && !legacyFile)
+                    }
+                    loading={legacySubmitMut.isPending}
+                    onClick={() => legacySubmitMut.mutate(undefined)}
+                  >
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                    {legacySubmitMut.isPending ? 'Đang nộp...' : 'Nộp bài'}
+                  </Button>
+                  {missingRequiredFile && (
+                    <span className="text-xs font-medium text-amber-700">
+                      Vui lòng tải lên tệp đúng định dạng để kích hoạt nút nộp bài.
+                    </span>
+                  )}
+                </div>
               </div>
-            )
+              );
+            })()
           ) : (
             <div className="space-y-5">
               {questions.map((q, idx) => {
@@ -809,55 +954,126 @@ export function AssignmentWorkPage() {
                       />
                     )}
 
-                    {q.questionType === 'FILE' && (
+                    {it === 'FILE_UPLOAD' ? (
                       <div className="space-y-2">
-                        <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]">
-                          <Upload className="h-4 w-4" aria-hidden="true" />
-                          {uploadingQId === qId ? 'Đang tải lên…' : 'Chọn tệp nộp bài (≤ 20 MB)'}
-                          <input
-                            type="file"
-                            className="sr-only"
-                          disabled={!!uploadingQId || submitAnswersMut.isPending}
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) void handleFileUploadForQuestion(qId, file);
-                            }}
-                          />
-                        </label>
-                        {state.attachmentKey && (
-                          <p className="text-xs text-[#15803D]">
-                            Đã đính kèm: <code>{state.attachmentKey}</code>
-                          </p>
-                        )}
+                        {(() => {
+                          const fileCfg = (q.interactionConfig ?? {}) as EssayUploadConfig;
+                          const hasFile = Boolean(state.attachmentKey || state.structuredAnswer?.fileKey);
+                          const hasErr = Boolean(questionFileErrors[qId]);
+                          return (
+                            <>
+                              <div className="flex items-center justify-between text-xs">
+                                <span
+                                  className={`font-semibold ${
+                                    hasErr
+                                      ? 'text-rose-600'
+                                      : hasFile
+                                        ? 'text-emerald-700'
+                                        : 'text-amber-700'
+                                  }`}
+                                >
+                                  {hasErr ? 'Tệp không hợp lệ' : hasFile ? 'Đã tải tệp hợp lệ' : 'Chưa tải tệp'}
+                                </span>
+                              </div>
+                              <QuestionInteractionView
+                                interactionType="FILE_UPLOAD"
+                                mode="attempt"
+                                content={q.content}
+                                interactionConfig={q.interactionConfig}
+                                structuredAnswer={
+                                  state.structuredAnswer ??
+                                  (state.attachmentKey ? { fileKey: state.attachmentKey } : null)
+                                }
+                                classId={assignment.classId}
+                                uploadingFile={uploadingQId === qId}
+                                onFileErrorChange={(err) =>
+                                  setQuestionFileErrors((prev) => ({ ...prev, [qId]: err }))
+                                }
+                                onChangeStructured={(nextStructured) =>
+                                  setAnswersMap((prev) => {
+                                    const cur = prev[qId] ?? { selectedOptionIds: [], textAnswer: '', clientSeq: 0 };
+                                    return {
+                                      ...prev,
+                                      [qId]: {
+                                        ...cur,
+                                        attachmentKey: nextStructured.fileKey ?? null,
+                                        structuredAnswer: nextStructured,
+                                        clientSeq: cur.clientSeq + 1,
+                                      },
+                                    };
+                                  })
+                                }
+                                onUploadFile={(file) =>
+                                  void handleFileUploadForQuestion(
+                                    qId,
+                                    file,
+                                    fileCfg.allowedExtensions,
+                                    fileCfg.maxFileSizeMb,
+                                  )
+                                }
+                              />
+                            </>
+                          );
+                        })()}
                       </div>
-                    )}
+                    ) : null}
                   </div>
                 );
               })}
 
-              <div className="flex flex-wrap justify-end gap-2 pt-2">
-                <Button
-                  variant="secondary"
-                  disabled={uploading || saveDraftMut.isPending || submitAnswersMut.isPending}
-                  loading={saveDraftMut.isPending}
-                  onClick={() => saveDraftMut.mutate()}
-                >
-                  <Save className="h-4 w-4" aria-hidden="true" />
-                  Lưu nháp
-                </Button>
-                <Button
-                  disabled={uploading || saveDraftMut.isPending || submitAnswersMut.isPending}
-                  loading={submitAnswersMut.isPending}
-                  onClick={() => setConfirmSubmit(true)}
-                >
-                  <Send className="h-4 w-4" aria-hidden="true" />
-                  Nộp bài
-                </Button>
-              </div>
-              <ConfirmDialog open={confirmSubmit} title="Xác nhận nộp bài?" confirmLabel="Xác nhận nộp bài"
-                description={`Đã làm ${answered}/${questions.length} câu, bỏ trống ${questions.length - answered} câu. Sau khi nộp, bạn không thể sửa bài.`}
-                loading={submitAnswersMut.isPending} onClose={() => setConfirmSubmit(false)}
-                onConfirm={() => { if (!uploading && !submitAnswersMut.isPending) submitAnswersMut.mutate(); }} />
+              {(() => {
+                const fileQuestions = questions.filter(
+                  (q) => resolveInteractionType(q.interactionType, q.questionType, q.options) === 'FILE_UPLOAD',
+                );
+                const onlyFileQuestions = questions.length > 0 && fileQuestions.length === questions.length;
+                const missingFileQCount = fileQuestions.filter((q) => {
+                  const st = q.id ? answersMap[q.id] : undefined;
+                  return !(st?.attachmentKey || st?.structuredAnswer?.fileKey);
+                }).length;
+                const hasAnyFileErr = Object.values(questionFileErrors).some(Boolean);
+                const blockFileSubmit = hasAnyFileErr || (onlyFileQuestions && missingFileQCount === fileQuestions.length);
+
+                return (
+                  <>
+                    <div className="flex flex-wrap justify-end gap-2 pt-2">
+                      <Button
+                        variant="secondary"
+                        disabled={uploading || saveDraftMut.isPending || submitAnswersMut.isPending}
+                        loading={saveDraftMut.isPending}
+                        onClick={() => saveDraftMut.mutate()}
+                      >
+                        <Save className="h-4 w-4" aria-hidden="true" />
+                        Lưu nháp
+                      </Button>
+                      <Button
+                        disabled={uploading || saveDraftMut.isPending || submitAnswersMut.isPending || blockFileSubmit}
+                        loading={submitAnswersMut.isPending}
+                        onClick={() => setConfirmSubmit(true)}
+                      >
+                        <Send className="h-4 w-4" aria-hidden="true" />
+                        Nộp bài
+                      </Button>
+                    </div>
+                    <ConfirmDialog
+                      open={confirmSubmit}
+                      title="Xác nhận nộp bài?"
+                      confirmLabel="Xác nhận nộp bài"
+                      description={
+                        `Đã làm ${answered}/${questions.length} câu, bỏ trống ${questions.length - answered} câu.` +
+                        (missingFileQCount > 0 ? ` Còn ${missingFileQCount} câu nộp tệp chưa đính kèm tệp.` : '') +
+                        ' Sau khi nộp, bạn không thể sửa bài.'
+                      }
+                      loading={submitAnswersMut.isPending}
+                      onClose={() => setConfirmSubmit(false)}
+                      onConfirm={() => {
+                        if (!uploading && !submitAnswersMut.isPending && !blockFileSubmit) {
+                          submitAnswersMut.mutate();
+                        }
+                      }}
+                    />
+                  </>
+                );
+              })()}
             </div>
           )}
         </section>

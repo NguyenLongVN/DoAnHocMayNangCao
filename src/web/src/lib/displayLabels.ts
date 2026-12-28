@@ -161,6 +161,9 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   CYCLIC_PREREQUISITE: 'Không thể thiết lập vì sẽ tạo vòng lặp kiến thức tiên quyết.',
   RATE_LIMITED: 'Bạn thao tác quá nhanh. Vui lòng chờ giây lát rồi thử lại.',
   VALIDATION_ERROR: 'Dữ liệu nhập chưa hợp lệ. Vui lòng kiểm tra lại.',
+  FILE_REQUIRED: 'Bài tập này bắt buộc phải tải lên tệp bài làm trước khi nộp.',
+  INVALID_FILE_FORMAT: 'Định dạng hoặc dung lượng tệp không hợp lệ. Vui lòng kiểm tra lại yêu cầu.',
+  FILE_REJECTED: 'Tệp bài làm không đạt kiểm tra an toàn. Vui lòng chọn tệp hợp lệ khác.',
   AI_UNAVAILABLE: 'Dịch vụ AI tạm thời gián đoạn. Hệ thống sẽ thử lại sau.',
 };
 
@@ -245,6 +248,9 @@ export function formatUserFriendlyError(
   const match = errorPatterns.find(([pattern]) => pattern.test(msg));
   if (match) return match[1];
   if (errorCode && Object.hasOwn(ERROR_CODE_MESSAGES, errorCode)) {
+    if ((errorCode === 'INVALID_FILE_FORMAT' || errorCode === 'FILE_REQUIRED') && msg && /[À-ỹ]/u.test(msg)) {
+      return msg;
+    }
     return ERROR_CODE_MESSAGES[errorCode];
   }
   if (status === 401) return ERROR_CODE_MESSAGES.UNAUTHORIZED;
