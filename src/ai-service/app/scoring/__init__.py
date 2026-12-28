@@ -16,7 +16,12 @@ from app.scoring.bkt_engine import (
     default_bkt_thresholds,
     step_bkt,
 )
-from app.scoring.normalizer import load_and_normalize_exam_observations, normalize_observations
+from app.scoring.normalizer import (
+    load_and_normalize_assignment_observations,
+    load_and_normalize_exam_observations,
+    load_and_normalize_student_class_observations,
+    normalize_observations,
+)
 from app.scoring.replay import (
     BktTopicEvaluation,
     replay_from_observations,
@@ -77,7 +82,9 @@ __all__ = [
     "default_bkt_params",
     "default_bkt_thresholds",
     "is_eligible_backend_record",
+    "load_and_normalize_assignment_observations",
     "load_and_normalize_exam_observations",
+    "load_and_normalize_student_class_observations",
     "normalize_observations",
     "parse_utc_timestamp",
     "replay_from_observations",

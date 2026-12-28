@@ -20,7 +20,11 @@ from app.scoring.bkt_engine import (
     default_bkt_thresholds,
     step_bkt,
 )
-from app.scoring.normalizer import load_and_normalize_exam_observations, normalize_observations
+from app.scoring.normalizer import (
+    load_and_normalize_exam_observations,
+    load_and_normalize_student_class_observations,
+    normalize_observations,
+)
 from app.scoring.schemas import BktObservation, NormalizationResult, RawAnswerRecord
 
 
@@ -254,7 +258,7 @@ def replay_student_class_from_db(
         ).mappings().all()
         active_topic_ids = [str(r["id"]) for r in t_rows]
 
-    norm = load_and_normalize_exam_observations(
+    norm = load_and_normalize_student_class_observations(
         db,
         student_id,
         class_id,
