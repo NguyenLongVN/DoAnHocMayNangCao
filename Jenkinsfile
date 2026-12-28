@@ -398,7 +398,7 @@ PY
                                     if (match($0, /sha256:[0-9a-f]{64}/)) { last=substr($0, RSTART, RLENGTH) }
                                 }
                                 /^[[:space:]]+Digest:[[:space:]]+sha256:[0-9a-f]{64}/ { last=$2 }
-                                /Platform:[[:space:]]+linux\/amd64/ { if (last != "") { print last; exit } }
+                                /Platform:[[:space:]]+linux[/]amd64/ { if (last != "") { print last; exit } }
                             ')"
 
                             verified_hash="${remote_amd64_digest:-$remote_top_digest}"
