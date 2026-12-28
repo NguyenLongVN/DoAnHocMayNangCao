@@ -4,6 +4,11 @@ pipeline {
     }
 
     parameters {
+        choice(
+            name: 'DEPLOY_MODE',
+            choices: ['MANUAL_HANDOVER', 'AUTO_SSH_BLOCKED'],
+            description: 'MANUAL_HANDOVER archives verified release-manifest.env for manual VPS pull-only deploy; AUTO_SSH_BLOCKED fails closed until Step 21 root-owned staging is verified.'
+        )
         booleanParam(
             name: 'ALLOW_UNSCANNED_RELEASE',
             defaultValue: false,
@@ -18,8 +23,7 @@ pipeline {
     }
 
     environment {
-        DOCKER_REGISTRY_NAMESPACE = "${env.DOCKER_REGISTRY_NAMESPACE ?: ''}"
-        IMAGE_TAG = "${env.GIT_COMMIT ? env.GIT_COMMIT.take(12) : 'manual'}"
+        DOCKER_REGISTRY_NAMESPACE = "${env.DOCKER_REGISTRY_NAMESPACE ?: 'ghcr.io/nguyenlongvn'}"
         VPS_HOST = "${env.VPS_HOST ?: '103.146.122.70'}"
         VPS_USER = "${env.VPS_USER ?: 'deploy'}"
         VPS_DEPLOY_DIR = '/opt/smartclasshub'
@@ -31,68 +35,229 @@ pipeline {
         stage('Checkout & Source Validation') {
             steps {
                 checkout scm
-                sh '''
+                script {
+                    def fullSha = sh(
+                        script: '#!/usr/bin/env bash\nset -euo pipefail\ngit rev-parse HEAD',
+                        returnStdout: true
+                    ).trim()
+                    if (!(fullSha ==~ /^[0-9a-f]{40}$/)) {
+                        error("BLOCKED: Invalid Git commit SHA '${fullSha}'.")
+                    }
+
+                    def branchName = (env.BRANCH_NAME ?: env.GIT_BRANCH ?: '').trim()
+                    def gitRef = sh(
+                        script: '#!/usr/bin/env bash\nset -euo pipefail\ngit rev-parse --abbrev-ref HEAD',
+                        returnStdout: true
+                    ).trim()
+                    def isMain = (branchName == 'main' || branchName == 'origin/main' || gitRef == 'main')
+                    if (!isMain) {
+                        env.IS_MAIN_RELEASE = 'false'
+                    } else {
+                        def statusOut = sh(
+                            script: '#!/usr/bin/env bash\nset -euo pipefail\ngit status --porcelain',
+                            returnStdout: true
+                        ).trim()
+                        if (statusOut) {
+                            error("BLOCKED: Working tree must be clean before main release build:\n${statusOut}")
+                        }
+                        env.IS_MAIN_RELEASE = 'true'
+                    }
+
+                    env.FULL_GIT_COMMIT = fullSha
+                    env.IMAGE_TAG = fullSha.substring(0, 12)
+                }
+                sh '''#!/usr/bin/env bash
                     set -euo pipefail
                     test -f docker-compose.production.yml
                     test -f docker-compose.production.build.yml
+                    test -f deploy/scripts/_common.sh
                     test -f deploy/scripts/deploy_vps.sh
-                    git status -s
+                    test -f deploy/scripts/rollback_vps.sh
+
+                    if [[ ! "${DOCKER_REGISTRY_NAMESPACE}" =~ ^ghcr\\.io/[a-z0-9]+([._-][a-z0-9]+)*$ ]]; then
+                        echo "ERROR: Invalid GHCR namespace '${DOCKER_REGISTRY_NAMESPACE}'. Expected lowercase ghcr.io/<owner>." >&2
+                        exit 1
+                    fi
+                    if [[ ! "${IMAGE_TAG}" =~ ^[0-9a-f]{12}$ ]]; then
+                        echo "ERROR: Invalid IMAGE_TAG '${IMAGE_TAG}'. Expected 12-char lowercase hex commit SHA." >&2
+                        exit 1
+                    fi
+                    echo "Source identity verified: commit=${FULL_GIT_COMMIT} tag=${IMAGE_TAG} main_release=${IS_MAIN_RELEASE} ns=${DOCKER_REGISTRY_NAMESPACE}"
                 '''
             }
         }
 
         stage('Secret Scan') {
             steps {
-                sh '''
+                sh '''#!/usr/bin/env bash
                     set -euo pipefail
-                    # Fail if real API keys or OAuth client secrets are committed in tracked files
-                    if git grep -nE 'AIza[0-9A-Za-z_-]{20,}|GOCSPX-[0-9A-Za-z_-]{15,}|AQ\\.Ab8RN[0-9A-Za-z._-]{15,}' -- ':!.env*' ':!*.example'; then
-                        echo "ERROR: Potential hardcoded secret found in repository!" >&2
+                    # Distinguish git grep matches (0), clean repo (1), and scanner execution failure (>1).
+                    set +e
+                    matches="$(git grep -lE 'AIza[0-9A-Za-z_-]{20,}|GOCSPX-[0-9A-Za-z_-]{15,}|AQ\\.Ab8RN[0-9A-Za-z._-]{15,}|ghp_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,}' -- ':!.env*' ':!*.example')"
+                    grep_rc=$?
+                    set -e
+                    if [ "$grep_rc" -eq 0 ]; then
+                        echo "ERROR: Potential hardcoded secret found in tracked files:" >&2
+                        printf '%s\n' "$matches" >&2
+                        exit 1
+                    elif [ "$grep_rc" -gt 1 ]; then
+                        echo "ERROR: Secret scanner git grep failed with exit code ${grep_rc}." >&2
+                        exit "$grep_rc"
+                    fi
+                '''
+            }
+        }
+
+        stage('CI Target Sandbox Verification') {
+            steps {
+                sh '''#!/usr/bin/env bash
+                    set -euo pipefail
+                    if [ "${JENKINS_CI_SANDBOX_CONFIRMED:-false}" != "true" ]; then
+                        echo "BLOCKED (REL-F06): JENKINS_CI_SANDBOX_CONFIRMED=true is required to prove PostgreSQL/Redis are dedicated CI sandboxes." >&2
                         exit 1
                     fi
+                    python3 - <<'PY'
+import os
+import re
+from urllib.parse import urlparse
+
+ALLOWED_PG_HOSTS = {"127.0.0.1", "localhost", "postgres-ci", "ci-postgres"}
+ALLOWED_REDIS_HOSTS = {"127.0.0.1", "localhost", "redis-ci", "ci-redis"}
+CI_DB_PATTERN = re.compile(r"^(aiclassroom_it_test|aiclassroom_[a-z0-9_]*ci[a-z0-9_]*)$")
+
+def check_npgsql(var_name: str) -> None:
+    raw = os.environ.get(var_name, "").strip()
+    if not raw:
+        raise SystemExit(f"BLOCKED (REL-F06): Missing required {var_name}.")
+    kv = {}
+    for part in raw.split(";"):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            kv[k.strip().lower()] = v.strip()
+    host = kv.get("host", "").lower()
+    db = kv.get("database", "")
+    if host not in ALLOWED_PG_HOSTS:
+        raise SystemExit(f"BLOCKED (REL-F06): {var_name} host not in CI sandbox allowlist.")
+    if not CI_DB_PATTERN.match(db) or "prod" in db.lower() or db in {"aiclassroom", "aiclassroom_phase6_test"}:
+        raise SystemExit(f"BLOCKED (REL-F06): {var_name} database name '{db}' is not an approved isolated CI database.")
+
+def check_pg_url(var_name: str) -> None:
+    raw = os.environ.get(var_name, "").strip()
+    if not raw:
+        raise SystemExit(f"BLOCKED (REL-F06): Missing required {var_name}.")
+    parsed = urlparse(raw)
+    host = (parsed.hostname or "").lower()
+    db = parsed.path.lstrip("/")
+    if host not in ALLOWED_PG_HOSTS:
+        raise SystemExit(f"BLOCKED (REL-F06): {var_name} host not in CI sandbox allowlist.")
+    if not CI_DB_PATTERN.match(db) or "prod" in db.lower() or db in {"aiclassroom", "aiclassroom_phase6_test"}:
+        raise SystemExit(f"BLOCKED (REL-F06): {var_name} database name '{db}' is not an approved isolated CI database.")
+
+def check_stack_exchange_redis(var_name: str, min_db: int) -> None:
+    raw = os.environ.get(var_name, "").strip()
+    if not raw:
+        raise SystemExit(f"BLOCKED (REL-F06): Missing required {var_name}.")
+    parts = [p.strip() for p in raw.split(",") if p.strip()]
+    host_port = parts[0]
+    host = host_port.split(":", 1)[0].lower()
+    if host not in ALLOWED_REDIS_HOSTS:
+        raise SystemExit(f"BLOCKED (REL-F06): {var_name} host not in CI Redis allowlist.")
+    db_num = None
+    for opt in parts[1:]:
+        if opt.lower().startswith("defaultdatabase="):
+            db_num = int(opt.split("=", 1)[1])
+    if db_num is None or db_num < min_db:
+        raise SystemExit(f"BLOCKED (REL-F06): {var_name} must declare defaultDatabase>={min_db}.")
+
+def check_redis_url(var_name: str) -> None:
+    raw = os.environ.get(var_name, "").strip()
+    if not raw:
+        raise SystemExit(f"BLOCKED (REL-F06): Missing required {var_name}.")
+    parsed = urlparse(raw)
+    host = (parsed.hostname or "").lower()
+    db_str = parsed.path.lstrip("/")
+    if host not in ALLOWED_REDIS_HOSTS:
+        raise SystemExit(f"BLOCKED (REL-F06): {var_name} host not in CI Redis allowlist.")
+    if not db_str.isdigit():
+        raise SystemExit(f"BLOCKED (REL-F06): {var_name} must specify an explicit Redis DB index path.")
+
+check_npgsql("TEST_DB_CONNECTION")
+check_npgsql("ConnectionStrings__DefaultConnection")
+check_pg_url("DATABASE_URL")
+check_stack_exchange_redis("TEST_REDIS_CONNECTION", min_db=6)
+check_stack_exchange_redis("ConnectionStrings__Redis", min_db=0)
+check_redis_url("REDIS_URL")
+check_redis_url("CELERY_BROKER_URL")
+check_redis_url("CELERY_RESULT_BACKEND")
+print("CI sandbox target allowlist validation PASSED (connection strings redacted).")
+PY
                 '''
             }
         }
 
         stage('Backend Build & Test') {
             steps {
-                sh '''
+                sh '''#!/usr/bin/env bash
                     set -euo pipefail
                     dotnet restore src/api/Api.Host/Api.Host.csproj
                     dotnet build src/api/Api.Host/Api.Host.csproj -c Release --no-restore
-                    if [ -n "${TEST_DB_CONNECTION:-}" ] && [ -n "${TEST_REDIS_CONNECTION:-}" ]; then
-                        dotnet test tests/Api.IntegrationTests/Api.IntegrationTests.csproj -c Release --verbosity minimal
-                    else
-                        echo "NOT_RUN: TEST_DB_CONNECTION/TEST_REDIS_CONNECTION not set on Jenkins agent; compilation verified."
-                    fi
+                    dotnet test tests/Api.IntegrationTests/Api.IntegrationTests.csproj -c Release --verbosity minimal
                 '''
             }
         }
 
         stage('AI Service Tests') {
             steps {
-                sh '''
+                sh '''#!/usr/bin/env bash
                     set -euo pipefail
+                    export ASPNETCORE_ENVIRONMENT=Production
+                    export Auth__EnableDevAuth=false
+                    export Auth__Jwt__SigningKey="ci_jwt_signing_key_at_least_32_characters_long"
+                    export AiService__InternalToken="ci_internal_ai_token_value"
+                    export Storage__Provider=Local
+                    export AI_INTERNAL_API_KEY="ci_internal_ai_token_value"
+                    export AI_ANON_SALT="ci_anon_salt_value"
+
+                    dotnet restore src/api/Api.Host/Api.Host.csproj
+                    dotnet run --project src/api/Api.Host/Api.Host.csproj -c Release --no-launch-profile -- --migrate-only
+
                     python3 -m venv .ci_ai_venv
+                    # shellcheck disable=SC1091
                     . .ci_ai_venv/bin/activate
                     pip install --no-cache-dir -r src/ai-service/requirements.txt pytest
+
+                    python3 - <<'PY'
+import os
+import redis
+from sqlalchemy import create_engine, text
+
+engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
+with engine.connect() as conn:
+    tables = {
+        r[0]
+        for r in conn.execute(
+            text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+        ).fetchall()
+    }
+required = {"users", "classes", "topics", "ai_analysis_jobs", "learning_paths", "student_topic_mastery"}
+missing = sorted(required - tables)
+assert not missing, f"Missing migrated tables: {missing}"
+for env_key in ("REDIS_URL", "CELERY_BROKER_URL", "CELERY_RESULT_BACKEND"):
+    assert redis.Redis.from_url(os.environ[env_key]).ping() is True
+PY
+
                     pytest -c src/ai-service/pytest.ini src/ai-service/tests -m "unit" -v
-                    if [ -n "${DATABASE_URL:-}" ] && [ -n "${REDIS_URL:-}" ]; then
-                        export REQUIRE_POSTGRES_INTEGRATION=1
-                        export REQUIRE_REDIS_INTEGRATION=1
-                        pytest -c src/ai-service/pytest.ini src/ai-service/tests -m "(integration_pg or integration_redis) and not docker_e2e and not live" -v
-                    elif [ -n "${DATABASE_URL:-}" ]; then
-                        export REQUIRE_POSTGRES_INTEGRATION=1
-                        pytest -c src/ai-service/pytest.ini src/ai-service/tests -m "integration_pg and not integration_redis and not docker_e2e and not live" -v
-                        echo "NOT_RUN: REDIS_URL not set on Jenkins agent; skipping integration_redis suite."
-                    else
-                        echo "NOT_RUN: DATABASE_URL/REDIS_URL not set on Jenkins agent; skipping integration_pg and integration_redis suites."
-                    fi
+                    export REQUIRE_POSTGRES_INTEGRATION=1
+                    export REQUIRE_REDIS_INTEGRATION=1
+                    pytest -c src/ai-service/pytest.ini src/ai-service/tests -m "(integration_pg or integration_redis) and not docker_e2e and not live" -v
                 '''
             }
             post {
                 always {
-                    sh 'rm -rf .ci_ai_venv'
+                    sh '''#!/usr/bin/env bash
+                        set -euo pipefail
+                        rm -rf .ci_ai_venv
+                    '''
                 }
             }
         }
@@ -100,7 +265,7 @@ pipeline {
         stage('Frontend Typecheck, Test & Build') {
             steps {
                 dir('src/web') {
-                    sh '''
+                    sh '''#!/usr/bin/env bash
                         set -euo pipefail
                         npm ci
                         npx tsc -b
@@ -113,8 +278,9 @@ pipeline {
 
         stage('Compose & Script Validation') {
             steps {
-                sh '''
+                sh '''#!/usr/bin/env bash
                     set -euo pipefail
+                    bash -n deploy/scripts/_common.sh
                     bash -n deploy/scripts/deploy_vps.sh
                     bash -n deploy/scripts/rollback_vps.sh
                     bash -n deploy/scripts/backup_postgres.sh
@@ -122,26 +288,40 @@ pipeline {
                     bash -n deploy/scripts/smoke_test.sh
                     bash -n deploy/scripts/monitor_vps.sh
 
-                    DOCKER_REGISTRY_NAMESPACE="${DOCKER_REGISTRY_NAMESPACE:-placeholder}" \
+                    DOCKER_REGISTRY_NAMESPACE="${DOCKER_REGISTRY_NAMESPACE}" \
                     IMAGE_TAG="${IMAGE_TAG}" \
                     POSTGRES_PASSWORD="ci_pg_placeholder_only" \
                     REDIS_PASSWORD="ci_redis_placeholder_only" \
                     JWT_SIGNING_KEY="ci_jwt_signing_key_at_least_32_characters_long" \
                     AI_INTERNAL_API_KEY="ci_internal_ai_placeholder_key" \
                     AI_ANON_SALT="ci_anon_salt_placeholder" \
+                    STORAGE_PROVIDER="Local" \
                     docker compose -f "${COMPOSE_PROD}" config --quiet
+
+                    DOCKER_REGISTRY_NAMESPACE="${DOCKER_REGISTRY_NAMESPACE}" \
+                    IMAGE_TAG="${IMAGE_TAG}" \
+                    POSTGRES_PASSWORD="ci_pg_placeholder_only" \
+                    REDIS_PASSWORD="ci_redis_placeholder_only" \
+                    JWT_SIGNING_KEY="ci_jwt_signing_key_at_least_32_characters_long" \
+                    AI_INTERNAL_API_KEY="ci_internal_ai_placeholder_key" \
+                    AI_ANON_SALT="ci_anon_salt_placeholder" \
+                    STORAGE_PROVIDER="Local" \
+                    docker compose -f "${COMPOSE_PROD}" -f "${COMPOSE_BUILD}" config --quiet
                 '''
             }
         }
 
         stage('Build linux/amd64 Images') {
             when {
-                expression { env.BRANCH_NAME == 'main' || env.GIT_BRANCH == 'origin/main' }
+                expression { env.IS_MAIN_RELEASE == 'true' }
             }
             steps {
-                sh '''
+                sh '''#!/usr/bin/env bash
                     set -euo pipefail
-                    : "${DOCKER_REGISTRY_NAMESPACE:?Set DOCKER_REGISTRY_NAMESPACE in Jenkins config}"
+                    test -z "$(git status --porcelain)" || { echo "ERROR: Dirty working tree cannot be released." >&2; exit 1; }
+                    current_head="$(git rev-parse HEAD)"
+                    [ "$current_head" = "${FULL_GIT_COMMIT}" ] || { echo "ERROR: HEAD changed since checkout (${current_head} != ${FULL_GIT_COMMIT})." >&2; exit 1; }
+
                     export POSTGRES_PASSWORD="build_only_unused"
                     export REDIS_PASSWORD="build_only_unused"
                     export JWT_SIGNING_KEY="build_only_placeholder_secret_32_chars_min"
@@ -150,16 +330,22 @@ pipeline {
                     export GOOGLE_CLIENT_ID="${VITE_GOOGLE_CLIENT_ID:-}"
 
                     docker compose -f "${COMPOSE_PROD}" -f "${COMPOSE_BUILD}" build api ai-service web
+
+                    for repo in smartclasshub-api smartclasshub-ai smartclasshub-web; do
+                        ref="${DOCKER_REGISTRY_NAMESPACE}/${repo}:${IMAGE_TAG}"
+                        arch="$(docker inspect --format='{{.Os}}/{{.Architecture}}' "$ref")"
+                        [ "$arch" = "linux/amd64" ] || { echo "ERROR: Image '${ref}' built for '${arch}', expected 'linux/amd64'." >&2; exit 1; }
+                    done
                 '''
             }
         }
 
         stage('Image Vulnerability Scan') {
             when {
-                expression { env.BRANCH_NAME == 'main' || env.GIT_BRANCH == 'origin/main' }
+                expression { env.IS_MAIN_RELEASE == 'true' }
             }
             steps {
-                sh '''
+                sh '''#!/usr/bin/env bash
                     set -euo pipefail
                     if command -v trivy >/dev/null 2>&1; then
                         for repo in smartclasshub-api smartclasshub-ai smartclasshub-web; do
@@ -175,71 +361,114 @@ pipeline {
             }
         }
 
-        stage('Push Images & Generate Release Manifest') {
+        stage('Push Images & Verify Remote Registry Digests') {
             when {
-                expression { env.BRANCH_NAME == 'main' || env.GIT_BRANCH == 'origin/main' }
+                expression { env.IS_MAIN_RELEASE == 'true' }
             }
             steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', usernameVariable: 'REG_USER', passwordVariable: 'REG_PASS')]) {
-                    sh '''
+                withCredentials([usernamePassword(credentialsId: 'ghcr-credentials', usernameVariable: 'REG_USER', passwordVariable: 'REG_PASS')]) {
+                    sh '''#!/usr/bin/env bash
                         set -euo pipefail
-                        echo "$REG_PASS" | docker login -u "$REG_USER" --password-stdin
-                        trap 'docker logout || true' EXIT
+                        DOCKER_CONFIG="$(mktemp -d)"
+                        export DOCKER_CONFIG
+                        trap 'docker logout ghcr.io >/dev/null 2>&1 || true; rm -rf "$DOCKER_CONFIG"' EXIT
 
-                        docker push "${DOCKER_REGISTRY_NAMESPACE}/smartclasshub-api:${IMAGE_TAG}"
-                        docker push "${DOCKER_REGISTRY_NAMESPACE}/smartclasshub-ai:${IMAGE_TAG}"
-                        docker push "${DOCKER_REGISTRY_NAMESPACE}/smartclasshub-web:${IMAGE_TAG}"
+                        printf '%s' "$REG_PASS" | docker login ghcr.io -u "$REG_USER" --password-stdin
+
+                        push_and_verify_digest() {
+                            local repo="$1"
+                            local image_ref="${DOCKER_REGISTRY_NAMESPACE}/${repo}:${IMAGE_TAG}"
+                            local arch local_id local_repo_digest imagetools_out
+                            local remote_top_digest remote_media_type remote_amd64_digest verified_hash verified_ref
+
+                            arch="$(docker inspect --format='{{.Os}}/{{.Architecture}}' "$image_ref")"
+                            [ "$arch" = "linux/amd64" ] || { echo "ERROR: Pre-push arch check failed for '${image_ref}' (${arch})." >&2; exit 1; }
+                            local_id="$(docker inspect --format='{{.Id}}' "$image_ref")"
+
+                            docker push "$image_ref" >&2
+
+                            local expected_prefix="${DOCKER_REGISTRY_NAMESPACE}/${repo}@sha256:"
+                            local_repo_digest="$(docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$image_ref" | grep -E "^${expected_prefix}[0-9a-f]{64}$" | head -n 1 || true)"
+
+                            imagetools_out="$(docker buildx imagetools inspect "$image_ref")"
+                            remote_top_digest="$(printf '%s\n' "$imagetools_out" | awk '/^Digest:[[:space:]]+sha256:/ {print $2; exit}')"
+                            remote_media_type="$(printf '%s\n' "$imagetools_out" | awk '/^MediaType:[[:space:]]+/ {print $2; exit}')"
+                            remote_amd64_digest="$(printf '%s\n' "$imagetools_out" | awk '
+                                /Name:[[:space:]]+.*@sha256:[0-9a-f]{64}/ {
+                                    if (match($0, /sha256:[0-9a-f]{64}/)) { last=substr($0, RSTART, RLENGTH) }
+                                }
+                                /^[[:space:]]+Digest:[[:space:]]+sha256:[0-9a-f]{64}/ { last=$2 }
+                                /Platform:[[:space:]]+linux\/amd64/ { if (last != "") { print last; exit } }
+                            ')"
+
+                            verified_hash="${remote_amd64_digest:-$remote_top_digest}"
+                            if [[ ! "$verified_hash" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+                                echo "ERROR: Missing remote GHCR digest for '${image_ref}' (media_type=${remote_media_type:-unknown})." >&2
+                                exit 1
+                            fi
+
+                            verified_ref="${DOCKER_REGISTRY_NAMESPACE}/${repo}@${verified_hash}"
+                            if [ -n "$local_repo_digest" ] && [ "$local_repo_digest" != "${DOCKER_REGISTRY_NAMESPACE}/${repo}@${remote_top_digest}" ] && [ "$local_repo_digest" != "$verified_ref" ]; then
+                                echo "ERROR: Remote GHCR digest ('${verified_ref}', index='${remote_top_digest}') mismatches local push RepoDigest ('${local_repo_digest}')." >&2
+                                exit 1
+                            fi
+
+                            echo "Verified ${repo}: local_image_id=${local_id} media_type=${remote_media_type:-manifest} remote_top=${remote_top_digest} manifest_digest=${verified_ref}" >&2
+                            printf '%s' "$verified_ref"
+                        }
+
+                        api_digest="$(push_and_verify_digest smartclasshub-api)"
+                        ai_digest="$(push_and_verify_digest smartclasshub-ai)"
+                        web_digest="$(push_and_verify_digest smartclasshub-web)"
 
                         {
-                            echo "GIT_COMMIT=${GIT_COMMIT}"
+                            echo "GIT_COMMIT=${FULL_GIT_COMMIT}"
                             echo "IMAGE_TAG=${IMAGE_TAG}"
                             echo "DOCKER_REGISTRY_NAMESPACE=${DOCKER_REGISTRY_NAMESPACE}"
                             echo "BUILT_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-                        } > release-manifest.env
+                            echo "API_IMAGE_DIGEST=${api_digest}"
+                            echo "AI_IMAGE_DIGEST=${ai_digest}"
+                            echo "WEB_IMAGE_DIGEST=${web_digest}"
+                        } > release-manifest.env.tmp
+                        mv -f release-manifest.env.tmp release-manifest.env
                     '''
                 }
                 archiveArtifacts artifacts: 'release-manifest.env', fingerprint: true
             }
         }
 
-        stage('Production Approval Gate') {
+        stage('Manual Release Handover') {
             when {
-                expression { env.BRANCH_NAME == 'main' || env.GIT_BRANCH == 'origin/main' }
+                expression { env.IS_MAIN_RELEASE == 'true' && params.DEPLOY_MODE == 'MANUAL_HANDOVER' }
             }
             steps {
-                timeout(time: 30, unit: 'MINUTES') {
-                    input message: "Approve Production deploy of tag ${IMAGE_TAG} to ${VPS_HOST}?"
-                }
+                sh '''#!/usr/bin/env bash
+                    set -euo pipefail
+                    echo "=== MANUAL_HANDOVER READY ==="
+                    echo "Release manifest archived: release-manifest.env"
+                    echo "Commit: ${FULL_GIT_COMMIT} | Tag: ${IMAGE_TAG} | Namespace: ${DOCKER_REGISTRY_NAMESPACE}"
+                    echo "Next step (Admin on VPS after verifying staging manifest): sudo /bin/bash /opt/smartclasshub/deploy/scripts/deploy_vps.sh ${IMAGE_TAG} /opt/smartclasshub/releases/release-${IMAGE_TAG}.env"
+                '''
             }
         }
 
         stage('Deploy Sequentially via SSH') {
             when {
-                expression { env.BRANCH_NAME == 'main' || env.GIT_BRANCH == 'origin/main' }
+                expression { env.IS_MAIN_RELEASE == 'true' && params.DEPLOY_MODE == 'AUTO_SSH_BLOCKED' }
             }
             steps {
-                sshagent(credentials: ['smartclasshub-vps-ssh']) {
-                    withCredentials([file(credentialsId: 'smartclasshub-known-hosts', variable: 'SSH_KNOWN_HOSTS')]) {
-                        sh '''
-                            set -euo pipefail
-                            SSH_OPTS="-o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${SSH_KNOWN_HOSTS}"
-                            scp ${SSH_OPTS} docker-compose.production.yml "${VPS_USER}@${VPS_HOST}:${VPS_DEPLOY_DIR}/docker-compose.production.yml"
-                            scp ${SSH_OPTS} deploy/scripts/*.sh "${VPS_USER}@${VPS_HOST}:${VPS_DEPLOY_DIR}/deploy/scripts/"
-                            # Expects root-owned sudoers wrapper /usr/local/sbin/smartclasshub-deploy (no NOPASSWD: ALL, no docker group for deploy)
-                            ssh ${SSH_OPTS} "${VPS_USER}@${VPS_HOST}" "chmod 700 ${VPS_DEPLOY_DIR}/deploy/scripts/*.sh && sudo -n /usr/local/sbin/smartclasshub-deploy ${IMAGE_TAG}"
-                        '''
-                    }
-                }
+                sh '''#!/usr/bin/env bash
+                    set -euo pipefail
+                    echo "BLOCKED (REL-F06 / GHCR-06): Automatic Jenkins SSH deployment is disabled until root-owned staging, artifact verification, and non-deploy-writable production permissions are verified on VPS (Step 21)." >&2
+                    exit 1
+                '''
             }
         }
     }
 
     post {
         failure {
-            echo "Pipeline failed for tag ${IMAGE_TAG}. If deployment reached VPS and failed health/smoke checks, execute rollback_vps.sh after verifying DB schema compatibility."
-        }
-        always {
-            sh 'docker builder prune -f --filter "until=24h" >/dev/null 2>&1 || true'
+            echo "Pipeline failed or blocked for tag ${env.IMAGE_TAG ?: 'UNRESOLVED'}. Never auto-rollback DB; verify schema backward compatibility before running rollback_vps.sh."
         }
     }
 }

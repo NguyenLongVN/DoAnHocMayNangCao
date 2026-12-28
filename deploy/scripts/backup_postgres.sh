@@ -3,10 +3,15 @@ set -euo pipefail
 
 # Hardened PostgreSQL backup script:
 # - Uses explicit DEPLOY_DIR paths (safe from root Cron regardless of working directory)
-# - Resolves active Docker Compose container dynamically via DOCKER_BIN
-# - Enforces restrictive permissions (umask 077), disk check, atomic .tmp -> gzip -t -> mv
+# - Acquires release lock when standalone (prevents racing deploy/rollback/restore) and backup lock
+# - Resolves & verifies PostgreSQL Compose container strictly (zero fallback to `aiclassroom-postgres`)
+# - Parses non-secret metadata safely without `source`/`eval` under root
 
 umask 077
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=deploy/scripts/_common.sh
+source "${SCRIPT_DIR}/_common.sh"
 
 DEPLOY_DIR="${DEPLOY_DIR:-/opt/smartclasshub}"
 COMPOSE_FILE="${COMPOSE_FILE:-${DEPLOY_DIR}/docker-compose.production.yml}"
@@ -16,38 +21,32 @@ BACKUP_DIR="${BACKUP_DIR:-${DEPLOY_DIR}/backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 MIN_FREE_DISK_MB="${MIN_FREE_DISK_MB:-1024}"
 
-if [ "$(id -u)" -eq 0 ] || docker info >/dev/null 2>&1; then
-  DOCKER_BIN=(docker)
-elif sudo -n docker info >/dev/null 2>&1; then
-  DOCKER_BIN=(sudo -n docker)
-elif [ -t 0 ]; then
-  DOCKER_BIN=(sudo docker)
-else
-  echo "[backup] ERROR: Docker requires root (run via /etc/cron.d as root or sudo)." >&2
-  exit 1
-fi
+resolve_docker_bin
 
+if [ "${SMARTCLASSHUB_RELEASE_LOCK_HELD:-0}" != "1" ]; then
+  acquire_release_lock
+fi
+acquire_backup_lock
+
+ENV_POSTGRES_USER=""
+ENV_POSTGRES_DB=""
 if [ -f "$ENV_FILE" ]; then
-  set -a
-  # shellcheck disable=SC1090
-  source "$ENV_FILE"
-  set +a
+  ENV_POSTGRES_USER="$(read_dotenv_scalar "$ENV_FILE" "POSTGRES_USER")"
+  ENV_POSTGRES_DB="$(read_dotenv_scalar "$ENV_FILE" "POSTGRES_DB")"
 fi
 
-DB_USER="${POSTGRES_USER:-aiclassroom}"
-DB_NAME="${POSTGRES_DB:-aiclassroom}"
+DB_USER="${POSTGRES_USER:-${ENV_POSTGRES_USER:-aiclassroom}}"
+DB_NAME="${POSTGRES_DB:-${ENV_POSTGRES_DB:-aiclassroom}}"
+validate_pg_identifier "user" "$DB_USER"
+validate_pg_identifier "database" "$DB_NAME"
 
-CONTAINER="${POSTGRES_CONTAINER:-}"
-if [ -z "$CONTAINER" ] && [ -f "$COMPOSE_FILE" ]; then
-  if [ -f "$ENV_FILE" ]; then
-    CONTAINER="$("${DOCKER_BIN[@]}" compose --project-name "$PROJECT_NAME" --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps -q postgres 2>/dev/null || true)"
-  else
-    CONTAINER="$("${DOCKER_BIN[@]}" compose --project-name "$PROJECT_NAME" -f "$COMPOSE_FILE" ps -q postgres 2>/dev/null || true)"
-  fi
-fi
-CONTAINER="${CONTAINER:-aiclassroom-postgres}"
+resolve_verified_postgres_container "$COMPOSE_FILE" "$ENV_FILE" "$PROJECT_NAME"
+CONTAINER="$VERIFIED_PG_CONTAINER"
 
 mkdir -p "$BACKUP_DIR"
+if [ "$(id -u)" -eq 0 ]; then
+  chown root:root "$BACKUP_DIR"
+fi
 chmod 700 "$BACKUP_DIR"
 
 avail_mb=$(df -Pm "$BACKUP_DIR" | awk 'NR==2 {print $4}')
@@ -61,7 +60,7 @@ OUT_FILE="${BACKUP_DIR}/${DB_NAME}_${STAMP}.sql.gz"
 TMP_FILE="${OUT_FILE}.tmp"
 trap 'rm -f "$TMP_FILE"' EXIT
 
-echo "[backup] Dumping ${DB_NAME} from container ${CONTAINER}..."
+echo "[backup] Dumping ${DB_NAME} from verified container ${CONTAINER}..."
 "${DOCKER_BIN[@]}" exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB_NAME" --no-owner --no-acl --format=plain | gzip -9 > "$TMP_FILE"
 
 if [ ! -s "$TMP_FILE" ]; then
@@ -75,7 +74,7 @@ if ! gzip -t "$TMP_FILE"; then
 fi
 
 chmod 600 "$TMP_FILE"
-mv "$TMP_FILE" "$OUT_FILE"
+mv -f "$TMP_FILE" "$OUT_FILE"
 
 find "$BACKUP_DIR" -name "${DB_NAME}_*.sql.gz" -type f -mtime +"$RETENTION_DAYS" -delete
 echo "[backup] Verified and saved: $OUT_FILE ($(du -h "$OUT_FILE" | awk '{print $1}'))"
