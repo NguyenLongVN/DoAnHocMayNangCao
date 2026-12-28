@@ -200,31 +200,36 @@ def normalize_observations(
     )
 
 
-def load_and_normalize_exam_observations(
-    db: Session,
-    student_id: str,
-    class_id: str,
-    *,
-    threshold: float | None = None,
-    existing_source_ids: Iterable[str] | None = None,
-) -> NormalizationResult:
-    """
-    Read actual PostgreSQL exam answer rows for (student_id, class_id) and convert them
-    into normalized BktObservation entries without changing Backend or DB schemas.
-    """
+def _load_active_topic_ids(db: Session, class_id: str) -> set[str] | None:
     cls_row = db.execute(
         text("SELECT subject_id FROM classes WHERE id = :class_id"),
         {"class_id": class_id},
     ).mappings().first()
 
-    valid_topic_ids: set[str] | None = None
-    if cls_row:
-        topic_rows = db.execute(
-            text("SELECT id FROM topics WHERE subject_id = :subject_id AND is_active = true"),
-            {"subject_id": str(cls_row["subject_id"])},
-        ).mappings().all()
-        valid_topic_ids = {str(r["id"]) for r in topic_rows}
+    if not cls_row:
+        return None
 
+    topic_rows = db.execute(
+        text("SELECT id FROM topics WHERE subject_id = :subject_id AND is_active = true"),
+        {"subject_id": str(cls_row["subject_id"])},
+    ).mappings().all()
+    return {str(r["id"]) for r in topic_rows}
+
+
+def _normalize_assignment_question_type(raw_type: str | None) -> str:
+    q_type = (raw_type or "").strip().upper()
+    if q_type in ("SINGLE", "TRUE_FALSE"):
+        return "SINGLE"
+    if q_type == "MULTI":
+        return "MULTI"
+    return "SHORT"
+
+
+def _load_exam_raw_records(
+    db: Session,
+    student_id: str,
+    class_id: str,
+) -> list[RawAnswerRecord]:
     rows = db.execute(
         text(
             """
@@ -255,7 +260,7 @@ def load_and_normalize_exam_observations(
         {"student_id": student_id, "class_id": class_id},
     ).mappings().all()
 
-    raw_records = [
+    return [
         RawAnswerRecord(
             source_id=str(r["answer_id"]),
             student_id=str(r["student_id"]),
@@ -275,8 +280,253 @@ def load_and_normalize_exam_observations(
         for r in rows
     ]
 
+
+def _load_assignment_raw_records(
+    db: Session,
+    student_id: str,
+    class_id: str,
+) -> list[RawAnswerRecord]:
+    """
+    Read graded assignment evidence for (student_id, class_id):
+    1. Question-based assignments: latest valid submission per assignment joined with
+       graded submission_answers + assignment_questions (topic_id or assignment_topics fallback).
+    2. Simple file/text assignments (no submission_answers): latest graded submission per
+       assignment mapped to its primary topic via assignment_topics.
+    """
+    topic_rows = db.execute(
+        text(
+            """
+            SELECT at.assignment_id, at.topic_id, at.weight
+            FROM assignment_topics at
+            JOIN assignments a ON a.id = at.assignment_id
+            WHERE a.class_id = :class_id
+              AND a.is_active = true
+            """
+        ),
+        {"class_id": class_id},
+    ).mappings().all()
+
+    assignment_topics_map: dict[str, list[dict[str, object]]] = defaultdict(list)
+    for row in topic_rows:
+        assignment_topics_map[str(row["assignment_id"])].append(
+            {"topic_id": str(row["topic_id"]), "weight": float(row["weight"])}
+        )
+
+    records: list[RawAnswerRecord] = []
+
+    # Path A: Structured question-based assignment answers (latest non-DRAFT, non-REJECTED version per assignment)
+    answer_rows = db.execute(
+        text(
+            """
+            WITH latest_submissions AS (
+                SELECT DISTINCT ON (s.assignment_id)
+                    s.id,
+                    s.assignment_id,
+                    s.student_id,
+                    s.version,
+                    s.submitted_at,
+                    s.graded_at,
+                    s.updated_at
+                FROM submissions s
+                JOIN assignments a ON a.id = s.assignment_id
+                WHERE a.class_id = :class_id
+                  AND a.is_active = true
+                  AND s.student_id = :student_id
+                  AND s.status <> 'DRAFT'
+                  AND COALESCE(s.scan_status, 'CLEAN') <> 'REJECTED'
+                ORDER BY s.assignment_id, s.version DESC
+            )
+            SELECT
+                sa.id AS submission_answer_id,
+                ls.assignment_id,
+                ls.student_id,
+                ls.version,
+                aq.id AS assignment_question_id,
+                aq.source_question_id,
+                aq.topic_id AS question_topic_id,
+                aq.question_type,
+                sa.options_snapshot,
+                sa.awarded_points,
+                sa.max_points_snapshot AS max_points,
+                q2.difficulty,
+                COALESCE(ls.submitted_at, sa.graded_at, ls.graded_at, ls.updated_at) AS effective_submitted_at
+            FROM latest_submissions ls
+            JOIN submission_answers sa ON sa.submission_id = ls.id
+            JOIN assignment_questions aq ON aq.id = sa.assignment_question_id AND aq.is_active = true
+            LEFT JOIN questions q2 ON q2.id = aq.source_question_id
+            WHERE sa.grading_status IN ('AUTO_GRADED', 'GRADED')
+              AND sa.awarded_points IS NOT NULL
+              AND sa.max_points_snapshot > 0
+            """
+        ),
+        {"student_id": student_id, "class_id": class_id},
+    ).mappings().all()
+
+    for r in answer_rows:
+        asg_id = str(r["assignment_id"])
+        if r["question_topic_id"] is not None:
+            tw: list[dict[str, object]] = [{"topic_id": str(r["question_topic_id"]), "weight": 1.0}]
+        else:
+            tw = assignment_topics_map.get(asg_id, [])
+        if not tw:
+            continue
+
+        records.append(
+            RawAnswerRecord(
+                source_id=f"subans:{r['submission_answer_id']}",
+                student_id=str(r["student_id"]),
+                question_id=str(r["source_question_id"] or r["assignment_question_id"]),
+                attempt_status="SUBMITTED",
+                attempt_decision="VALID",
+                answer_status="GRADED",
+                question_type=_normalize_assignment_question_type(r["question_type"]),
+                awarded_points=float(r["awarded_points"]),
+                max_points=float(r["max_points"]),
+                topic_weights_snapshot=tw,
+                options_snapshot=r["options_snapshot"],
+                difficulty=int(r["difficulty"]) if r["difficulty"] is not None else None,
+                submitted_at=r["effective_submitted_at"],
+                attempt_number=max(1, int(r["version"] or 1)),
+            )
+        )
+
+    # Path B: Simple file/text submissions (no submission_answers) with assignment_topics
+    simple_rows = db.execute(
+        text(
+            """
+            WITH latest_submissions AS (
+                SELECT DISTINCT ON (s.assignment_id)
+                    s.id,
+                    s.assignment_id,
+                    s.student_id,
+                    s.version,
+                    s.status,
+                    s.score,
+                    s.submitted_at,
+                    s.graded_at,
+                    s.updated_at,
+                    a.max_score
+                FROM submissions s
+                JOIN assignments a ON a.id = s.assignment_id
+                WHERE a.class_id = :class_id
+                  AND a.is_active = true
+                  AND s.student_id = :student_id
+                  AND s.status <> 'DRAFT'
+                  AND COALESCE(s.scan_status, 'CLEAN') <> 'REJECTED'
+                ORDER BY s.assignment_id, s.version DESC
+            )
+            SELECT
+                ls.id AS submission_id,
+                ls.assignment_id,
+                ls.student_id,
+                ls.version,
+                ls.score,
+                ls.max_score,
+                COALESCE(ls.submitted_at, ls.graded_at, ls.updated_at) AS effective_submitted_at
+            FROM latest_submissions ls
+            WHERE ls.status = 'GRADED'
+              AND ls.score IS NOT NULL
+              AND ls.max_score > 0
+              AND NOT EXISTS (
+                  SELECT 1 FROM submission_answers sa WHERE sa.submission_id = ls.id
+              )
+            """
+        ),
+        {"student_id": student_id, "class_id": class_id},
+    ).mappings().all()
+
+    for r in simple_rows:
+        asg_id = str(r["assignment_id"])
+        tw = assignment_topics_map.get(asg_id, [])
+        if not tw:
+            continue
+
+        records.append(
+            RawAnswerRecord(
+                source_id=f"sub:{r['submission_id']}",
+                student_id=str(r["student_id"]),
+                question_id=f"asg:{asg_id}",
+                attempt_status="SUBMITTED",
+                attempt_decision="VALID",
+                answer_status="GRADED",
+                question_type="SHORT",
+                awarded_points=float(r["score"]),
+                max_points=float(r["max_score"]),
+                topic_weights_snapshot=tw,
+                options_snapshot=None,
+                difficulty=None,
+                submitted_at=r["effective_submitted_at"],
+                attempt_number=max(1, int(r["version"] or 1)),
+            )
+        )
+
+    return records
+
+
+def load_and_normalize_exam_observations(
+    db: Session,
+    student_id: str,
+    class_id: str,
+    *,
+    threshold: float | None = None,
+    existing_source_ids: Iterable[str] | None = None,
+) -> NormalizationResult:
+    """
+    Read actual PostgreSQL exam answer rows for (student_id, class_id) and convert them
+    into normalized BktObservation entries without changing Backend or DB schemas.
+    """
+    valid_topic_ids = _load_active_topic_ids(db, class_id)
+    raw_records = _load_exam_raw_records(db, student_id, class_id)
+
     return normalize_observations(
         raw_records,
+        valid_topic_ids=valid_topic_ids,
+        threshold=threshold,
+        existing_source_ids=existing_source_ids,
+    )
+
+
+def load_and_normalize_assignment_observations(
+    db: Session,
+    student_id: str,
+    class_id: str,
+    *,
+    threshold: float | None = None,
+    existing_source_ids: Iterable[str] | None = None,
+) -> NormalizationResult:
+    """
+    Read graded assignment submissions and structured submission_answers for
+    (student_id, class_id) and convert them into normalized BktObservation entries.
+    """
+    valid_topic_ids = _load_active_topic_ids(db, class_id)
+    raw_records = _load_assignment_raw_records(db, student_id, class_id)
+
+    return normalize_observations(
+        raw_records,
+        valid_topic_ids=valid_topic_ids,
+        threshold=threshold,
+        existing_source_ids=existing_source_ids,
+    )
+
+
+def load_and_normalize_student_class_observations(
+    db: Session,
+    student_id: str,
+    class_id: str,
+    *,
+    threshold: float | None = None,
+    existing_source_ids: Iterable[str] | None = None,
+) -> NormalizationResult:
+    """
+    Combine graded exam answers and graded assignment observations into a single
+    chronologically ordered BKT observation stream so delta_days reflects true time gaps.
+    """
+    valid_topic_ids = _load_active_topic_ids(db, class_id)
+    exam_records = _load_exam_raw_records(db, student_id, class_id)
+    assignment_records = _load_assignment_raw_records(db, student_id, class_id)
+
+    return normalize_observations(
+        [*exam_records, *assignment_records],
         valid_topic_ids=valid_topic_ids,
         threshold=threshold,
         existing_source_ids=existing_source_ids,
