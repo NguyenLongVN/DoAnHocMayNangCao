@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bell, Check } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { API_BASE_URL, apiFetch } from '../../lib/api-client';
 import { formatDateTimeVi } from '../../lib/pkce';
 import { useAuthStore } from '../../stores/authStore';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 interface NotificationItem {
   id: string;
@@ -32,8 +32,43 @@ function destination(n: NotificationItem) {
 export function NotificationBell() {
   const accessToken = useAuthStore((s) => s.accessToken);
   const qc = useQueryClient();
+  const location = useLocation();
   const [open, setOpen] = useState(false);
   const [sseConnected, setSseConnected] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    setOpen(false);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDownOutside = (event: MouseEvent | TouchEvent) => {
+      const target = event.target;
+      if (target instanceof Node && containerRef.current && !containerRef.current.contains(target)) {
+        setOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDownOutside);
+    document.addEventListener('touchstart', handlePointerDownOutside);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDownOutside);
+      document.removeEventListener('touchstart', handlePointerDownOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
 
   const listQuery = useQuery({
     queryKey: ['notifications'],
@@ -102,13 +137,14 @@ export function NotificationBell() {
   };
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={`Thông báo (${unreadCount} chưa đọc)`}
         aria-expanded={open}
-        className="relative rounded-lg p-2 text-[#334155] hover:bg-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+        className="relative rounded-lg p-2 text-[#334155] dark:text-slate-300 hover:bg-[#F1F5F9] dark:hover:bg-[#151C27] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
       >
         <Bell className="h-5 w-5" aria-hidden="true" />
         {unreadCount > 0 && (
@@ -122,24 +158,24 @@ export function NotificationBell() {
         <div
           role="region"
           aria-label="Danh sách thông báo"
-          className="absolute right-0 z-40 mt-2 w-80 max-w-[90vw] rounded-xl border border-[#E2E8F0] bg-white shadow-xl"
+          className="absolute right-0 z-40 mt-2 w-80 max-w-[90vw] rounded-xl border border-[#E2E8F0] dark:border-[#282E36] bg-white dark:bg-[#131A24] shadow-xl"
         >
-          <div className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-2.5">
-            <span className="text-sm font-semibold text-[#0F172A]">Thông báo</span>
-            <span className="text-[11px] text-[#64748B]">
+          <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#202733] px-4 py-2.5">
+            <span className="text-sm font-semibold text-[#0F172A] dark:text-white">Thông báo</span>
+            <span className="text-[11px] text-[#64748B] dark:text-slate-400">
               {sseConnected ? 'Cập nhật trực tiếp' : 'Tự động đồng bộ'}
             </span>
           </div>
-          <div className="max-h-80 divide-y divide-[#E2E8F0] overflow-y-auto">
+          <div className="max-h-80 divide-y divide-[#E2E8F0] dark:divide-[#202733] overflow-y-auto">
             {items.length === 0 ? (
-              <p className="p-4 text-center text-xs text-[#64748B]">Chưa có thông báo nào.</p>
+              <p className="p-4 text-center text-xs text-[#64748B] dark:text-slate-400">Chưa có thông báo nào.</p>
             ) : (
               items.map((n) => {
                 const to = destination(n);
-                const content = <><strong className="block text-sm">{n.title}</strong>
-                  <span className="block text-sm text-slate-700">{n.body}</span></>;
+                const content = <><strong className="block text-sm text-slate-900 dark:text-white">{n.title}</strong>
+                  <span className="block text-sm text-slate-700 dark:text-slate-300">{n.body}</span></>;
                 return (
-                <div key={n.id} className={`p-3 ${n.isRead ? 'bg-white' : 'bg-blue-50'}`}>
+                <div key={n.id} className={`p-3 ${n.isRead ? 'bg-white dark:bg-[#131A24]' : 'bg-blue-50 dark:bg-[#151C27]'}`}>
                   <div className="flex items-start justify-between gap-2">
                     {to ? <Link className="flex-1 hover:underline" to={to} onClick={() => {
                       setOpen(false);

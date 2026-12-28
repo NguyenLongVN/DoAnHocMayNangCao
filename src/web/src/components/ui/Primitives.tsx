@@ -9,10 +9,10 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantStyles: Record<NonNullable<ButtonProps['variant']>, string> = {
   primary: 'bg-indigo-600 text-white hover:bg-indigo-700 border border-transparent shadow-xs',
-  soft: 'bg-indigo-50 text-indigo-700 border border-indigo-200/80 hover:bg-indigo-100',
-  secondary: 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 shadow-2xs',
+  soft: 'bg-indigo-50 text-indigo-700 border border-indigo-200/80 hover:bg-indigo-100 dark:bg-[#1D2738] dark:text-indigo-300 dark:border-indigo-500/40 dark:hover:bg-[#253247]',
+  secondary: 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 shadow-2xs dark:bg-[#151C27] dark:text-slate-200 dark:border-[#282E36] dark:hover:bg-[#1D2738]',
   danger: 'bg-rose-600 text-white hover:bg-rose-700 border border-transparent shadow-xs',
-  ghost: 'bg-transparent text-slate-600 hover:bg-slate-100/80 border border-transparent',
+  ghost: 'bg-transparent text-slate-600 hover:bg-slate-100/80 border border-transparent dark:text-slate-300 dark:hover:bg-[#151C27]',
 };
 
 const sizeStyles: Record<NonNullable<ButtonProps['size']>, string> = {
@@ -57,19 +57,19 @@ export function Input({ label, error, hint, id, className = '', ...rest }: Input
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={inputId} className="text-sm font-medium text-[#0F172A]">
+      <label htmlFor={inputId} className="text-sm font-medium text-[#0F172A] dark:text-slate-100">
         {label}
       </label>
       <input
         id={inputId}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? errId : undefined}
-        className={`h-10 w-full rounded-lg border bg-white px-3 text-sm text-[#0F172A] placeholder:text-[#94A3B8] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
-          error ? 'border-[#B91C1C]' : 'border-[#CBD5E1] hover:border-[#94A3B8]'
+        className={`h-10 w-full rounded-lg border bg-white dark:bg-[#121822] px-3 text-sm text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] ${
+          error ? 'border-[#B91C1C]' : 'border-[#CBD5E1] dark:border-[#282E36] hover:border-[#94A3B8]'
         } ${className}`}
         {...rest}
       />
-      {hint && !error && <p className="text-xs text-[#64748B]">{hint}</p>}
+      {hint && !error && <p className="text-xs text-[#64748B] dark:text-slate-400">{hint}</p>}
       {error && (
         <p id={errId} className="text-xs font-medium text-[#B91C1C]" role="alert">
           {error}
@@ -90,14 +90,14 @@ export function Textarea({ label, error, id, className = '', ...rest }: Textarea
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={inputId} className="text-sm font-medium text-[#0F172A]">
+      <label htmlFor={inputId} className="text-sm font-medium text-[#0F172A] dark:text-slate-100">
         {label}
       </label>
       <textarea
         id={inputId}
         aria-invalid={Boolean(error)}
-        className={`min-h-[88px] w-full rounded-lg border bg-white p-3 text-sm text-[#0F172A] placeholder:text-[#94A3B8] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
-          error ? 'border-[#B91C1C]' : 'border-[#CBD5E1] hover:border-[#94A3B8]'
+        className={`min-h-[88px] w-full rounded-lg border bg-white dark:bg-[#121822] p-3 text-sm text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] ${
+          error ? 'border-[#B91C1C]' : 'border-[#CBD5E1] dark:border-[#282E36] hover:border-[#94A3B8]'
         } ${className}`}
         {...rest}
       />
@@ -113,11 +113,11 @@ export function Textarea({ label, error, id, className = '', ...rest }: Textarea
 export type BadgeTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
 const badgeTones: Record<BadgeTone, string> = {
-  neutral: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]',
-  info: 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]',
-  success: 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]',
-  warning: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]',
-  danger: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]',
+  neutral: 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1] dark:bg-[#151C27] dark:text-slate-300 dark:border-[#282E36]',
+  info: 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE] dark:bg-[#1D2738] dark:text-indigo-300 dark:border-indigo-500/40',
+  success: 'bg-[#ECFDF5] text-[#047857] border-[#A7F3D0] dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-700/60',
+  warning: 'bg-[#FFFBEB] text-[#B45309] border-[#FDE68A] dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-700/60',
+  danger: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA] dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-700/60',
 };
 
 export function Badge({
@@ -139,7 +139,7 @@ export function Badge({
 }
 
 export function Skeleton({ className = 'h-4 w-full' }: { className?: string }) {
-  return <div aria-hidden="true" className={`animate-pulse rounded-md bg-[#E2E8F0] ${className}`} />;
+  return <div aria-hidden="true" className={`animate-pulse rounded-md bg-[#E2E8F0] dark:bg-[#202733] ${className}`} />;
 }
 
 export function EmptyState({
@@ -154,14 +154,14 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] bg-white px-6 py-10 text-center">
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] dark:border-[#282E36] bg-white dark:bg-[#131A24] px-6 py-10 text-center">
       {icon && (
-        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#F1F5F9] text-[#475569]">
+        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#F1F5F9] dark:bg-[#151C27] text-[#475569] dark:text-slate-300">
           {icon}
         </div>
       )}
-      <h3 className="text-base font-semibold text-[#0F172A]">{title}</h3>
-      <p className="mt-1 max-w-md text-sm text-[#475569] text-pretty">{description}</p>
+      <h3 className="text-base font-semibold text-[#0F172A] dark:text-white">{title}</h3>
+      <p className="mt-1 max-w-md text-sm text-[#475569] dark:text-slate-300 text-pretty">{description}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>
   );

@@ -2,10 +2,10 @@ import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { useToastStore, type ToastTone } from '../../stores/toastStore';
 
 const styles: Record<ToastTone, { box: string; Icon: typeof Info }> = {
-  info: { box: 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1E3A8A]', Icon: Info },
-  success: { box: 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]', Icon: CheckCircle2 },
-  warning: { box: 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]', Icon: AlertCircle },
-  error: { box: 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]', Icon: AlertCircle },
+  info: { box: 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1E3A8A] dark:border-indigo-500/40 dark:bg-[#131A24] dark:text-indigo-200', Icon: Info },
+  success: { box: 'border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46] dark:border-emerald-600/50 dark:bg-[#131A24] dark:text-emerald-300', Icon: CheckCircle2 },
+  warning: { box: 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E] dark:border-amber-600/50 dark:bg-[#131A24] dark:text-amber-300', Icon: AlertCircle },
+  error: { box: 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] dark:border-rose-600/50 dark:bg-[#131A24] dark:text-rose-300', Icon: AlertCircle },
 };
 
 export function ToastContainer() {
