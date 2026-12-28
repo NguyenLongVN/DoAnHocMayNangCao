@@ -273,6 +273,48 @@ def process_ai_job(
         return _handle_job_failure(db, job_id, exc, max_retries=max_retries, known_names=known_names)
 
 
+def build_structured_goal_summary(
+    path_schema: Any,
+    topic_names: dict[str, str],
+) -> str:
+    """Serialize summary, strengths, weaknesses, and ADD/REINFORCE topic groups into goal_summary JSON."""
+    if path_schema is None:
+        return "Chưa có chủ đề hoạt động để tạo lộ trình học tập."
+
+    weaknesses_payload = []
+    for w in getattr(path_schema, "weaknesses", []) or []:
+        tid = str(getattr(w, "topic_id", "")).strip()
+        explanation = str(getattr(w, "explanation", "")).strip()
+        mistakes = [str(m).strip() for m in (getattr(w, "common_mistakes", []) or []) if str(m).strip()]
+        if not explanation:
+            continue
+        weaknesses_payload.append(
+            {
+                "topic_id": tid,
+                "topic_name": topic_names.get(tid, ""),
+                "explanation": explanation,
+                "common_mistakes": mistakes,
+            }
+        )
+
+    strengths_payload = [
+        str(s).strip() for s in (getattr(path_schema, "strengths", []) or []) if str(s).strip()
+    ]
+    step_groups = {
+        str(step.topic_id): str(step.type)
+        for step in (getattr(path_schema, "path", []) or [])
+        if getattr(step, "topic_id", None) and getattr(step, "type", None) in ("ADD", "REINFORCE")
+    }
+
+    payload = {
+        "summary": str(path_schema.summary).strip(),
+        "strengths": strengths_payload,
+        "weaknesses": weaknesses_payload,
+        "step_groups": step_groups,
+    }
+    return json.dumps(payload, ensure_ascii=False)
+
+
 def _execute_running_ai_job(
     job_id: str,
     job: Any,
@@ -651,11 +693,7 @@ def _execute_running_ai_job(
 
         lp_id = str(uuid.uuid4())
         mastery_snapshot_json = json.dumps({t["topic_id"]: t["mastery"] for t in topics_payload})
-        goal_summary = (
-            path_schema.summary
-            if path_schema is not None
-            else "Chưa có chủ đề hoạt động để tạo lộ trình học tập."
-        )
+        goal_summary = build_structured_goal_summary(path_schema, topic_names)
         db.execute(
             text(
                 """
