@@ -887,15 +887,11 @@ internal sealed partial class MaterialAndAssignmentService
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
 
-        if (!needsManual && submission.GradesPublished)
+        if (!needsManual && await HasAssignmentTopicMappingAsync(assignment.Id, ct))
         {
-            var hasTopics = await db.AssignmentTopics.AnyAsync(at => at.AssignmentId == assignment.Id, ct);
-            if (hasTopics)
-            {
-                var jobId = await aiDispatcher.EnqueueJobAsync(
-                    submission.StudentId, assignment.ClassId, null, submission.Id, "PENDING", ct);
-                backgroundJobs.Enqueue<IAiAnalysisDispatcher>(d => d.DispatchJobToAiServiceAsync(jobId, CancellationToken.None));
-            }
+            var jobId = await aiDispatcher.EnqueueJobAsync(
+                submission.StudentId, assignment.ClassId, null, submission.Id, "PENDING", ct);
+            backgroundJobs.Enqueue<IAiAnalysisDispatcher>(d => d.DispatchJobToAiServiceAsync(jobId, CancellationToken.None));
         }
 
         var allowScore = CanShowResult(assignment, submission);
@@ -1182,15 +1178,11 @@ internal sealed partial class MaterialAndAssignmentService
                 ct: ct);
         }
 
-        if (!stillNeedsManual && submission.GradesPublished)
+        if (!stillNeedsManual && await HasAssignmentTopicMappingAsync(assignment.Id, ct))
         {
-            var hasTopics = await db.AssignmentTopics.AnyAsync(at => at.AssignmentId == assignment.Id, ct);
-            if (hasTopics)
-            {
-                var jobId = await aiDispatcher.EnqueueJobAsync(
-                    submission.StudentId, assignment.ClassId, null, submission.Id, "PENDING", ct);
-                backgroundJobs.Enqueue<IAiAnalysisDispatcher>(d => d.DispatchJobToAiServiceAsync(jobId, CancellationToken.None));
-            }
+            var jobId = await aiDispatcher.EnqueueJobAsync(
+                submission.StudentId, assignment.ClassId, null, submission.Id, "PENDING", ct);
+            backgroundJobs.Enqueue<IAiAnalysisDispatcher>(d => d.DispatchJobToAiServiceAsync(jobId, CancellationToken.None));
         }
 
         return new
@@ -1205,6 +1197,10 @@ internal sealed partial class MaterialAndAssignmentService
             answers
         };
     }
+
+    private async Task<bool> HasAssignmentTopicMappingAsync(Guid assignmentId, CancellationToken ct)
+        => await db.AssignmentTopics.AnyAsync(at => at.AssignmentId == assignmentId, ct)
+           || await db.AssignmentQuestions.AnyAsync(q => q.AssignmentId == assignmentId && q.IsActive && q.TopicId != null, ct);
 
     private async Task<bool> EnsureSubmissionWindowOpenAsync(Assignment assignment, CancellationToken ct)
     {
