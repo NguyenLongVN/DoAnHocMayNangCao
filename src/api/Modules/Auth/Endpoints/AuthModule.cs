@@ -14,6 +14,8 @@ using Modules.Auth.Infrastructure;
 using Shared.Kernel.Authorization;
 using Shared.Kernel.Contracts;
 using Shared.Kernel.Exceptions;
+using Shared.Kernel.Interactions;
+using Shared.Kernel.Results;
 using StackExchange.Redis;
 
 namespace Modules.Auth;
@@ -26,6 +28,9 @@ public sealed record UpdateUserStatusRequest(string Status);
 public static class AuthModule
 {
     private const string RefreshCookieName = "refresh_token";
+    private const string AvatarUrlPrefix = "/api/v1/users/avatars/";
+    private const long MaxAvatarBytes = 5L * 1024 * 1024;
+    private const string InvalidAvatarMessage = "Chỉ chấp nhận ảnh JPG, PNG hoặc WebP (tối đa 5 MB).";
 
     public static IServiceCollection AddAuthModule(this IServiceCollection services, IConfiguration configuration)
     {
@@ -183,6 +188,7 @@ public static class AuthModule
             UpdateProfileRequest req,
             HttpContext http,
             AuthDbContext db,
+            IObjectStorageService storage,
             CancellationToken ct) =>
         {
             if (req.Email is not null || req.GoogleSub is not null || req.SysRole is not null)
@@ -194,6 +200,7 @@ public static class AuthModule
             var avatar = string.IsNullOrWhiteSpace(req.AvatarUrl) ? null : req.AvatarUrl.Trim();
             if (avatar is not null && (avatar.Length > 512 ||
                 (!avatar.StartsWith("/avatars/", StringComparison.Ordinal) &&
+                 !avatar.StartsWith(AvatarUrlPrefix, StringComparison.Ordinal) &&
                  (!Uri.TryCreate(avatar, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http")))))
                 throw new BadRequestException("Đường dẫn ảnh đại diện không hợp lệ.", "INVALID_AVATAR_URL");
 
@@ -201,13 +208,106 @@ public static class AuthModule
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
                        ?? throw new NotFoundException("User not found.");
 
+            var previousAvatarUrl = user.AvatarUrl;
             user.FullName = fullName;
             user.AvatarUrl = avatar;
             user.UpdatedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);
 
+            if (!string.Equals(previousAvatarUrl, avatar, StringComparison.Ordinal)
+                && TryExtractInternalAvatarKey(previousAvatarUrl, out var oldObjectKey))
+            {
+                await storage.DeleteObjectAsync(oldObjectKey, ct);
+            }
+
             return Results.Ok(AuthService.ToDto(user));
         });
+
+        usersGroup.MapPost("/me/avatar", async (
+            HttpRequest request,
+            HttpContext http,
+            AuthDbContext db,
+            IObjectStorageService storage,
+            CancellationToken ct) =>
+        {
+            if (!request.HasFormContentType)
+                throw new BadRequestException(InvalidAvatarMessage, ErrorCode.InvalidFileFormat);
+
+            var form = await request.ReadFormAsync(ct);
+            var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
+            if (file is null || file.Length <= 0 || file.Length > MaxAvatarBytes)
+                throw new BadRequestException(InvalidAvatarMessage, ErrorCode.InvalidFileFormat);
+
+            var ext = Path.GetExtension(file.FileName ?? string.Empty).Trim().ToLowerInvariant();
+            if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp"))
+                throw new BadRequestException(InvalidAvatarMessage, ErrorCode.InvalidFileFormat);
+
+            using var ms = new MemoryStream();
+            await file.CopyToAsync(ms, ct);
+            var bytes = ms.ToArray();
+            if (bytes.Length == 0 || bytes.Length > MaxAvatarBytes
+                || !FileFormatValidator.HasValidMagicBytesForExtension(ext, bytes, file.ContentType))
+            {
+                throw new BadRequestException(InvalidAvatarMessage, ErrorCode.InvalidFileFormat);
+            }
+
+            var (canonicalExt, mimeType) = ext switch
+            {
+                ".png" => (".png", "image/png"),
+                ".webp" => (".webp", "image/webp"),
+                _ => (".jpg", "image/jpeg")
+            };
+
+            var userId = http.User.GetUserId();
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
+                       ?? throw new NotFoundException("User not found.");
+
+            var fileName = $"{userId:N}_{Guid.NewGuid():N}{canonicalExt}";
+            var objectKey = $"avatars/{fileName}";
+            await storage.PutRawBytesAsync(objectKey, bytes, mimeType, ct);
+
+            var previousAvatarUrl = user.AvatarUrl;
+            user.AvatarUrl = $"{AvatarUrlPrefix}{fileName}";
+            user.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);
+
+            if (TryExtractInternalAvatarKey(previousAvatarUrl, out var oldObjectKey)
+                && !string.Equals(oldObjectKey, objectKey, StringComparison.Ordinal))
+            {
+                await storage.DeleteObjectAsync(oldObjectKey, ct);
+            }
+
+            return Results.Ok(AuthService.ToDto(user));
+        }).DisableAntiforgery();
+
+        endpoints.MapGet("/api/v1/users/avatars/{fileName}", async (
+            string fileName,
+            HttpContext http,
+            IObjectStorageService storage,
+            CancellationToken ct) =>
+        {
+            if (!IsSafeAvatarFileName(fileName))
+                return Results.BadRequest(new { errorCode = ErrorCode.InvalidFileFormat, message = "Tên tệp ảnh đại diện không hợp lệ." });
+
+            var loaded = await storage.TryReadBytesAsync($"avatars/{fileName}", ct);
+            if (loaded is null)
+                return Results.NotFound();
+
+            var contentType = loaded.Value.ContentType;
+            if (string.IsNullOrWhiteSpace(contentType) || contentType == "application/octet-stream")
+            {
+                contentType = Path.GetExtension(fileName).ToLowerInvariant() switch
+                {
+                    ".png" => "image/png",
+                    ".webp" => "image/webp",
+                    _ => "image/jpeg"
+                };
+            }
+
+            http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            http.Response.Headers["Cache-Control"] = "public, max-age=86400";
+            return Results.File(loaded.Value.Content, contentType);
+        }).WithTags("Users");
 
         var adminGroup = endpoints.MapGroup("/api/v1/admin").WithTags("Admin").RequireAuthorization(PolicyNames.RequireAdmin);
 
@@ -434,6 +534,42 @@ public static class AuthModule
         const string script = "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n";
         if ((long)await redis.GetDatabase().ScriptEvaluateAsync(script, [key]) > 10)
             throw new RateLimitException("Vui lòng thử lại sau một phút.");
+    }
+
+    private static bool IsSafeAvatarFileName(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName) || fileName.Length > 128)
+            return false;
+        if (fileName.Contains("..", StringComparison.Ordinal)
+            || fileName.Contains('/')
+            || fileName.Contains('\\'))
+        {
+            return false;
+        }
+        var ext = Path.GetExtension(fileName).ToLowerInvariant();
+        if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp"))
+            return false;
+        foreach (var ch in fileName)
+        {
+            if (!(char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-'))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool TryExtractInternalAvatarKey(string? avatarUrl, out string objectKey)
+    {
+        objectKey = string.Empty;
+        if (string.IsNullOrWhiteSpace(avatarUrl)
+            || !avatarUrl.StartsWith(AvatarUrlPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        var fileName = avatarUrl[AvatarUrlPrefix.Length..];
+        if (!IsSafeAvatarFileName(fileName))
+            return false;
+        objectKey = $"avatars/{fileName}";
+        return true;
     }
 
     private static void SetRefreshCookie(HttpContext http, string rawRefresh, DateTimeOffset expiresAt, bool secure)
