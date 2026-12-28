@@ -1077,9 +1077,12 @@ internal sealed partial class MaterialAndAssignmentService
             throw new ForbiddenException("Tệp không thuộc lớp này.");
         var meta = await storage.HeadObjectAsync(key, ct);
         if (!meta.Exists) throw new NotFoundException("Không tìm thấy tệp bài nộp.");
-        if (meta.ContentLength > MaxSubmissionBytes ||
+        if (meta.ContentLength <= 0 || meta.ContentLength > MaxSubmissionBytes ||
             !MagicBytesScanJob.IsAllowedMagicBytes(await storage.ReadHeaderBytesAsync(key, ct: ct), meta.ContentType))
+        {
+            await storage.DeleteObjectAsync(key, ct);
             throw new ForbiddenException("Tệp chưa đạt kiểm tra an toàn.");
+        }
         return meta;
     }
 

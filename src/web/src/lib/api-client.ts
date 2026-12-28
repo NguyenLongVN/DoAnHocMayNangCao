@@ -5,7 +5,7 @@ import { useAuthStore, type AuthUser } from '../stores/authStore';
 export type Schemas = components['schemas'];
 export type ApiPaths = paths;
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000';
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'http://localhost:5000';
 
 export interface ApiError {
   statusCode: number;

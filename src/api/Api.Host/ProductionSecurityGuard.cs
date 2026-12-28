@@ -27,5 +27,17 @@ public static class ProductionSecurityGuard
         {
             throw new InvalidOperationException("SECURITY: AiService:InternalToken must be a non-placeholder secret in Production.");
         }
+
+        var storageProvider = (configuration["Storage:Provider"] ?? "Local").Trim();
+        if (string.Equals(storageProvider, "R2", StringComparison.OrdinalIgnoreCase))
+        {
+            var opts = Modules.Classroom.Infrastructure.R2ObjectStorageService.ParseAndValidateOptions(configuration);
+            if (!Uri.TryCreate(opts.Endpoint, UriKind.Absolute, out var r2Uri) || r2Uri.Scheme != Uri.UriSchemeHttps)
+                throw new InvalidOperationException("SECURITY: Storage:R2:Endpoint must use HTTPS in Production.");
+        }
+        else if (!string.Equals(storageProvider, "Local", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"CONFIGURATION: Unsupported Storage:Provider '{storageProvider}'. Expected Local or R2.");
+        }
     }
 }

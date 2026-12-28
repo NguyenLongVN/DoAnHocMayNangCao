@@ -111,8 +111,8 @@ public static class AuthModule
             IConnectionMultiplexer redis,
             CancellationToken ct) =>
         {
-            var ipStr = http.Request.Headers["X-Forwarded-For"].FirstOrDefault()
-                        ?? http.Connection.RemoteIpAddress?.ToString()
+            var ipStr = http.Connection.RemoteIpAddress?.ToString()
+                        ?? (env.IsDevelopment() ? http.Request.Headers["X-Forwarded-For"].FirstOrDefault() : null)
                         ?? "local";
             var rateKey = $"ratelimit:login:{ipStr}";
             var dbRedis = redis.GetDatabase();

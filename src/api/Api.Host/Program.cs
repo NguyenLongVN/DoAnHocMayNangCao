@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Claims;
 using System.Text;
 using Api.Host.Persistence;
@@ -6,6 +7,7 @@ using Hangfire;
 using Hangfire.PostgreSql;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
@@ -40,6 +42,7 @@ Log.Logger = new LoggerConfiguration()
 try
 {
     var builder = WebApplication.CreateBuilder(args);
+    var migrateOnly = args.Contains("--migrate-only", StringComparer.OrdinalIgnoreCase);
     builder.WebHost.ConfigureKestrel(options =>
     {
         // Support 50 MB material uploads with small header/overhead margin
@@ -174,16 +177,21 @@ try
             tags: ["cache", "ready"]);
 
     // 8. Hangfire (PostgreSQL Storage)
-    builder.Services.AddHangfire((sp, cfg) =>
+    if (!migrateOnly)
     {
-        var pgConn = sp.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection")
-                     ?? throw new InvalidOperationException("Missing ConnectionStrings:DefaultConnection.");
-        cfg.SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
-           .UseSimpleAssemblyNameTypeSerializer()
-           .UseRecommendedSerializerSettings()
-           .UsePostgreSqlStorage(opt => opt.UseNpgsqlConnection(pgConn));
-    });
-    builder.Services.AddHangfireServer();
+        builder.Services.AddHangfire((sp, cfg) =>
+        {
+            var pgConn = sp.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection")
+                         ?? throw new InvalidOperationException("Missing ConnectionStrings:DefaultConnection.");
+            cfg.SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+               .UseSimpleAssemblyNameTypeSerializer()
+               .UseRecommendedSerializerSettings()
+               .UsePostgreSqlStorage(opt => opt.UseNpgsqlConnection(pgConn));
+        });
+        var hangfireWorkers = builder.Configuration.GetValue<int?>("Hangfire:WorkerCount")
+                              ?? (builder.Environment.IsProduction() ? 4 : 10);
+        builder.Services.AddHangfireServer(opt => opt.WorkerCount = Math.Clamp(hangfireWorkers, 1, 20));
+    }
 
     // 9. Swagger / OpenAPI (FE TypeScript codegen)
     builder.Services.AddEndpointsApiExplorer();
@@ -229,6 +237,36 @@ try
 
     // Double-check Startup Guard on built app
     StartupGuard.EnsureSafeConfiguration(app.Environment, app.Configuration);
+
+    if (migrateOnly)
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.MigrateAsync();
+        Log.Information("Database migrations completed successfully.");
+        return;
+    }
+
+    var forwardedHeadersOptions = new ForwardedHeadersOptions
+    {
+        ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+        ForwardLimit = 2
+    };
+    forwardedHeadersOptions.KnownNetworks.Clear();
+    forwardedHeadersOptions.KnownProxies.Clear();
+    forwardedHeadersOptions.KnownProxies.Add(IPAddress.Loopback);
+    forwardedHeadersOptions.KnownProxies.Add(IPAddress.IPv6Loopback);
+    forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(IPAddress.Parse("127.0.0.0"), 8));
+    // Trust only local Docker bridge subnets (override via ForwardedHeaders:TrustedCidrs if needed)
+    var trustedCidrs = builder.Configuration.GetSection("ForwardedHeaders:TrustedCidrs").Get<string[]>()
+                       ?? ["172.16.0.0/12"];
+    foreach (var cidr in trustedCidrs)
+    {
+        var parts = cidr.Split('/', StringSplitOptions.TrimEntries);
+        if (parts.Length == 2 && IPAddress.TryParse(parts[0], out var netIp) && int.TryParse(parts[1], out var prefix))
+            forwardedHeadersOptions.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(netIp, prefix));
+    }
+    app.UseForwardedHeaders(forwardedHeadersOptions);
 
     if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Auth:EnableDevAuth"))
     {
@@ -283,6 +321,8 @@ try
     app.UseAuthentication();
     app.UseAuthorization();
 
+    app.MapGet("/health/live", () => Results.Ok(new { status = "Healthy" })).AllowAnonymous();
+
     app.MapHealthChecks("/health", new HealthCheckOptions
     {
         ResponseWriter = async (context, report) =>
@@ -297,7 +337,7 @@ try
                     name = e.Key,
                     status = e.Value.Status.ToString(),
                     durationMs = e.Value.Duration.TotalMilliseconds,
-                    error = e.Value.Exception?.Message
+                    error = app.Environment.IsDevelopment() ? e.Value.Exception?.Message : null
                 })
             };
             await context.Response.WriteAsJsonAsync(payload);

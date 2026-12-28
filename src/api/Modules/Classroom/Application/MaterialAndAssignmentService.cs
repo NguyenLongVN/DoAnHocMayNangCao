@@ -226,8 +226,11 @@ internal sealed partial class MaterialAndAssignmentService(
             var head = await storage.HeadObjectAsync(req.StorageKey, ct);
             if (!head.Exists)
                 throw new BadRequestException("Uploaded object not found in storage.");
-            if (head.ContentLength > MaxMaterialBytes)
+            if (head.ContentLength <= 0 || head.ContentLength > MaxMaterialBytes)
+            {
+                await storage.DeleteObjectAsync(req.StorageKey, ct);
                 throw new BadRequestException("Material exceeds 50 MB limit.");
+            }
 
             fileSize = head.ContentLength;
             mimeType ??= head.ContentType;

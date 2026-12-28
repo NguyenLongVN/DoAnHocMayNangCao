@@ -24,8 +24,22 @@ public static class ClassroomModule
         });
 
         services.AddScoped<IClassMembershipChecker, ClassMembershipChecker>();
-        services.AddSingleton<LocalPresignedObjectStorageService>();
-        services.AddSingleton<IObjectStorageService>(sp => sp.GetRequiredService<LocalPresignedObjectStorageService>());
+        var storageProvider = (configuration["Storage:Provider"] ?? "Local").Trim();
+        if (string.Equals(storageProvider, "R2", StringComparison.OrdinalIgnoreCase))
+        {
+            R2ObjectStorageService.ParseAndValidateOptions(configuration);
+            services.AddSingleton<R2ObjectStorageService>();
+            services.AddSingleton<IObjectStorageService>(sp => sp.GetRequiredService<R2ObjectStorageService>());
+        }
+        else if (string.Equals(storageProvider, "Local", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton<LocalPresignedObjectStorageService>();
+            services.AddSingleton<IObjectStorageService>(sp => sp.GetRequiredService<LocalPresignedObjectStorageService>());
+        }
+        else
+        {
+            throw new InvalidOperationException($"Unsupported Storage:Provider '{storageProvider}'. Expected 'Local' or 'R2'.");
+        }
         services.AddScoped<MagicBytesScanJob>();
         services.AddScoped<ClassService>();
         services.AddScoped<MaterialAndAssignmentService>();
@@ -161,9 +175,13 @@ public static class ClassroomModule
             long max,
             string sig,
             HttpRequest request,
-            LocalPresignedObjectStorageService localStorage,
+            IServiceProvider sp,
             CancellationToken ct) =>
         {
+            var localStorage = sp.GetService<LocalPresignedObjectStorageService>();
+            if (localStorage is null)
+                return Results.NotFound();
+
             var decodedKey = Uri.UnescapeDataString(objectKey);
             if (!localStorage.VerifySignature("PUT", decodedKey, exp, max, sig))
                 return Results.Unauthorized();
@@ -181,8 +199,12 @@ public static class ClassroomModule
             string objectKey,
             long exp,
             string sig,
-            LocalPresignedObjectStorageService localStorage) =>
+            IServiceProvider sp) =>
         {
+            var localStorage = sp.GetService<LocalPresignedObjectStorageService>();
+            if (localStorage is null)
+                return Results.NotFound();
+
             var decodedKey = Uri.UnescapeDataString(objectKey);
             if (!localStorage.VerifySignature("GET", decodedKey, exp, null, sig))
                 return Results.Unauthorized();
@@ -193,7 +215,7 @@ public static class ClassroomModule
         });
 
         async Task<IResult> UploadImage(Guid classId, IFormFile file, IConfiguration config,
-            LocalPresignedObjectStorageService localStorage, HttpContext http, ClassroomDbContext db, CancellationToken ct)
+            IObjectStorageService storage, HttpContext http, ClassroomDbContext db, CancellationToken ct)
         {
             var submission = http.Request.Path.Value!.TrimEnd('/').EndsWith("/submission-images", StringComparison.OrdinalIgnoreCase);
             var userId = http.User.GetUserId();
@@ -213,7 +235,7 @@ public static class ClassroomModule
 
             var folder = submission ? $"submission-image/{userId}" : "question-image";
             var objectKey = $"uploads/{classId}/{folder}/{Guid.NewGuid():N}.{detected.Value.Extension}";
-            await localStorage.PutRawBytesAsync(objectKey, bytes, detected.Value.MimeType, ct);
+            await storage.PutRawBytesAsync(objectKey, bytes, detected.Value.MimeType, ct);
 
             return Results.Ok(new
             {
@@ -232,7 +254,8 @@ public static class ClassroomModule
             string objectKey,
             HttpContext http,
             ClassroomDbContext db,
-            LocalPresignedObjectStorageService localStorage) =>
+            IObjectStorageService storage,
+            CancellationToken ct) =>
         {
             var userId = http.User.GetUserId();
             var allowed = objectKey.StartsWith($"uploads/{classId}/question-image/", StringComparison.Ordinal)
@@ -245,12 +268,13 @@ public static class ClassroomModule
                 return Results.Forbid();
             }
 
-            if (!localStorage.TryGetRawBytes(objectKey, out var data, out var contentType))
+            var loaded = await storage.TryReadBytesAsync(objectKey, ct);
+            if (loaded is null)
                 return Results.NotFound();
 
             http.Response.Headers["X-Content-Type-Options"] = "nosniff";
             http.Response.Headers["Cache-Control"] = "private, max-age=300";
-            return Results.File(data, contentType);
+            return Results.File(loaded.Value.Content, loaded.Value.ContentType);
         }).RequireAuthorization(PolicyNames.RequireClassMember);
 
         classGroup.MapGet("/{classId:guid}/files", async (
@@ -258,7 +282,8 @@ public static class ClassroomModule
             string objectKey,
             HttpContext http,
             ClassroomDbContext db,
-            LocalPresignedObjectStorageService localStorage) =>
+            IObjectStorageService storage,
+            CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(objectKey) ||
                 !objectKey.StartsWith($"uploads/{classId}/", StringComparison.Ordinal) ||
@@ -271,12 +296,13 @@ public static class ClassroomModule
 
             if (await db.Materials.AnyAsync(m => m.StorageKey == objectKey && (m.ScanStatus != "CLEAN" || !m.IsActive)))
                 return Results.Forbid();
-            if (!localStorage.TryGetRawBytes(objectKey, out var data, out var contentType))
+            var loaded = await storage.TryReadBytesAsync(objectKey, ct);
+            if (loaded is null)
                 return Results.NotFound();
 
             http.Response.Headers["X-Content-Type-Options"] = "nosniff";
             http.Response.Headers["Cache-Control"] = "private, max-age=300";
-            return Results.File(data, contentType);
+            return Results.File(loaded.Value.Content, loaded.Value.ContentType);
         }).RequireAuthorization(PolicyNames.RequireClassMember);
 
         // Materials download (anti-IDOR)
