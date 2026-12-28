@@ -1,4 +1,9 @@
 import { formatSourceLabel, formatPathItemTypeLabel } from '../lib/displayLabels';
+import {
+  parseLearningPathSummary,
+  resolvePedagogicalGroup,
+  type PedagogicalGroup,
+} from '../lib/learningPathSummary';
 import { QueryError } from '../components/ui/QueryError';
 import React, { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -50,6 +55,7 @@ interface EditItemDraft {
   targetQuizId?: string | null;
   status?: string;
   itemType: 'REVIEW_MATERIAL' | 'PRACTICE_QUIZ' | 'REMEDIAL_ASSIGNMENT';
+  pedagogicalGroup?: PedagogicalGroup | null;
   priorityOrder: number;
   reason: string;
 }
@@ -185,7 +191,7 @@ export function TeacherLearningPathsPage() {
     const items = lp.items ?? [];
     setEditingPath({ ...lp, items });
     setEditTitle(lp.title);
-    setEditGoal(lp.goalSummary ?? '');
+    setEditGoal(parseLearningPathSummary(lp.goalSummary).summary);
     setEditItems(items);
     setRemoveIndex(null);
   };
@@ -240,7 +246,9 @@ export function TeacherLearningPathsPage() {
         />
       ) : (
         <div className="space-y-3">
-          {rows.map((lp) => (
+          {rows.map((lp) => {
+            const parsedGoal = parseLearningPathSummary(lp.goalSummary);
+            return (
             <div
               key={lp.id}
               className="rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xs space-y-3"
@@ -270,16 +278,54 @@ export function TeacherLearningPathsPage() {
                 </span>
               </div>
 
-              {lp.goalSummary && (
-                <p className="text-sm text-[#475569] line-clamp-3">{lp.goalSummary}</p>
+              {parsedGoal.summary && (
+                <p className="text-sm text-[#475569] line-clamp-3">{parsedGoal.summary}</p>
+              )}
+
+              {(parsedGoal.strengths.length > 0 || parsedGoal.weaknesses.length > 0) && (
+                <div className="grid gap-2 sm:grid-cols-2 text-xs">
+                  {parsedGoal.strengths.length > 0 && (
+                    <div className="rounded-lg bg-[#DCFCE7]/50 p-2.5 text-[#14532D]">
+                      <p className="font-semibold">Điểm mạnh nổi bật</p>
+                      <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                        {parsedGoal.strengths.map((s, idx) => (
+                          <li key={idx}>{s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {parsedGoal.weaknesses.length > 0 && (
+                    <div className="rounded-lg bg-[#FEE2E2]/50 p-2.5 text-[#7F1D1D]">
+                      <p className="font-semibold">Điểm cần ưu tiên bổ sung</p>
+                      <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                        {parsedGoal.weaknesses.map((w, idx) => (
+                          <li key={w.topicId ?? idx}>
+                            {w.topicName ? <strong>{w.topicName}: </strong> : null}
+                            {w.explanation}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
               )}
 
               {lp.status === 'DRAFT' && <>
                 <ol className="list-decimal space-y-2 pl-5 text-sm">
-                  {lp.items?.map(item => <li key={item.id ?? item.priorityOrder}>
-                    <strong>{formatPathItemTypeLabel(item.itemType)}</strong> · {item.title ?? topicsQuery.data?.find(t => t.id === item.topicId)?.name}
-                    {item.reason && <p className="text-slate-600">{item.reason}</p>}
-                  </li>)}
+                  {lp.items?.map(item => {
+                    const group = resolvePedagogicalGroup(item.topicId, item.pedagogicalGroup, parsedGoal.stepGroups);
+                    return (
+                    <li key={item.id ?? item.priorityOrder}>
+                      <span className="inline-flex flex-wrap items-center gap-1.5">
+                        <Badge tone={group === 'ADD' ? 'danger' : 'warning'}>
+                          {group === 'ADD' ? 'Cần bổ sung' : 'Cần củng cố'}
+                        </Badge>
+                        <strong>{formatPathItemTypeLabel(item.itemType)}</strong> · {item.title ?? topicsQuery.data?.find(t => t.id === item.topicId)?.name}
+                      </span>
+                      {item.reason && <p className="text-slate-600">{item.reason}</p>}
+                    </li>
+                    );
+                  })}
                 </ol>
                 {!lp.items?.length && <p>Bản nháp chưa có chặng học tập.</p>}
                 {lp.isStale && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
@@ -320,7 +366,8 @@ export function TeacherLearningPathsPage() {
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
