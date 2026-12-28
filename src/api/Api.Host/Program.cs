@@ -76,11 +76,10 @@ try
 
     // 5. Shared Kernel Services, EF Core Interceptor & AppDbContext (Schema Owner)
     builder.Services.AddSingleton<ConcurrencySaveChangesInterceptor>();
-    var pgConn = builder.Configuration.GetConnectionString("DefaultConnection")
-                 ?? throw new InvalidOperationException("Missing ConnectionStrings:DefaultConnection.");
     builder.Services.AddDbContext<AppDbContext>((sp, options) =>
     {
-        var connStr = sp.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection") ?? pgConn;
+        var connStr = sp.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection")
+                      ?? throw new InvalidOperationException("Missing ConnectionStrings:DefaultConnection.");
         options.UseNpgsql(connStr)
                .UseSnakeCaseNamingConvention();
         options.AddInterceptors(sp.GetRequiredService<ConcurrencySaveChangesInterceptor>());
@@ -153,21 +152,37 @@ try
     builder.Services.AddAiClassroomAuthorization();
 
     // 7. Redis & HealthChecks (PostgreSQL + Redis)
-    var redisConn = builder.Configuration.GetConnectionString("Redis")
-                    ?? throw new InvalidOperationException("Missing ConnectionStrings:Redis.");
-
-    builder.Services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisConn));
+    builder.Services.AddSingleton<IConnectionMultiplexer>(sp =>
+    {
+        var redisConn = sp.GetRequiredService<IConfiguration>().GetConnectionString("Redis")
+                        ?? throw new InvalidOperationException("Missing ConnectionStrings:Redis.");
+        return ConnectionMultiplexer.Connect(redisConn);
+    });
 
     builder.Services.AddHealthChecks()
-        .AddNpgSql(pgConn, name: "postgresql", failureStatus: HealthStatus.Unhealthy, tags: ["db", "ready"])
-        .AddRedis(redisConn, name: "redis", failureStatus: HealthStatus.Unhealthy, tags: ["cache", "ready"]);
+        .AddNpgSql(
+            sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection")
+                  ?? throw new InvalidOperationException("Missing ConnectionStrings:DefaultConnection."),
+            name: "postgresql",
+            failureStatus: HealthStatus.Unhealthy,
+            tags: ["db", "ready"])
+        .AddRedis(
+            sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("Redis")
+                  ?? throw new InvalidOperationException("Missing ConnectionStrings:Redis."),
+            name: "redis",
+            failureStatus: HealthStatus.Unhealthy,
+            tags: ["cache", "ready"]);
 
     // 8. Hangfire (PostgreSQL Storage)
-    builder.Services.AddHangfire(cfg => cfg
-        .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
-        .UseSimpleAssemblyNameTypeSerializer()
-        .UseRecommendedSerializerSettings()
-        .UsePostgreSqlStorage(opt => opt.UseNpgsqlConnection(pgConn)));
+    builder.Services.AddHangfire((sp, cfg) =>
+    {
+        var pgConn = sp.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection")
+                     ?? throw new InvalidOperationException("Missing ConnectionStrings:DefaultConnection.");
+        cfg.SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+           .UseSimpleAssemblyNameTypeSerializer()
+           .UseRecommendedSerializerSettings()
+           .UsePostgreSqlStorage(opt => opt.UseNpgsqlConnection(pgConn));
+    });
     builder.Services.AddHangfireServer();
 
     // 9. Swagger / OpenAPI (FE TypeScript codegen)

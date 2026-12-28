@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Modules.Classroom.Infrastructure;
 using Shared.Kernel.Contracts;
+using Shared.Kernel.Interactions;
 
 namespace Modules.Classroom.Application;
 
@@ -32,7 +33,10 @@ public sealed class MagicBytesScanJob(ClassroomDbContext db, IObjectStorageServi
             return;
 
         var header = await storage.ReadHeaderBytesAsync(sub.AttachmentKey);
-        var isSafe = IsAllowedMagicBytes(header, sub.AttachmentMime);
+        var ext = Path.GetExtension(sub.AttachmentKey);
+        var isSafe = string.IsNullOrWhiteSpace(ext)
+            ? IsAllowedMagicBytes(header, sub.AttachmentMime)
+            : FileFormatValidator.HasValidMagicBytesForExtension(ext, header, sub.AttachmentMime);
 
         sub.ScanStatus = isSafe ? "CLEAN" : "REJECTED";
         sub.UpdatedAt = DateTimeOffset.UtcNow;

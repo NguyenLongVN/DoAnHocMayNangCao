@@ -782,6 +782,7 @@ internal sealed partial class MaterialAndAssignmentService
         // Ensure every active question has a SubmissionAnswer snapshot & run auto-grading
         var needsManual = false;
         decimal autoSum = 0m;
+        var hasAnyUploadedQuestionFile = false;
 
         foreach (var q in questions)
         {
@@ -801,14 +802,33 @@ internal sealed partial class MaterialAndAssignmentService
                 db.SubmissionAnswers.Add(ans);
             }
 
-            if (ans.AttachmentKey is { Length: > 0 } key)
+            var normType = QuestionInteractionTypes.Normalize(q.InteractionType, q.QuestionType);
+            if (string.IsNullOrWhiteSpace(ans.AttachmentKey) && !string.IsNullOrWhiteSpace(ans.StructuredAnswer))
             {
-                var meta = await CheckSubmissionFileAsync(assignment.ClassId, key, ct);
-                ans.FileSizeBytes = meta.ContentLength;
-                ans.AttachmentMime = meta.ContentType;
+                var fileKeyFromStructured = ExtractFileKey(ans.StructuredAnswer);
+                if (!string.IsNullOrWhiteSpace(fileKeyFromStructured))
+                    ans.AttachmentKey = fileKeyFromStructured;
             }
 
-            var normType = QuestionInteractionTypes.Normalize(q.InteractionType, q.QuestionType);
+            if (ans.AttachmentKey is { Length: > 0 } key)
+            {
+                if (normType == QuestionInteractionTypes.FileUpload)
+                {
+                    var fileCfg = QuestionInteractionSupport.ParseEssayUploadConfig(q.InteractionConfig);
+                    var meta = await ValidateQuestionFileAsync(
+                        assignment.ClassId, key, fileCfg.AllowedExtensions, fileCfg.MaxFileSizeMb, q.Position, ct);
+                    ans.FileSizeBytes = meta.ContentLength;
+                    ans.AttachmentMime = meta.ContentType;
+                    hasAnyUploadedQuestionFile = true;
+                }
+                else
+                {
+                    var meta = await CheckSubmissionFileAsync(assignment.ClassId, key, ct);
+                    ans.FileSizeBytes = meta.ContentLength;
+                    ans.AttachmentMime = meta.ContentType;
+                }
+            }
+
             if (QuestionInteractionTypes.IsInteractiveStructured(normType))
             {
                 var (_, isCorrect, points) = QuestionInteractionSupport.GradeStructuredAnswer(
@@ -836,6 +856,13 @@ internal sealed partial class MaterialAndAssignmentService
                 ans.AwardedPoints = null;
                 needsManual = true;
             }
+        }
+
+        if (questions.Count > 0 &&
+            questions.All(q => QuestionInteractionTypes.Normalize(q.InteractionType, q.QuestionType) == QuestionInteractionTypes.FileUpload) &&
+            !hasAnyUploadedQuestionFile)
+        {
+            throw new BadRequestException("Bài kiểm tra yêu cầu tải lên tệp bài làm trước khi nộp.", ErrorCode.FileRequired);
         }
 
         submission.IsLate = isLate;
@@ -1001,6 +1028,46 @@ internal sealed partial class MaterialAndAssignmentService
         if (string.IsNullOrWhiteSpace(key)) return null;
         var name = Path.GetFileName(key);
         return name.Length > 33 && name[32] == '-' ? name[33..] : $"Bài nộp{Path.GetExtension(name)}";
+    }
+
+    private async Task<StoredObjectMetadata> ValidateQuestionFileAsync(
+        Guid classId,
+        string key,
+        IReadOnlyCollection<string>? allowedExts,
+        int? maxFileSizeMb,
+        int position,
+        CancellationToken ct)
+    {
+        if (!key.StartsWith($"uploads/{classId}/submission/", StringComparison.Ordinal)
+            || key.Contains("..") || key.Contains('\\'))
+            throw new ForbiddenException("Tệp không thuộc lớp này.");
+
+        return await FileFormatValidator.ValidateStoredObjectAsync(
+            storage,
+            key,
+            allowedExts,
+            maxFileSizeMb,
+            ct,
+            $"Câu #{position}: ");
+    }
+
+    private static string? ExtractFileKey(string structuredJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(structuredJson);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("fileKey", out var fk) &&
+                fk.ValueKind == JsonValueKind.String)
+            {
+                return fk.GetString();
+            }
+        }
+        catch
+        {
+            // Ignore malformed JSON
+        }
+        return null;
     }
 
     private async Task<StoredObjectMetadata> CheckSubmissionFileAsync(Guid classId, string key, CancellationToken ct)

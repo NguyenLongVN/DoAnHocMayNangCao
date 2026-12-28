@@ -1,4 +1,7 @@
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
 using Shared.Kernel.Domain;
+using Shared.Kernel.Interactions;
 
 namespace Modules.Classroom.Domain;
 
@@ -76,6 +79,12 @@ public sealed class Assignment : BaseEntity, IConcurrencyAware
     public bool ShowCorrectAnswers { get; set; } = false;
     public string PublishGradesPolicy { get; set; } = "AFTER_GRADING"; // AFTER_GRADING | MANUAL
     public string Status { get; set; } = "DRAFT"; // DRAFT | PUBLISHED | CLOSED
+    public bool RequireFileSubmission { get; set; } = false;
+    [JsonIgnore]
+    public string? AllowedFileExtensions { get; set; } // jsonb
+    [NotMapped, JsonPropertyName("allowedFileExtensions")]
+    public List<string> AllowedFileExtensionsList => FileFormatValidator.ParseAllowedExtensionsJson(AllowedFileExtensions);
+    public int? MaxFileSizeMb { get; set; }
     public bool IsActive { get; set; } = true;
     public int RowVersion { get; set; } = 1;
 }

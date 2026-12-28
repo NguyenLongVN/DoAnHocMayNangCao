@@ -1,4 +1,19 @@
+import { API_BASE_URL } from './api-client';
+
 const HONORIFIC_PREFIXES = new Set(['thầy', 'cô', 'gv', 'admin', 'bs', 'ts', 'ths']);
+
+/**
+ * Resolves a stored avatar URL for <img src>. Relative API paths (e.g. /api/v1/users/avatars/...)
+ * are prefixed with API_BASE_URL so Vite dev server and separate-origin deployments render them directly.
+ */
+export function resolveAvatarUrl(avatarUrl?: string | null): string | null {
+  const trimmed = (avatarUrl ?? '').trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/api/')) {
+    return `${API_BASE_URL}${trimmed}`;
+  }
+  return trimmed;
+}
 
 /**
  * Returns 2-letter uppercase initials for a user's avatar, ignoring common Vietnamese honorifics

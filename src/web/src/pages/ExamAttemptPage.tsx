@@ -650,7 +650,12 @@ export function ExamAttemptPage() {
                     }
                     setUploadingFileQId(activeQ.id);
                     try {
-                      const res = await presignAndUploadFile(attempt.classId, 'SUBMISSION', file);
+                      const fileCfg = (activeQ.interactionConfig ?? {}) as { allowedExtensions?: string[] | null; maxFileSizeMb?: number | null };
+                      const res = await presignAndUploadFile(attempt.classId, 'SUBMISSION', file, undefined, {
+                        questionId: activeQ.id,
+                        allowedExtensions: fileCfg.allowedExtensions,
+                        maxFileSizeMb: fileCfg.maxFileSizeMb,
+                      });
                       void updateAnswer(activeQ.id, (prev) => ({
                         ...prev,
                         structuredAnswer: {

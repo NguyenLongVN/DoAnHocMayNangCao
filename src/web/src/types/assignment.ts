@@ -69,6 +69,9 @@ export interface AssignmentRecordDto {
   showCorrectAnswers: boolean;
   publishGradesPolicy: 'AFTER_GRADING' | 'MANUAL' | string;
   status: 'DRAFT' | 'PUBLISHED' | 'CLOSED' | string;
+  requireFileSubmission?: boolean;
+  allowedFileExtensions?: string[] | null;
+  maxFileSizeMb?: number | null;
   rowVersion: number;
   createdAt?: string;
   updatedAt?: string;

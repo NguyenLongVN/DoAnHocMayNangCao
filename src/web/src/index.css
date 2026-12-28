@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --bg-canvas: #F8F9FC;
@@ -10,6 +11,28 @@
   --brand-soft: #EEF2FF;
   --border-subtle: #E2E8F0;
   --card-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.06);
+}
+
+.dark {
+  --dark-bg-canvas: #0B0F14;
+  --dark-bg-sidebar: #0F141D;
+  --dark-bg-sidebar-user: #192332;
+  --dark-bg-card: #131A24;
+  --dark-bg-surface-subtle: #151C27;
+  --dark-bg-selected: #1D2738;
+  --dark-bg-input: #121822;
+  --dark-divider: #202733;
+
+  --bg-canvas: var(--dark-bg-canvas);
+  --bg-surface: var(--dark-bg-card);
+  --ink-primary: #F8FAFC;
+  --ink-muted: #CBD5E1;
+  --brand-primary: #6366F1;
+  --brand-primary-hover: #818CF8;
+  --brand-soft: rgba(99, 102, 241, 0.16);
+  --border-subtle: #282E36;
+  --card-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
 }
 
 @layer base {
@@ -29,10 +52,105 @@
     margin: 0;
     min-height: 100vh;
     overflow-x: hidden;
+    color: var(--ink-primary);
+    background-color: var(--bg-canvas);
+  }
+
+  .dark body,
+  .dark .app-shell-bg {
+    background-color: #0B0F14;
+    background-image:
+      radial-gradient(600px circle at 16% 6%, rgba(99, 102, 241, 0.10), transparent 55%),
+      radial-gradient(700px circle at 88% 8%, rgba(56, 48, 120, 0.18), transparent 55%),
+      radial-gradient(550px circle at 94% 92%, rgba(16, 85, 80, 0.16), transparent 55%);
+    background-attachment: fixed;
+    color: #F8FAFC;
   }
 
   button, a, [role="button"] {
     touch-action: manipulation;
+  }
+}
+
+/* Midnight Dark surface/border/text harmonization across existing pages without overriding explicit dark:* classes */
+@layer components {
+  .dark .bg-white:not([class*="dark:bg-"]) {
+    background-color: var(--dark-bg-card);
+  }
+  .dark .bg-white\/90:not([class*="dark:bg-"]),
+  .dark .bg-white\/85:not([class*="dark:bg-"]),
+  .dark .bg-white\/80:not([class*="dark:bg-"]) {
+    background-color: rgba(19, 26, 36, 0.9);
+  }
+  .dark .bg-\[\#F8F9FC\]:not([class*="dark:bg-"]),
+  .dark .bg-\[\#F7F9FC\]:not([class*="dark:bg-"]) {
+    background-color: var(--dark-bg-canvas);
+  }
+  .dark .bg-slate-50:not([class*="dark:bg-"]),
+  .dark .bg-slate-50\/80:not([class*="dark:bg-"]),
+  .dark .bg-slate-50\/75:not([class*="dark:bg-"]),
+  .dark .bg-slate-50\/70:not([class*="dark:bg-"]),
+  .dark .bg-slate-50\/60:not([class*="dark:bg-"]),
+  .dark .bg-slate-100:not([class*="dark:bg-"]),
+  .dark .bg-slate-100\/80:not([class*="dark:bg-"]),
+  .dark .bg-\[\#F1F5F9\]:not([class*="dark:bg-"]) {
+    background-color: var(--dark-bg-surface-subtle);
+  }
+
+  .dark .text-slate-900:not([class*="dark:text-"]),
+  .dark .text-\[\#0F172A\]:not([class*="dark:text-"]) {
+    color: #FFFFFF;
+  }
+  .dark .text-slate-800:not([class*="dark:text-"]) {
+    color: #E2E8F0;
+  }
+  .dark .text-slate-700:not([class*="dark:text-"]),
+  .dark .text-slate-600:not([class*="dark:text-"]),
+  .dark .text-\[\#334155\]:not([class*="dark:text-"]),
+  .dark .text-\[\#475569\]:not([class*="dark:text-"]) {
+    color: #CBD5E1;
+  }
+  .dark .text-slate-500:not([class*="dark:text-"]),
+  .dark .text-slate-400:not([class*="dark:text-"]),
+  .dark .text-\[\#64748B\]:not([class*="dark:text-"]) {
+    color: #94A3B8;
+  }
+
+  .dark .border-slate-200:not([class*="dark:border-"]),
+  .dark .border-slate-200\/85:not([class*="dark:border-"]),
+  .dark .border-slate-200\/80:not([class*="dark:border-"]),
+  .dark .border-slate-200\/75:not([class*="dark:border-"]),
+  .dark .border-slate-200\/60:not([class*="dark:border-"]),
+  .dark .border-slate-300:not([class*="dark:border-"]),
+  .dark .border-\[\#E2E8F0\]:not([class*="dark:border-"]),
+  .dark .border-\[\#CBD5E1\]:not([class*="dark:border-"]) {
+    border-color: #282E36;
+  }
+  .dark .border-slate-100:not([class*="dark:border-"]),
+  .dark .divide-slate-100:not([class*="dark:divide-"]) > :not(:last-child),
+  .dark .divide-slate-200:not([class*="dark:divide-"]) > :not(:last-child) {
+    border-color: var(--dark-divider);
+  }
+
+  .dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([class*="dark:bg-"]),
+  .dark textarea:not([class*="dark:bg-"]),
+  .dark select:not([class*="dark:bg-"]) {
+    background-color: var(--dark-bg-input);
+    border-color: #282E36;
+    color: #E2E8F0;
+  }
+  .dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus,
+  .dark textarea:focus,
+  .dark select:focus {
+    border-color: #6366F1;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+  }
+  .dark table thead {
+    background-color: var(--dark-bg-surface-subtle);
+  }
+  .dark table th,
+  .dark table td {
+    border-color: var(--dark-divider);
   }
 }
 

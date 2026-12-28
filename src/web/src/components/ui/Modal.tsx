@@ -62,24 +62,24 @@ export function Modal({
       aria-labelledby={titleId}
     >
       <div
-        className={`w-full ${maxWidth} max-h-[90vh] flex flex-col rounded-xl border border-[#E2E8F0] bg-white shadow-xl`}
+        className={`w-full ${maxWidth} max-h-[90vh] flex flex-col rounded-2xl border border-[#E2E8F0] dark:border-[#282E36] bg-white dark:bg-[#131A24] shadow-xl`}
       >
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-3.5">
-          <h2 id={titleId} className="text-base font-semibold text-[#0F172A]">
+        <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#202733] px-5 py-3.5">
+          <h2 id={titleId} className="text-base font-semibold text-[#0F172A] dark:text-white">
             {title}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng hộp thoại"
-            className="rounded-lg p-1.5 text-[#475569] hover:bg-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+            className="rounded-lg p-1.5 text-[#475569] dark:text-slate-400 hover:bg-[#F1F5F9] dark:hover:bg-[#151C27] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
         <div className="overflow-y-auto px-5 py-4">{children}</div>
         {footer && (
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E2E8F0] px-5 py-3">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E2E8F0] dark:border-[#202733] px-5 py-3">
             {footer}
           </div>
         )}

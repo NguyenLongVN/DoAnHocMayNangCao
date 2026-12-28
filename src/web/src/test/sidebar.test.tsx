@@ -173,4 +173,50 @@ describe('AppShell Sidebar role-aware class list', () => {
     expect(aside?.className).toContain('lg:w-64');
     expect(mainWrapper?.className).toContain('lg:pl-64');
   });
+
+  it('displays user fullName on topbar pill with email tooltip, and falls back to email when fullName is empty', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 'teacher-1',
+        email: 'teacher@gmail.com',
+        fullName: 'Thầy Nguyễn Minh Tuấn',
+        sysRole: 'TEACHER',
+        status: 'ACTIVE',
+      },
+    });
+    vi.spyOn(apiClient, 'apiFetch').mockResolvedValue([]);
+
+    const { rerender } = renderShell();
+
+    const header = screen.getByRole('banner');
+    const pill = header.querySelector('[title="teacher@gmail.com"]');
+    expect(pill).not.toBeNull();
+    expect(pill?.textContent).toBe('Thầy Nguyễn Minh Tuấn');
+    const nameSpan = pill?.querySelector('span.truncate');
+    expect(nameSpan?.className).toContain('max-w-[160px]');
+    expect(nameSpan?.className).toContain('sm:max-w-[260px]');
+
+    // Fallback to email when fullName is blank
+    useAuthStore.setState({
+      user: {
+        id: 'teacher-1',
+        email: 'teacher@gmail.com',
+        fullName: '   ',
+        sysRole: 'TEACHER',
+        status: 'ACTIVE',
+      },
+    });
+    rerender(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/classes']}>
+          <AppShell>
+            <div>Main Content</div>
+          </AppShell>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const updatedPill = screen.getByRole('banner').querySelector('[title="teacher@gmail.com"]');
+    expect(updatedPill?.textContent).toBe('teacher@gmail.com');
+  });
 });

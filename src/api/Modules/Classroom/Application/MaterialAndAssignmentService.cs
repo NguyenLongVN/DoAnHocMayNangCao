@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Dapper;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -10,11 +11,19 @@ using Npgsql;
 using Shared.Kernel.Authorization;
 using Shared.Kernel.Contracts;
 using Shared.Kernel.Exceptions;
+using Shared.Kernel.Interactions;
 using Shared.Kernel.Results;
 
 namespace Modules.Classroom.Application;
 
-public sealed record PresignUploadRequest(Guid ClassId, string Purpose, string FileName, string ContentType, long FileSizeBytes);
+public sealed record PresignUploadRequest(
+    Guid ClassId,
+    string Purpose,
+    string FileName,
+    string ContentType,
+    long FileSizeBytes,
+    Guid? AssignmentId = null,
+    Guid? QuestionId = null);
 public sealed record SuggestMaterialTopicsRequest(string MaterialTitle, string? MaterialDescription);
 public sealed record CreateMaterialRequest(string Title, string? Description, string MaterialType, string? StorageKey, string? ExternalUrl, string? MimeType, List<Guid>? TopicIds);
 
@@ -34,7 +43,10 @@ public sealed record CreateAssignmentRequest(
     string? Status = null,
     string? AssignmentType = null,
     bool ShuffleQuestions = false,
-    bool ShuffleOptions = false);
+    bool ShuffleOptions = false,
+    bool RequireFileSubmission = false,
+    List<string>? AllowedFileExtensions = null,
+    int? MaxFileSizeMb = null);
 
 public sealed record UpdateAssignmentRequest(
     string Title,
@@ -52,7 +64,10 @@ public sealed record UpdateAssignmentRequest(
     List<TopicWeightInput>? Topics = null,
     string? AssignmentType = null,
     bool? ShuffleQuestions = null,
-    bool? ShuffleOptions = null);
+    bool? ShuffleOptions = null,
+    bool? RequireFileSubmission = null,
+    List<string>? AllowedFileExtensions = null,
+    int? MaxFileSizeMb = null);
 
 public sealed record SubmitAssignmentRequest(string? TextContent, string? AttachmentKey, string? AttachmentMime);
 public sealed record GradeSubmissionRequest(decimal? Score, string? Feedback);
@@ -108,13 +123,69 @@ internal sealed partial class MaterialAndAssignmentService(
                 throw new ForbiddenException();
         }
 
-        var ext = Path.GetExtension(req.FileName).TrimStart('.').ToLowerInvariant();
-        if (!AllowedExtensions.Contains(ext))
-            throw new BusinessRuleException("File type not allowed. Allowed: PDF, DOCX, PPTX, XLSX, PNG, JPG, MP4.");
+        List<string>? targetAllowedExtensions = null;
+        int? targetMaxMb = null;
+        var hasScopedRule = false;
 
-        var maxBytes = purpose == "MATERIAL" ? MaxMaterialBytes : MaxSubmissionBytes;
-        if (req.FileSizeBytes <= 0 || req.FileSizeBytes > maxBytes)
-            throw new BadRequestException($"File size must be between 1 and {maxBytes} bytes.");
+        if (purpose == "SUBMISSION")
+        {
+            if (req.QuestionId.HasValue)
+            {
+                var aq = await db.AssignmentQuestions.AsNoTracking()
+                    .Where(q => q.Id == req.QuestionId.Value && q.IsActive)
+                    .Select(q => new { q.InteractionType, q.InteractionConfig })
+                    .FirstOrDefaultAsync(ct);
+                if (aq is not null)
+                {
+                    var cfg = QuestionInteractionSupport.ParseEssayUploadConfig(aq.InteractionConfig);
+                    targetAllowedExtensions = cfg.AllowedExtensions;
+                    targetMaxMb = cfg.MaxFileSizeMb;
+                    hasScopedRule = (targetAllowedExtensions is { Count: > 0 }) || targetMaxMb.HasValue;
+                }
+                else
+                {
+                    var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+                    if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+                    var snapCfg = await conn.QueryFirstOrDefaultAsync<(string? InteractionType, string? InteractionConfig)>(
+                        new CommandDefinition(
+                            "SELECT interaction_type AS InteractionType, interaction_config::text AS InteractionConfig FROM attempt_question_snapshots WHERE id = @Id LIMIT 1;",
+                            new { Id = req.QuestionId.Value },
+                            cancellationToken: ct));
+                    if (!string.IsNullOrWhiteSpace(snapCfg.InteractionConfig))
+                    {
+                        var cfg = QuestionInteractionSupport.ParseEssayUploadConfig(snapCfg.InteractionConfig);
+                        targetAllowedExtensions = cfg.AllowedExtensions;
+                        targetMaxMb = cfg.MaxFileSizeMb;
+                        hasScopedRule = (targetAllowedExtensions is { Count: > 0 }) || targetMaxMb.HasValue;
+                    }
+                }
+            }
+            else if (req.AssignmentId.HasValue)
+            {
+                var asg = await db.Assignments.AsNoTracking()
+                    .Where(a => a.Id == req.AssignmentId.Value && a.IsActive)
+                    .FirstOrDefaultAsync(ct);
+                if (asg is not null)
+                {
+                    targetAllowedExtensions = asg.AllowedFileExtensionsList;
+                    targetMaxMb = asg.MaxFileSizeMb;
+                    hasScopedRule = asg.RequireFileSubmission || targetAllowedExtensions.Count > 0 || targetMaxMb.HasValue;
+                }
+            }
+        }
+
+        FileFormatValidator.ValidateMetadata(
+            req.FileName,
+            req.FileSizeBytes,
+            targetAllowedExtensions,
+            targetMaxMb,
+            req.ContentType,
+            isMaterialDefault: purpose == "MATERIAL" || !hasScopedRule);
+
+        var ext = Path.GetExtension(req.FileName).TrimStart('.').ToLowerInvariant();
+        var maxBytes = targetMaxMb is > 0 and <= 50
+            ? targetMaxMb.Value * 1024L * 1024L
+            : (purpose == "MATERIAL" ? MaxMaterialBytes : MaxSubmissionBytes);
 
         var objectKey = $"uploads/{req.ClassId}/{purpose.ToLowerInvariant()}/{Guid.NewGuid():N}.{ext}";
         if (purpose == "SUBMISSION")
@@ -362,6 +433,12 @@ internal sealed partial class MaterialAndAssignmentService(
         if (assignmentType is not ("HOMEWORK" or "EXAM"))
             throw new BadRequestException("assignment_type must be HOMEWORK or EXAM.");
 
+        var normalizedExts = FileFormatValidator.NormalizeExtensions(req.AllowedFileExtensions);
+        if (req.RequireFileSubmission && normalizedExts.Count == 0)
+            throw new BadRequestException("Khi bật bắt buộc nộp tệp, vui lòng chọn ít nhất 1 định dạng cho phép.");
+        if (req.MaxFileSizeMb is < 1 or > 20)
+            throw new BadRequestException("Dung lượng tệp tối đa phải trong khoảng 1–20 MB.");
+
         var assignment = new Assignment
         {
             ClassId = classId,
@@ -380,6 +457,9 @@ internal sealed partial class MaterialAndAssignmentService(
             ShowCorrectAnswers = req.ShowCorrectAnswers ?? false,
             PublishGradesPolicy = policy,
             Status = normalizedStatus,
+            RequireFileSubmission = req.RequireFileSubmission,
+            AllowedFileExtensions = FileFormatValidator.SerializeAllowedExtensionsJson(normalizedExts),
+            MaxFileSizeMb = req.RequireFileSubmission ? (req.MaxFileSizeMb ?? 10) : req.MaxFileSizeMb,
             IsActive = true,
             RowVersion = 1
         };
@@ -459,7 +539,26 @@ internal sealed partial class MaterialAndAssignmentService(
                 throw new BadRequestException("Chính sách công bố điểm không hợp lệ.");
             assignment.PublishGradesPolicy = policy;
         }
+        if (req.MaxFileSizeMb is < 1 or > 20)
+            throw new BadRequestException("Dung lượng tệp tối đa phải trong khoảng 1–20 MB.");
+
+        var effectiveRequireFile = req.RequireFileSubmission ?? assignment.RequireFileSubmission;
+        var nextAllowedExts = req.AllowedFileExtensions is not null
+            ? FileFormatValidator.NormalizeExtensions(req.AllowedFileExtensions)
+            : assignment.AllowedFileExtensionsList;
+        if (effectiveRequireFile && nextAllowedExts.Count == 0)
+            throw new BadRequestException("Khi bật bắt buộc nộp tệp, vui lòng chọn ít nhất 1 định dạng cho phép.");
+
         assignment.Status = targetStatus;
+        assignment.RequireFileSubmission = effectiveRequireFile;
+        if (req.AllowedFileExtensions is not null || !effectiveRequireFile)
+            assignment.AllowedFileExtensions = effectiveRequireFile
+                ? FileFormatValidator.SerializeAllowedExtensionsJson(nextAllowedExts)
+                : (req.AllowedFileExtensions is not null ? FileFormatValidator.SerializeAllowedExtensionsJson(nextAllowedExts) : assignment.AllowedFileExtensions);
+        if (req.MaxFileSizeMb.HasValue)
+            assignment.MaxFileSizeMb = req.MaxFileSizeMb.Value;
+        else if (effectiveRequireFile && !assignment.MaxFileSizeMb.HasValue)
+            assignment.MaxFileSizeMb = 10;
         if (!string.IsNullOrWhiteSpace(req.AssignmentType))
         {
             var nextType = req.AssignmentType.Trim().ToUpperInvariant();
@@ -517,6 +616,8 @@ internal sealed partial class MaterialAndAssignmentService(
             .FirstOrDefaultAsync(a => a.Id == assignmentId && a.IsActive, ct)
             ?? throw new NotFoundException("Assignment not found.");
         if (IsBeforeOpening(assignment)) throw new ForbiddenException("Bài kiểm tra chưa mở.");
+        if (assignment.RequireFileSubmission && string.IsNullOrWhiteSpace(req.AttachmentKey))
+            throw new BadRequestException("Bài tập này bắt buộc phải tải lên tệp bài làm trước khi nộp.", ErrorCode.FileRequired);
         if (string.IsNullOrWhiteSpace(req.TextContent) && string.IsNullOrWhiteSpace(req.AttachmentKey))
             throw new BadRequestException("Hãy nhập nội dung hoặc chọn tệp để nộp.");
         if ((assignment.AssignmentType == "EXAM" && await db.AssignmentQuestions.AnyAsync(q => q.AssignmentId == assignmentId && q.IsActive, ct))
@@ -568,11 +669,15 @@ internal sealed partial class MaterialAndAssignmentService(
         {
             if (!req.AttachmentKey.StartsWith($"uploads/{assignment.ClassId}/submission/", StringComparison.Ordinal)
                 || req.AttachmentKey.Contains("..") || req.AttachmentKey.Contains('\\')) throw new ForbiddenException();
-            var head = await storage.HeadObjectAsync(req.AttachmentKey, ct);
-            if (!head.Exists)
-                throw new BadRequestException("Submission attachment not found in storage.");
-            if (head.ContentLength > MaxSubmissionBytes)
-                throw new BadRequestException("Submission attachment exceeds 20 MB limit.");
+
+            var allowedExts = assignment.AllowedFileExtensionsList;
+            var maxMb = assignment.MaxFileSizeMb ?? 20;
+            var head = await FileFormatValidator.ValidateStoredObjectAsync(
+                storage,
+                req.AttachmentKey,
+                allowedExts.Count > 0 ? allowedExts : null,
+                maxMb,
+                ct);
 
             fileSize = head.ContentLength;
             mime ??= head.ContentType;
