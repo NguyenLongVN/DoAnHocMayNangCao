@@ -46,13 +46,88 @@ jobs:
 
   ai-service-test:
     runs-on: ubuntu-latest
+    env:
+      ASPNETCORE_ENVIRONMENT: Production
+      Auth__EnableDevAuth: "false"
+      Auth__Jwt__SigningKey: "ci_jwt_signing_key_at_least_32_characters_long"
+      AiService__InternalToken: "ci_internal_ai_token_value"
+      Storage__Provider: "Local"
+      ConnectionStrings__DefaultConnection: "Host=127.0.0.1;Port=5432;Database=aiclassroom_ai_ci;Username=aiclassroom_ci;Password=ci_pg_pwd"
+      ConnectionStrings__Redis: "127.0.0.1:6379,defaultDatabase=0,abortConnect=false"
+      DATABASE_URL: "postgresql+psycopg://aiclassroom_ci:ci_pg_pwd@127.0.0.1:5432/aiclassroom_ai_ci"
+      REDIS_URL: "redis://127.0.0.1:6379/0"
+      CELERY_BROKER_URL: "redis://127.0.0.1:6379/1"
+      CELERY_RESULT_BACKEND: "redis://127.0.0.1:6379/2"
+      AI_INTERNAL_API_KEY: "ci_internal_ai_token_value"
+      AI_ANON_SALT: "ci_anon_salt_value"
+      REQUIRE_POSTGRES_INTEGRATION: "1"
+      REQUIRE_REDIS_INTEGRATION: "1"
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: aiclassroom_ai_ci
+          POSTGRES_USER: aiclassroom_ci
+          POSTGRES_PASSWORD: ci_pg_pwd
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aiclassroom_ci -d aiclassroom_ai_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -r src/ai-service/requirements.txt pytest
-      - run: pytest src/ai-service/tests -m "not live" -k "not test_pg_ and not test_phase3_ and not test_docker_container_e2e" -q
+      - name: Apply EF Core migrations to AI CI PostgreSQL
+        run: |
+          dotnet restore src/api/Api.Host/Api.Host.csproj
+          dotnet run --project src/api/Api.Host/Api.Host.csproj -c Release -- --migrate-only
+      - name: Install AI Service dependencies
+        run: pip install -r src/ai-service/requirements.txt pytest
+      - name: Verify PostgreSQL schema & Redis connectivity
+        run: |
+          python - <<'PY'
+          import os
+          import redis
+          from sqlalchemy import create_engine, text
+
+          engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
+          with engine.connect() as conn:
+              tables = {
+                  r[0]
+                  for r in conn.execute(
+                      text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+                  ).fetchall()
+              }
+          required = {
+              "users",
+              "classes",
+              "topics",
+              "ai_analysis_jobs",
+              "learning_paths",
+              "student_topic_mastery",
+          }
+          missing = sorted(required - tables)
+          assert not missing, f"Missing migrated tables: {missing}"
+          for env_key in ("REDIS_URL", "CELERY_BROKER_URL", "CELERY_RESULT_BACKEND"):
+              assert redis.Redis.from_url(os.environ[env_key]).ping() is True
+          print("Schema & Redis preflight verified:", sorted(required))
+          PY
+      - name: Run AI Service unit tests
+        run: pytest -c src/ai-service/pytest.ini src/ai-service/tests -m "unit" -v
+      - name: Run AI Service PostgreSQL and Redis/Celery integration tests
+        run: pytest -c src/ai-service/pytest.ini src/ai-service/tests -m "(integration_pg or integration_redis) and not docker_e2e and not live" -v
 
   frontend-build-test:
     runs-on: ubuntu-latest

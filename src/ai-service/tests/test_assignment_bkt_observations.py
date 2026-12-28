@@ -3,9 +3,11 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import create_engine, text
+import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import settings
@@ -15,20 +17,11 @@ from app.scoring.normalizer import (
     load_and_normalize_student_class_observations,
 )
 from app.scoring.replay import replay_student_class_from_db
+from integration_helpers import require_pg_engine
 
 
 def _pg_engine_or_skip():
-    engine = create_engine(settings.database_url, pool_pre_ping=True)
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-    except Exception as exc:
-        try:
-            import pytest
-            pytest.skip(f"PostgreSQL unavailable: {exc}")
-        except ImportError:
-            raise
-    return engine
+    return require_pg_engine(settings.database_url)
 
 
 def test_normalize_assignment_question_type_mapping():
@@ -41,6 +34,7 @@ def test_normalize_assignment_question_type_mapping():
     assert _normalize_assignment_question_type(None) == "SHORT"
 
 
+@pytest.mark.integration_pg
 def test_assignment_submissions_and_answers_update_bkt_full_replay():
     engine = _pg_engine_or_skip()
     tag = uuid.uuid4().hex[:8]
@@ -55,6 +49,7 @@ def test_assignment_submissions_and_answers_update_bkt_full_replay():
     asg_draft_id = str(uuid.uuid4())
     aq1_id = str(uuid.uuid4())
     aq2_id = str(uuid.uuid4())
+    primary_failed = False
 
     now = datetime.now(timezone.utc)
 
@@ -234,10 +229,17 @@ def test_assignment_submissions_and_answers_update_bkt_full_replay():
             # Verify combined loader matches replay loader
             comb = load_and_normalize_student_class_observations(db, student_id, cls_id)
             assert len(comb.observations) == 3
+    except Exception:
+        primary_failed = True
+        raise
     finally:
-        with Session(engine) as db:
-            db.execute(text("DELETE FROM classes WHERE id = :cid"), {"cid": cls_id})
-            db.execute(text("DELETE FROM topics WHERE id IN (:t1, :t2)"), {"t1": t1_id, "t2": t2_id})
-            db.execute(text("DELETE FROM subjects WHERE id = :sid"), {"sid": subj_id})
-            db.execute(text("DELETE FROM users WHERE id IN (:t, :s)"), {"t": teacher_id, "s": student_id})
-            db.commit()
+        try:
+            with Session(engine) as db:
+                db.execute(text("DELETE FROM classes WHERE id = :cid"), {"cid": cls_id})
+                db.execute(text("DELETE FROM topics WHERE id IN (:t1, :t2)"), {"t1": t1_id, "t2": t2_id})
+                db.execute(text("DELETE FROM subjects WHERE id = :sid"), {"sid": subj_id})
+                db.execute(text("DELETE FROM users WHERE id IN (:t, :s)"), {"t": teacher_id, "s": student_id})
+                db.commit()
+        except Exception:
+            if not primary_failed:
+                raise

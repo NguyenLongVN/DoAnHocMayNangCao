@@ -10,22 +10,18 @@ import redis
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import settings
 from app.dag import load_knowledge_dag_from_db
 from app.llm_provider import GeminiStructuredLlmProvider, LlmProvider
 from app.pipeline import process_ai_job
+from integration_helpers import require_pg_engine, require_redis_client
 
 
 def _pg_engine_or_skip():
-    engine = create_engine(settings.database_url, pool_pre_ping=True)
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-    except Exception as exc:
-        pytest.skip(f"PostgreSQL unavailable: {exc}")
-    return engine
+    return require_pg_engine(settings.database_url)
 
 
 def _redis_or_none():
@@ -65,8 +61,8 @@ def _seed_phase3_world(
         text(
             """
             INSERT INTO users (id, google_sub, email, full_name, sys_role, status)
-            VALUES (:tid, :tg, :te, 'Nguyen Van Thay', 'USER', 'ACTIVE'),
-                   (:sid, :sg, :se, 'Tran Thi Hoc Sinh', 'USER', 'ACTIVE')
+            VALUES (:tid, :tg, :te, 'Nguyen Van Thay', 'TEACHER', 'ACTIVE'),
+                   (:sid, :sg, :se, 'Tran Thi Hoc Sinh', 'STUDENT', 'ACTIVE')
             """
         ),
         {
@@ -230,6 +226,7 @@ def _make_gemini_json(topic_ids: list[str], *, wrong_lang: bool = False) -> str:
     )
 
 
+@pytest.mark.integration_pg
 def test_phase3_pg_integration_gemini_dag_order_fake_id_retry_and_teacher_review(monkeypatch):
     import time as time_mod
     monkeypatch.setattr(time_mod, "sleep", lambda _: None)
@@ -238,6 +235,7 @@ def test_phase3_pg_integration_gemini_dag_order_fake_id_retry_and_teacher_review
     r_client = _redis_or_none()
     tag = uuid.uuid4().hex[:8]
     ids = None
+    primary_failed = False
 
     try:
         with Session(engine) as db:
@@ -350,12 +348,20 @@ def test_phase3_pg_integration_gemini_dag_order_fake_id_retry_and_teacher_review
             ).scalar()
             assert "Tran Thi Hoc Sinh" not in job_row
             assert f"p3s-{tag}@gmail.com" not in job_row
+    except Exception:
+        primary_failed = True
+        raise
     finally:
         if ids is not None:
-            with Session(engine) as db:
-                _cleanup_phase3_world(db, ids)
+            try:
+                with Session(engine) as db:
+                    _cleanup_phase3_world(db, ids)
+            except Exception:
+                if not primary_failed:
+                    raise
 
 
+@pytest.mark.integration_pg
 def test_phase3_pg_integration_strong_prereq_insufficient_only_and_invalid_dag(monkeypatch):
     import time as time_mod
     monkeypatch.setattr(time_mod, "sleep", lambda _: None)
@@ -363,6 +369,7 @@ def test_phase3_pg_integration_strong_prereq_insufficient_only_and_invalid_dag(m
     engine = _pg_engine_or_skip()
     tag = uuid.uuid4().hex[:8]
     ids = None
+    primary_failed = False
 
     try:
         with Session(engine) as db:
@@ -458,12 +465,21 @@ def test_phase3_pg_integration_strong_prereq_insufficient_only_and_invalid_dag(m
                 {"jid": ids["jobs"][2]},
             ).scalar()
             assert cyc_summary["dag_validation_status"] == "INVALID_CYCLE"
+    except Exception:
+        primary_failed = True
+        raise
     finally:
         if ids is not None:
-            with Session(engine) as db:
-                _cleanup_phase3_world(db, ids)
+            try:
+                with Session(engine) as db:
+                    _cleanup_phase3_world(db, ids)
+            except Exception:
+                if not primary_failed:
+                    raise
 
 
+@pytest.mark.integration_pg
+@pytest.mark.integration_redis
 def test_phase3_real_celery_worker_e2e_rejected_preserve_and_rollback():
     import subprocess
     import time as time_mod
@@ -471,17 +487,13 @@ def test_phase3_real_celery_worker_e2e_rejected_preserve_and_rollback():
     from app.main import app
 
     engine = _pg_engine_or_skip()
-    r_broker = redis.Redis.from_url(settings.celery_broker_url, decode_responses=True)
-    r_backend = redis.Redis.from_url(settings.celery_result_backend, decode_responses=True)
-    try:
-        r_broker.ping()
-        r_backend.ping()
-    except Exception as exc:
-        pytest.skip(f"Redis unavailable for Celery E2E: {exc}")
+    require_redis_client(redis, settings.celery_broker_url, decode_responses=True)
+    require_redis_client(redis, settings.celery_result_backend, decode_responses=True)
 
     tag = uuid.uuid4().hex[:8]
     ids = None
     proc = None
+    primary_failed = False
     try:
         with Session(engine) as db:
             ids = _seed_phase3_world(
@@ -614,6 +626,9 @@ def test_phase3_real_celery_worker_e2e_rejected_preserve_and_rollback():
                 {"cid": ids["cls"]},
             ).scalar()
             assert rb_cnt == 0
+    except Exception:
+        primary_failed = True
+        raise
     finally:
         if proc is not None:
             proc.terminate()
@@ -622,14 +637,20 @@ def test_phase3_real_celery_worker_e2e_rejected_preserve_and_rollback():
             except subprocess.TimeoutExpired:
                 proc.kill()
         if ids is not None:
-            with Session(engine) as db:
-                _cleanup_phase3_world(db, ids)
+            try:
+                with Session(engine) as db:
+                    _cleanup_phase3_world(db, ids)
+            except Exception:
+                if not primary_failed:
+                    raise
 
 
+@pytest.mark.integration_pg
 def test_a3_all_strong_no_fallback_and_a4_teacher_edited_protection():
     engine = _pg_engine_or_skip()
     tag = uuid.uuid4().hex[:8]
     ids = None
+    primary_failed = False
 
     try:
         with Session(engine) as db:
@@ -719,12 +740,20 @@ def test_a3_all_strong_no_fallback_and_a4_teacher_edited_protection():
             # Teacher draft & rejected STILL untouched!
             assert db.execute(text("SELECT status FROM learning_paths WHERE id = :id"), {"id": draft_teacher_id}).scalar() == "DRAFT"
             assert db.execute(text("SELECT status FROM learning_paths WHERE id = :id"), {"id": rej_id}).scalar() == "REJECTED"
+    except Exception:
+        primary_failed = True
+        raise
     finally:
         if ids is not None:
-            with Session(engine) as db:
-                _cleanup_phase3_world(db, ids)
+            try:
+                with Session(engine) as db:
+                    _cleanup_phase3_world(db, ids)
+            except Exception:
+                if not primary_failed:
+                    raise
 
 
+@pytest.mark.docker_e2e
 def test_docker_container_e2e_api_redis_worker_postgres():
     import time as time_mod
 
@@ -738,6 +767,7 @@ def test_docker_container_e2e_api_redis_worker_postgres():
     engine = _pg_engine_or_skip()
     tag = uuid.uuid4().hex[:8]
     ids = None
+    primary_failed = False
     try:
         with Session(engine) as db:
             ids = _seed_phase3_world(
@@ -795,7 +825,14 @@ def test_docker_container_e2e_api_redis_worker_postgres():
                 {"lpid": str(lp["id"])},
             ).mappings().all()
             assert [str(x["topic_id"]) for x in items[:2]] == [ids["topics"]["tA"], ids["topics"]["tB"]]
+    except Exception:
+        primary_failed = True
+        raise
     finally:
         if ids is not None:
-            with Session(engine) as db:
-                _cleanup_phase3_world(db, ids)
+            try:
+                with Session(engine) as db:
+                    _cleanup_phase3_world(db, ids)
+            except Exception:
+                if not primary_failed:
+                    raise

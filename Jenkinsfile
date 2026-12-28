@@ -76,7 +76,18 @@ pipeline {
                     python3 -m venv .ci_ai_venv
                     . .ci_ai_venv/bin/activate
                     pip install --no-cache-dir -r src/ai-service/requirements.txt pytest
-                    pytest src/ai-service/tests -m "not live" -k "not test_pg_ and not test_phase3_ and not test_docker_container_e2e" -q
+                    pytest -c src/ai-service/pytest.ini src/ai-service/tests -m "unit" -v
+                    if [ -n "${DATABASE_URL:-}" ] && [ -n "${REDIS_URL:-}" ]; then
+                        export REQUIRE_POSTGRES_INTEGRATION=1
+                        export REQUIRE_REDIS_INTEGRATION=1
+                        pytest -c src/ai-service/pytest.ini src/ai-service/tests -m "(integration_pg or integration_redis) and not docker_e2e and not live" -v
+                    elif [ -n "${DATABASE_URL:-}" ]; then
+                        export REQUIRE_POSTGRES_INTEGRATION=1
+                        pytest -c src/ai-service/pytest.ini src/ai-service/tests -m "integration_pg and not integration_redis and not docker_e2e and not live" -v
+                        echo "NOT_RUN: REDIS_URL not set on Jenkins agent; skipping integration_redis suite."
+                    else
+                        echo "NOT_RUN: DATABASE_URL/REDIS_URL not set on Jenkins agent; skipping integration_pg and integration_redis suites."
+                    fi
                 '''
             }
             post {

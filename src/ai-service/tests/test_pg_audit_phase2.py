@@ -11,22 +11,19 @@ import redis
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import settings
 from app.pipeline import process_ai_job
+from integration_helpers import require_pg_engine, require_redis_client
 
 
 def _pg_engine_or_skip():
-    engine = create_engine(settings.database_url, pool_pre_ping=True)
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-    except Exception as exc:
-        pytest.skip(f"PostgreSQL is unavailable for real-DB verification: {exc}")
-    return engine
+    return require_pg_engine(settings.database_url)
 
 
+@pytest.mark.integration_pg
 def test_pg_g1_advisory_lock_commit_rollback_parallel_and_key_consistency():
     engine = _pg_engine_or_skip()
     sid1, sid2, cid = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
@@ -176,6 +173,7 @@ def test_pg_g1_advisory_lock_commit_rollback_parallel_and_key_consistency():
         assert remaining_locks == 0
 
 
+@pytest.mark.integration_pg
 def test_pg_g1_g2_g6_g10_e2e_upsert_scope_concurrent_replay_and_regrade():
     engine = _pg_engine_or_skip()
     tag = uuid.uuid4().hex[:8]
@@ -211,15 +209,16 @@ def test_pg_g1_g2_g6_g10_e2e_upsert_scope_concurrent_replay_and_regrade():
     except Exception:
         r_client = None
 
+    primary_failed = False
     try:
         with Session(engine) as db:
             db.execute(
                 text(
                     """
                     INSERT INTO users (id, google_sub, email, full_name, sys_role, status)
-                    VALUES (:tid, :tg, :te, 'Teacher PG', 'USER', 'ACTIVE'),
-                           (:sid, :sg, :se, 'Student PG', 'USER', 'ACTIVE'),
-                           (:oid, :og, :oe, 'Other PG', 'USER', 'ACTIVE')
+                    VALUES (:tid, :tg, :te, 'Teacher PG', 'TEACHER', 'ACTIVE'),
+                           (:sid, :sg, :se, 'Student PG', 'STUDENT', 'ACTIVE'),
+                           (:oid, :og, :oe, 'Other PG', 'STUDENT', 'ACTIVE')
                     """
                 ),
                 {
@@ -411,21 +410,31 @@ def test_pg_g1_g2_g6_g10_e2e_upsert_scope_concurrent_replay_and_regrade():
             ).scalar()
             assert check_rb == after_regrade["mastery_score"]
 
+    except Exception:
+        primary_failed = True
+        raise
     finally:
-        with Session(engine) as db:
-            db.execute(text("DELETE FROM learning_paths WHERE class_id IN (:ca, :cb)"), {"ca": class_a_id, "cb": class_b_id})
-            db.execute(text("DELETE FROM ai_analysis_jobs WHERE class_id IN (:ca, :cb)"), {"ca": class_a_id, "cb": class_b_id})
-            db.execute(text("DELETE FROM student_topic_mastery WHERE class_id IN (:ca, :cb)"), {"ca": class_a_id, "cb": class_b_id})
-            db.execute(text("DELETE FROM classes WHERE id IN (:ca, :cb)"), {"ca": class_a_id, "cb": class_b_id})
-            db.execute(text("DELETE FROM questions WHERE id IN (:q1, :q2)"), {"q1": q1_id, "q2": q2_id})
-            db.execute(text("DELETE FROM topics WHERE id IN (:t1, :t2)"), {"t1": t1_id, "t2": t2_id})
-            db.execute(text("DELETE FROM subjects WHERE id = :sid"), {"sid": subj_id})
-            db.execute(text("DELETE FROM users WHERE id IN (:t, :s, :o)"), {"t": teacher_id, "s": student_id, "o": other_student_id})
-            db.commit()
+        try:
+            with Session(engine) as db:
+                db.execute(text("DELETE FROM learning_paths WHERE class_id IN (:ca, :cb)"), {"ca": class_a_id, "cb": class_b_id})
+                db.execute(text("DELETE FROM ai_analysis_jobs WHERE class_id IN (:ca, :cb)"), {"ca": class_a_id, "cb": class_b_id})
+                db.execute(text("DELETE FROM student_topic_mastery WHERE class_id IN (:ca, :cb)"), {"ca": class_a_id, "cb": class_b_id})
+                db.execute(text("DELETE FROM classes WHERE id IN (:ca, :cb)"), {"ca": class_a_id, "cb": class_b_id})
+                db.execute(text("DELETE FROM questions WHERE id IN (:q1, :q2)"), {"q1": q1_id, "q2": q2_id})
+                db.execute(text("DELETE FROM topics WHERE id IN (:t1, :t2)"), {"t1": t1_id, "t2": t2_id})
+                db.execute(text("DELETE FROM subjects WHERE id = :sid"), {"sid": subj_id})
+                db.execute(text("DELETE FROM users WHERE id IN (:t, :s, :o)"), {"t": teacher_id, "s": student_id, "o": other_student_id})
+                db.commit()
+        except Exception:
+            if not primary_failed:
+                raise
 
 
+@pytest.mark.integration_pg
+@pytest.mark.integration_redis
 def test_pg_g10_job_status_retry_and_worker_callable():
     engine = _pg_engine_or_skip()
+    require_redis_client(redis, settings.redis_url, decode_responses=True)
     from app.worker import analyze_job_task
 
     tag = uuid.uuid4().hex[:8]
@@ -445,6 +454,7 @@ def test_pg_g10_job_status_retry_and_worker_callable():
     job_can_id = str(uuid.uuid4())
     job_running_id = str(uuid.uuid4())
     now = datetime.now(timezone.utc)
+    primary_failed = False
 
     try:
         with Session(engine) as db:
@@ -452,8 +462,8 @@ def test_pg_g10_job_status_retry_and_worker_callable():
                 text(
                     """
                     INSERT INTO users (id, google_sub, email, full_name, sys_role, status)
-                    VALUES (:tid, :tg, :te, 'Teacher Retry', 'USER', 'ACTIVE'),
-                           (:sid, :sg, :se, 'Student Retry', 'USER', 'ACTIVE')
+                    VALUES (:tid, :tg, :te, 'Teacher Retry', 'TEACHER', 'ACTIVE'),
+                           (:sid, :sg, :se, 'Student Retry', 'STUDENT', 'ACTIVE')
                     """
                 ),
                 {
@@ -588,14 +598,21 @@ def test_pg_g10_job_status_retry_and_worker_callable():
                 {"cid": class_id},
             ).scalar()
             assert stm_count == 1
+    except Exception:
+        primary_failed = True
+        raise
     finally:
-        with Session(engine) as db:
-            db.execute(text("DELETE FROM learning_paths WHERE class_id = :cid"), {"cid": class_id})
-            db.execute(text("DELETE FROM ai_analysis_jobs WHERE class_id = :cid"), {"cid": class_id})
-            db.execute(text("DELETE FROM student_topic_mastery WHERE class_id = :cid"), {"cid": class_id})
-            db.execute(text("DELETE FROM classes WHERE id = :cid"), {"cid": class_id})
-            db.execute(text("DELETE FROM questions WHERE id = :q1"), {"q1": q1_id})
-            db.execute(text("DELETE FROM topics WHERE id = :t1"), {"t1": t1_id})
-            db.execute(text("DELETE FROM subjects WHERE id = :sid"), {"sid": subj_id})
-            db.execute(text("DELETE FROM users WHERE id IN (:t, :s)"), {"t": teacher_id, "s": student_id})
-            db.commit()
+        try:
+            with Session(engine) as db:
+                db.execute(text("DELETE FROM learning_paths WHERE class_id = :cid"), {"cid": class_id})
+                db.execute(text("DELETE FROM ai_analysis_jobs WHERE class_id = :cid"), {"cid": class_id})
+                db.execute(text("DELETE FROM student_topic_mastery WHERE class_id = :cid"), {"cid": class_id})
+                db.execute(text("DELETE FROM classes WHERE id = :cid"), {"cid": class_id})
+                db.execute(text("DELETE FROM questions WHERE id = :q1"), {"q1": q1_id})
+                db.execute(text("DELETE FROM topics WHERE id = :t1"), {"t1": t1_id})
+                db.execute(text("DELETE FROM subjects WHERE id = :sid"), {"sid": subj_id})
+                db.execute(text("DELETE FROM users WHERE id IN (:t, :s)"), {"t": teacher_id, "s": student_id})
+                db.commit()
+        except Exception:
+            if not primary_failed:
+                raise
