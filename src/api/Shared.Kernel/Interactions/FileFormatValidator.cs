@@ -193,6 +193,7 @@ public static class FileFormatValidator
 
         if (normAllowed.Count > 0 && !normAllowed.Contains(ext, StringComparer.OrdinalIgnoreCase))
         {
+            await storage.DeleteObjectAsync(objectKey, ct);
             throw new BadRequestException(
                 $"{errorPrefix}Định dạng tệp không hợp lệ. Chỉ chấp nhận: {string.Join(", ", normAllowed)}.",
                 ErrorCode.InvalidFileFormat);
@@ -200,6 +201,7 @@ public static class FileFormatValidator
 
         if (normAllowed.Count == 0 && !DefaultSafeExtensions.Contains(ext))
         {
+            await storage.DeleteObjectAsync(objectKey, ct);
             throw new BadRequestException(
                 $"{errorPrefix}Định dạng tệp không hợp lệ.",
                 ErrorCode.InvalidFileFormat);
@@ -210,6 +212,7 @@ public static class FileFormatValidator
             : DefaultMaxSubmissionBytes;
         if (meta.ContentLength <= 0 || meta.ContentLength > maxBytes)
         {
+            await storage.DeleteObjectAsync(objectKey, ct);
             throw new BadRequestException(
                 $"{errorPrefix}Dung lượng tệp vượt quá giới hạn {maxBytes / (1024 * 1024)} MB.",
                 ErrorCode.InvalidFileFormat);
@@ -218,6 +221,7 @@ public static class FileFormatValidator
         var header = await storage.ReadHeaderBytesAsync(objectKey, ct: ct);
         if (!HasValidMagicBytesForExtension(ext, header, meta.ContentType))
         {
+            await storage.DeleteObjectAsync(objectKey, ct);
             var suffix = normAllowed.Count > 0
                 ? $" Chỉ chấp nhận: {string.Join(", ", normAllowed)}."
                 : string.Empty;

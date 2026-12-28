@@ -26,7 +26,8 @@ function SubmissionFile({ submissionId, answerId, name, bytes, status }: {
     mutationFn: async () => {
       const query = answerId ? `?answerId=${answerId}` : '';
       const { url } = await apiFetch<{ url: string }>(`/api/v1/submissions/${submissionId}/download${query}`);
-      const response = await fetch(new URL(url, API_BASE_URL));
+      const targetUrl = url.startsWith('http') ? url : `${API_BASE_URL}${url}`;
+      const response = await fetch(targetUrl);
       if (!response.ok) throw new Error('Không thể tải tệp bài nộp.');
       const link = document.createElement('a');
       link.href = URL.createObjectURL(await response.blob());

@@ -24,11 +24,24 @@ public sealed partial class SensitiveDataRedactor : ILogEventEnricher, IDestruct
         "textanswer",
         "authorization",
         "cookie",
-        "set-cookie"
+        "set-cookie",
+        "password",
+        "signingkey",
+        "internaltoken",
+        "accesskeyid",
+        "secretaccesskey",
+        "r2_access_key_id",
+        "r2_secret_access_key",
+        "gemini_api_key",
+        "uploadurl",
+        "downloadurl",
+        "x-amz-signature",
+        "x-amz-credential",
+        "sig"
     };
 
     [GeneratedRegex(
-        "\"(?<key>correct_option_ids|correctOptionIds|accepted_answers|acceptedAnswers|selected_option_ids|selectedOptionIds|text_answer|textAnswer|authorization|cookie)\"\\s*:\\s*(?<val>\"(?:\\\\.|[^\"\\\\])*\"|\\[[^\\]]*\\]|null|\\d+|true|false)",
+        "\"(?<key>correct_option_ids|correctOptionIds|accepted_answers|acceptedAnswers|selected_option_ids|selectedOptionIds|text_answer|textAnswer|authorization|cookie|password|signingKey|internalToken|accessKeyId|secretAccessKey|uploadUrl|downloadUrl)\"\\s*:\\s*(?<val>\"(?:\\\\.|[^\"\\\\])*\"|\\[[^\\]]*\\]|null|\\d+|true|false)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SensitiveJsonFieldRegex();
 

@@ -585,6 +585,7 @@ def test_fastapi_endpoint_auth_validation_responses_and_zero_db(monkeypatch: pyt
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.live
 @pytest.mark.skipif(
     not os.getenv("GEMINI_API_KEY", "").strip(),
     reason="GEMINI_API_KEY not configured; Live Gemini test NOT RUN",

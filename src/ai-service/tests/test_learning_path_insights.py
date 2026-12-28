@@ -4,14 +4,17 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import create_engine, text
+import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.config import settings
 from app.llm_schemas import AiPathOutputSchema, PathStepSchema, WeaknessSchema
 from app.pipeline import build_structured_goal_summary, process_ai_job
+from integration_helpers import require_pg_engine
 
 
 def test_build_structured_goal_summary_preserves_strengths_weaknesses_and_step_groups():
@@ -42,8 +45,9 @@ def test_build_structured_goal_summary_preserves_strengths_weaknesses_and_step_g
     assert parsed["step_groups"] == {"t1": "ADD", "t2": "REINFORCE"}
 
 
+@pytest.mark.integration_pg
 def test_process_ai_job_persists_structured_goal_summary_in_postgres():
-    engine = create_engine(settings.database_url, pool_pre_ping=True)
+    engine = require_pg_engine(settings.database_url)
     tag = uuid.uuid4().hex[:8]
     teacher_id = str(uuid.uuid4())
     student_id = str(uuid.uuid4())
@@ -55,6 +59,7 @@ def test_process_ai_job_persists_structured_goal_summary_in_postgres():
     quiz_id = str(uuid.uuid4())
     job_id = str(uuid.uuid4())
     q_ids = [str(uuid.uuid4()) for _ in range(9)]
+    primary_failed = False
 
     try:
         with Session(engine) as db:
@@ -201,18 +206,25 @@ def test_process_ai_job_persists_structured_goal_summary_in_postgres():
             assert parsed["step_groups"].get(t_gap) == "ADD"
             assert parsed["step_groups"].get(t_shaky) == "REINFORCE"
             assert "HS Insights" not in raw_goal
+    except Exception:
+        primary_failed = True
+        raise
     finally:
-        with Session(engine) as db:
-            db.execute(text("DELETE FROM learning_paths WHERE class_id = :cid"), {"cid": cls_id})
-            db.execute(text("DELETE FROM ai_analysis_jobs WHERE class_id = :cid"), {"cid": cls_id})
-            db.execute(text("DELETE FROM student_topic_mastery WHERE class_id = :cid"), {"cid": cls_id})
-            db.execute(text("DELETE FROM classes WHERE id = :cid"), {"cid": cls_id})
-            for qid in q_ids:
-                db.execute(text("DELETE FROM questions WHERE id = :qid"), {"qid": qid})
-            db.execute(
-                text("DELETE FROM topics WHERE id IN (:a, :b, :c)"),
-                {"a": t_strong, "b": t_gap, "c": t_shaky},
-            )
-            db.execute(text("DELETE FROM subjects WHERE id = :sid"), {"sid": subj_id})
-            db.execute(text("DELETE FROM users WHERE id IN (:t, :s)"), {"t": teacher_id, "s": student_id})
-            db.commit()
+        try:
+            with Session(engine) as db:
+                db.execute(text("DELETE FROM learning_paths WHERE class_id = :cid"), {"cid": cls_id})
+                db.execute(text("DELETE FROM ai_analysis_jobs WHERE class_id = :cid"), {"cid": cls_id})
+                db.execute(text("DELETE FROM student_topic_mastery WHERE class_id = :cid"), {"cid": cls_id})
+                db.execute(text("DELETE FROM classes WHERE id = :cid"), {"cid": cls_id})
+                for qid in q_ids:
+                    db.execute(text("DELETE FROM questions WHERE id = :qid"), {"qid": qid})
+                db.execute(
+                    text("DELETE FROM topics WHERE id IN (:a, :b, :c)"),
+                    {"a": t_strong, "b": t_gap, "c": t_shaky},
+                )
+                db.execute(text("DELETE FROM subjects WHERE id = :sid"), {"sid": subj_id})
+                db.execute(text("DELETE FROM users WHERE id IN (:t, :s)"), {"t": teacher_id, "s": student_id})
+                db.commit()
+        except Exception:
+            if not primary_failed:
+                raise

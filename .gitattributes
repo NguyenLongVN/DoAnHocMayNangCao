@@ -1,0 +1,16 @@
+# Linux deployment files
+*.sh text eol=lf
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
+.dockerignore text eol=lf
+Jenkinsfile text eol=lf
+
+# Infrastructure configuration
+*.yml text eol=lf
+*.yaml text eol=lf
+*.conf text eol=lf
+*.conf.template text eol=lf
+
+# Environment templates
+.env.example text eol=lf
+.env.production.example text eol=lf

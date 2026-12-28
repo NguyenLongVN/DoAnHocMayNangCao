@@ -2,4 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Shared.Kernel\Shared.Kernel.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" Version="3.7.415.1" />
+  </ItemGroup>
 </Project>

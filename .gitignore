@@ -2,6 +2,15 @@
 .env
 .env.local
 .env.*.local
+.env.production
+.env.production.*
+!.env.example
+!.env.production.example
+
+# Production backups & release artifacts
+backups/
+releases/
+*.sql.gz
 
 # Large raw datasets (Phase 5 ASSISTments CSV & Junyi Parquet ~4.57 GB)
 datasets/
@@ -38,6 +47,10 @@ Thumbs.db
 # Documentation policy
 *.md
 !/README.md
+!/docs/deployment/README.md
+!/docs/deployment/DEPLOYMENT_GUIDE.md
+!/docs/deployment/OPERATIONS_RUNBOOK.md
+!/docs/deployment/PRODUCTION_READINESS_REPORT.md
 
 # Generated TypeScript incremental build metadata
 *.tsbuildinfo
