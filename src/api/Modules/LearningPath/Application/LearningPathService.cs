@@ -55,11 +55,20 @@ internal sealed class LearningPathService(
             new { PathId = path.Id },
             cancellationToken: ct))).ToList();
 
+        var stepGroups = ParseStepGroups(path.GoalSummary);
+        var masteryByTopic = (await db.StudentTopicMasteries.AsNoTracking()
+            .Where(m => m.ClassId == classId && m.StudentId == studentId)
+            .Select(m => new { m.TopicId, m.MasteryScore, m.ConfidenceLevel })
+            .ToListAsync(ct))
+            .ToDictionary(m => m.TopicId, m => (m.MasteryScore, m.ConfidenceLevel));
+
         foreach (IDictionary<string, object?> item in items)
         {
             var type = (string)item["itemType"]!;
+            var topicId = (Guid)item["topicId"]!;
             item["estimatedMinutes"] = StudentHubService.EstimateMinutes(type, "");
             item["practiceConfig"] = type == "PRACTICE_QUIZ" ? new { targetQuizId = item["target_quiz_id"] } : null;
+            item["pedagogicalGroup"] = ResolvePedagogicalGroup(topicId, stepGroups, masteryByTopic);
         }
         return new { path, items };
     }
@@ -259,22 +268,23 @@ internal sealed class LearningPathService(
             "SELECT id, name FROM topics WHERE id = ANY(@Ids)",
             new { Ids = items.Select(i => i.TopicId).Distinct().ToArray() }, cancellationToken: ct)))
             .ToDictionary(t => t.Id, t => t.Name);
-        var students = paths.Where(path => path.Status == "DRAFT").Select(path => path.StudentId).Distinct().ToArray();
-        var current = (await db.StudentTopicMasteries.AsNoTracking()
-            .Where(m => m.ClassId == classId && students.Contains(m.StudentId))
-            .Select(m => new { m.StudentId, m.TopicId, m.MasteryScore }).ToListAsync(ct))
-            .ToDictionary(m => (m.StudentId, m.TopicId), m => m.MasteryScore);
+        var allStudentIds = paths.Select(path => path.StudentId).Distinct().ToArray();
+        var currentMasteries = (await db.StudentTopicMasteries.AsNoTracking()
+            .Where(m => m.ClassId == classId && allStudentIds.Contains(m.StudentId))
+            .Select(m => new { m.StudentId, m.TopicId, m.MasteryScore, m.ConfidenceLevel }).ToListAsync(ct))
+            .ToDictionary(m => (m.StudentId, m.TopicId), m => (m.MasteryScore, m.ConfidenceLevel));
         decimal Drift(LearningPathEntity path)
         {
             if (path.Status != "DRAFT" || string.IsNullOrWhiteSpace(path.MasterySnapshot)) return 0;
             var snapshot = JsonSerializer.Deserialize<Dictionary<Guid, decimal>>(path.MasterySnapshot) ?? [];
-            return snapshot.Select(pair => current.TryGetValue((path.StudentId, pair.Key), out var score)
-                ? Math.Abs(score - pair.Value) : 0m).DefaultIfEmpty().Max();
+            return snapshot.Select(pair => currentMasteries.TryGetValue((path.StudentId, pair.Key), out var m)
+                ? Math.Abs(m.MasteryScore - pair.Value) : 0m).DefaultIfEmpty().Max();
         }
         var byPath = items.ToLookup(i => i.LearningPathId);
         return paths.Select(p =>
         {
             var drift = Drift(p);
+            var stepGroups = ParseStepGroups(p.GoalSummary);
             return (object)new
             {
                 isStale = drift > 0.05m, masteryDrift = drift,
@@ -286,7 +296,11 @@ internal sealed class LearningPathService(
                     i.TargetMaterialId, i.TargetQuizId, position = i.PriorityOrder, title = names.GetValueOrDefault(i.TopicId),
                     materialIds = i.TargetMaterialId is Guid id ? new[] { id } : Array.Empty<Guid>(),
                     practiceConfig = i.ItemType == "PRACTICE_QUIZ" ? new { i.TargetQuizId } : null,
-                    estimatedMinutes = StudentHubService.EstimateMinutes(i.ItemType, "")
+                    estimatedMinutes = StudentHubService.EstimateMinutes(i.ItemType, ""),
+                    pedagogicalGroup = ResolvePedagogicalGroup(
+                        i.TopicId,
+                        stepGroups,
+                        currentMasteries.TryGetValue((p.StudentId, i.TopicId), out var m) ? m : ((decimal, decimal)?)null)
                 })
             };
         }).ToList();
@@ -302,7 +316,7 @@ internal sealed class LearningPathService(
 
         db.Entry(path).Property(x => x.RowVersion).OriginalValue = req.RowVersion;
         path.Title = req.Title.Trim();
-        path.GoalSummary = req.GoalSummary?.Trim();
+        path.GoalSummary = MergeGoalSummaryPreservingInsights(path.GoalSummary, req.GoalSummary);
         path.Source = "TEACHER_EDITED";
 
         path.UpdatedAt = DateTimeOffset.UtcNow;
@@ -395,5 +409,104 @@ internal sealed class LearningPathService(
         await db.SaveChangesAsync(ct);
         await auditLogger.LogAsync(teacherId, "LEARNING_PATH_REJECTED", "LEARNING_PATH", pathId.ToString(), ct: ct);
         return path;
+    }
+
+    private static Dictionary<string, string> ParseStepGroups(string? rawGoalSummary)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(rawGoalSummary))
+            return result;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(rawGoalSummary);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("step_groups", out var groupsEl) &&
+                groupsEl.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in groupsEl.EnumerateObject())
+                {
+                    if (prop.Value.ValueKind == JsonValueKind.String)
+                    {
+                        var val = prop.Value.GetString()?.Trim().ToUpperInvariant();
+                        if (val is "ADD" or "REINFORCE")
+                            result[prop.Name] = val;
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Plain text goal_summary
+        }
+        return result;
+    }
+
+    private static string ResolvePedagogicalGroup(
+        Guid topicId,
+        Dictionary<string, string> stepGroups,
+        Dictionary<Guid, (decimal MasteryScore, decimal ConfidenceLevel)> masteryByTopic)
+    {
+        var mastery = masteryByTopic.TryGetValue(topicId, out var m) ? m : ((decimal, decimal)?)null;
+        return ResolvePedagogicalGroup(topicId, stepGroups, mastery);
+    }
+
+    private static string ResolvePedagogicalGroup(
+        Guid topicId,
+        Dictionary<string, string> stepGroups,
+        (decimal MasteryScore, decimal ConfidenceLevel)? mastery)
+    {
+        if (stepGroups.TryGetValue(topicId.ToString(), out var explicitGroup))
+            return explicitGroup;
+
+        if (mastery.HasValue && MasteryRules.Classify(mastery.Value.MasteryScore, mastery.Value.ConfidenceLevel) == "GAP")
+            return "ADD";
+
+        return "REINFORCE";
+    }
+
+    private static string? MergeGoalSummaryPreservingInsights(string? existingRaw, string? incomingRaw)
+    {
+        var trimmedIncoming = incomingRaw?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedIncoming))
+            return null;
+
+        // If caller explicitly sends structured JSON with a "summary" field, store it directly.
+        if (trimmedIncoming.StartsWith('{'))
+        {
+            try
+            {
+                using var incomingDoc = JsonDocument.Parse(trimmedIncoming);
+                if (incomingDoc.RootElement.ValueKind == JsonValueKind.Object &&
+                    incomingDoc.RootElement.TryGetProperty("summary", out _))
+                {
+                    return trimmedIncoming;
+                }
+            }
+            catch (JsonException)
+            {
+                // Treat as plain text
+            }
+        }
+
+        // Preserve existing strengths / weaknesses / step_groups when teacher edits summary text.
+        if (!string.IsNullOrWhiteSpace(existingRaw) && existingRaw.TrimStart().StartsWith('{'))
+        {
+            try
+            {
+                var node = System.Text.Json.Nodes.JsonNode.Parse(existingRaw)?.AsObject();
+                if (node is not null && node.ContainsKey("summary"))
+                {
+                    node["summary"] = trimmedIncoming;
+                    return node.ToJsonString();
+                }
+            }
+            catch (JsonException)
+            {
+                // Existing goal_summary was plain text
+            }
+        }
+
+        return trimmedIncoming;
     }
 }
