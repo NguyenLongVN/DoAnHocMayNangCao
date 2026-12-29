@@ -15,7 +15,7 @@ import { StudentSchedulePage } from '../pages/StudentSchedulePage';
 
 const teacher = { id: 't', email: 'teacher@example.com', fullName: 'Lan', sysRole: 'TEACHER', status: 'ACTIVE' } as const;
 const cls = { id: 'c', subjectId: 's', ownerTeacherId: 't', name: 'Toán 11', status: 'ACTIVE',
-  settings: '{}', joinCode: 'ABC123', joinCodeExpiresAt: '2026-10-23T17:05:00Z' };
+  settings: '{}', joinCode: 'ABC123', joinCodeExpiresAt: null };
 
 function show(url: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -73,7 +73,6 @@ it.each([
 });
 
 it.each([
-  ['/classes/c?tab=members', 'Đổi mã lớp', 'Tạo mã mới', '/api/v1/classes/c/join-code/rotate', 'POST'],
   ['/classes/c?tab=assignments', 'Xóa', 'Xóa bài tập', '/api/v1/assignments/a', 'DELETE'],
   ['/quizzes/q/manage', 'Đóng bài kiểm tra sớm', 'Đóng đề ngay', '/api/v1/quizzes/q/close', 'POST'],
 ])('only calls the API after confirmation at %s', async (url, action, confirm, endpoint, method) => {
@@ -90,7 +89,6 @@ it.each([
   });
   show(url);
   const trigger = await screen.findByRole('button', { name: action });
-  if (action === 'Đổi mã lớp') expect(screen.getByText(/24\/10\/2026 00:05/)).toBeInTheDocument();
   trigger.focus();
   fireEvent.click(trigger);
   expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
@@ -102,6 +100,38 @@ it.each([
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: confirm }));
   await waitFor(() => expect(load).toHaveBeenCalledWith(endpoint, { method }));
   expect(load.mock.calls.filter(([path]) => path === endpoint)).toHaveLength(1);
+});
+
+it('opens ChangeClassCodeModal, hides external copy button, and calls rotate API without custom input', async () => {
+  const load = vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
+    if (path === '/api/v1/classes/c') return cls;
+    if (path === '/api/v1/classes/c/join-code/rotate') return { ...cls, joinCode: 'RND999AA' };
+    return [];
+  });
+  show('/classes/c?tab=members');
+  const trigger = await screen.findByRole('button', { name: 'Đổi mã lớp' });
+  expect(screen.queryByRole('button', { name: 'Sao chép mã lớp' })).toBeNull();
+  expect(screen.queryByText(/hết hạn lúc/i)).toBeNull();
+  trigger.focus();
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toContainElement(document.activeElement as HTMLElement);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(trigger).toHaveFocus();
+  expect(load.mock.calls.some(([path]) => path === '/api/v1/classes/c/join-code/rotate')).toBe(false);
+
+  fireEvent.click(trigger);
+  const dlg = screen.getByRole('dialog');
+  expect(within(dlg).queryByRole('textbox')).toBeNull();
+  fireEvent.click(within(dlg).getByRole('button', { name: 'Đổi mã lớp' }));
+  await waitFor(() =>
+    expect(load).toHaveBeenCalledWith('/api/v1/classes/c/join-code/rotate', {
+      method: 'POST',
+    }),
+  );
+  expect(within(dlg).getByTestId('new-class-code')).toHaveTextContent('RND999AA');
+  expect(load.mock.calls.filter(([path]) => path === '/api/v1/classes/c/join-code/rotate')).toHaveLength(1);
 });
 
 it('navigates to the exact material, focuses and highlights it after the list arrives', async () => {
@@ -126,6 +156,22 @@ it('navigates to the exact material, focuses and highlights it after the list ar
   expect(highlight).toHaveFocus();
   expect(highlight).toHaveTextContent('Học liệu trong lộ trình');
   expect(screen.getByText('Học liệu m1').closest('[aria-current="true"]')).toBeNull();
+});
+
+it('shows expired join code badge and disables join code button without external copy button when ARCHIVED', async () => {
+  vi.spyOn(api, 'apiFetch').mockImplementation(async path => {
+    if (path === '/api/v1/classes/c') return { ...cls, status: 'ARCHIVED' };
+    return [];
+  });
+  show('/classes/c?tab=members');
+  expect(await screen.findByText('Mã đã hết hạn (Lớp đã lưu trữ)')).toBeInTheDocument();
+  expect(screen.getByText('Khôi phục lớp để kích hoạt lại mã lớp')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Sao chép mã lớp' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Đổi mã lớp' })).toBeDisabled();
+  expect(screen.queryByText(/hết hạn lúc/i)).toBeNull();
+  expect(
+    formatUserFriendlyError('CLASS_ARCHIVED', 'Mã lớp đã hết hạn vì lớp học đang ở trạng thái lưu trữ.', 400),
+  ).toBe('Mã lớp đã hết hạn vì lớp học đang ở trạng thái lưu trữ.');
 });
 
 it('defaults to the agenda below xl', async () => {

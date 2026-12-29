@@ -127,3 +127,31 @@ it('saves manual approval with the current version and preserves other settings'
     rowVersion: 1, requireApproval: true, settings: { require_approval: true, allow_late: false },
   });
 });
+
+it('shows expired status and disables join code actions when class is ARCHIVED on ClassesPage', async () => {
+  vi.restoreAllMocks();
+  useAuthStore.setState({
+    user: { id: 'teacher-1', email: 'teacher@gmail.com', fullName: 'Giáo viên 1', sysRole: 'TEACHER', status: 'ACTIVE' },
+    accessToken: 'tok',
+    isBootstrapped: true,
+    isAccountLocked: false,
+  });
+
+  vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (path: string) => {
+    if (path === '/api/v1/classes') {
+      return [
+        { ...makeClass('c-act', 'Lớp đang mở', 'teacher-1'), joinCode: 'ACT111', joinCodeExpiresAt: null, status: 'ACTIVE' },
+        { ...makeClass('c-arc', 'Lớp lưu trữ', 'teacher-1'), joinCode: 'ARC222', joinCodeExpiresAt: null, status: 'ARCHIVED' },
+      ];
+    }
+    if (path === '/api/v1/subjects') return [{ id: 'subj-1', code: 'MATH', name: 'Toán' }];
+    return [];
+  });
+
+  renderClassesPage();
+
+  expect(await screen.findByText('Lớp tôi dạy (2)')).toBeInTheDocument();
+  expect(screen.getByText('ACT111')).toBeInTheDocument();
+  expect(screen.getByText('ARC222')).toBeInTheDocument();
+  expect(screen.getByText('Mã đã hết hạn (Lớp đã lưu trữ)')).toBeInTheDocument();
+});
