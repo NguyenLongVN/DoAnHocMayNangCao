@@ -6,14 +6,18 @@ pipeline {
     parameters {
         choice(
             name: 'DEPLOY_MODE',
-            choices: ['MANUAL_HANDOVER', 'AUTO_SSH'],
-            description: 'MANUAL_HANDOVER archives verified release-manifest.env for manual VPS pull-only deploy; AUTO_SSH runs automated forced-command SSH deploy (<SHA12> + stdin manifest) after all CI, Trivy, GHCR push, and remote digest gates pass.'
+            choices: ['AUTO_SSH', 'MANUAL_HANDOVER'],
+            description: 'AUTO_SSH (default) runs automated forced-command SSH deploy (<SHA12> + stdin manifest) after all CI, Trivy, GHCR push, and remote digest gates pass; MANUAL_HANDOVER archives verified release-manifest.env for manual VPS pull-only deploy.'
         )
         booleanParam(
             name: 'ALLOW_UNSCANNED_RELEASE',
             defaultValue: false,
             description: 'Only set true for an explicit emergency bypass when Trivy is unavailable in MANUAL_HANDOVER; always forbidden for AUTO_SSH.'
         )
+    }
+
+    triggers {
+        pollSCM('H/5 * * * *')
     }
 
     options {
@@ -35,6 +39,10 @@ pipeline {
         stage('Checkout & Source Validation') {
             steps {
                 checkout scm
+                sh '''#!/usr/bin/env bash
+                    set -euo pipefail
+                    rm -f release-manifest.env release-manifest.env.tmp
+                '''
                 script {
                     def fullSha = sh(
                         script: '#!/usr/bin/env bash\nset -euo pipefail\ngit rev-parse HEAD',
@@ -532,6 +540,12 @@ PY
     post {
         failure {
             echo "Pipeline failed or blocked for tag ${env.IMAGE_TAG ?: 'UNRESOLVED'}. Never auto-rollback DB; verify schema backward compatibility before running rollback_vps.sh."
+        }
+        cleanup {
+            sh '''#!/usr/bin/env bash
+                set -euo pipefail
+                rm -f release-manifest.env release-manifest.env.tmp
+            '''
         }
     }
 }
