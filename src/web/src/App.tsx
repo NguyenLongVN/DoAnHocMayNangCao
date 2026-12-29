@@ -14,6 +14,7 @@ import { LockedAccountPage } from './pages/LockedAccountPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ClassesPage } from './pages/ClassesPage';
 
+const LandingPage = lazy(() => import('./pages/LandingPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage').then(m => ({ default: m.AdminPage })));
 const QuestionBankPage = lazy(() => import('./pages/QuestionBankPage').then(m => ({ default: m.QuestionBankPage })));
 const QuestionDetailPage = lazy(() => import('./pages/QuestionDetailPage').then(m => ({ default: m.QuestionDetailPage })));
@@ -145,8 +146,35 @@ function TeacherOrAdminGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function HomeRoute() {
+  const { user, isBootstrapped, isAccountLocked } = useAuthStore();
+
+  if (!isBootstrapped) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F8F9FC] text-sm text-[#475569] dark:bg-[#0B0F14] dark:text-[#CBD5E1]">
+        Đang khôi phục phiên đăng nhập…
+      </div>
+    );
+  }
+
+  if (isAccountLocked) {
+    return <Navigate to="/account-locked" replace />;
+  }
+
+  if (user) {
+    return <Navigate to="/classes" replace />;
+  }
+
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#F8F9FC] dark:bg-[#0B0F14]" />}>
+      <LandingPage />
+    </Suspense>
+  );
+}
+
 const PUBLIC_AUTH_PATHS = new Set([
   '/login',
+  '/register',
   '/forgot-password',
   '/reset-password',
   '/account-locked',
@@ -173,9 +201,11 @@ export function App() {
         <SessionBootstrap />
         <ErrorBoundary>
           <Routes>
+          <Route path="/" element={<HomeRoute />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<LoginPage initialMode="register" />} />
           <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
           <Route path="/account-locked" element={<LockedAccountPage />} />
 
@@ -184,7 +214,6 @@ export function App() {
           </Route>
 
           <Route element={<ProtectedShell />}>
-            <Route path="/" element={<Navigate to="/classes" replace />} />
             <Route path="/classes" element={<ClassesPage />} />
             <Route path="/classes/:classId" element={<ClassDetailPage />} />
             <Route path="/classes/:classId/quizzes/new" element={<TeacherOrAdminGuard><QuizBuilderPage /></TeacherOrAdminGuard>} />
