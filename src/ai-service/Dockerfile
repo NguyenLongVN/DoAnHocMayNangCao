@@ -1,13 +1,16 @@
 # SmartClass AI Service (FastAPI + Celery Worker shared image)
-FROM python:3.11-slim
+FROM python:3.11-alpine3.24
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
+RUN apk upgrade --no-cache
+
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y setuptools wheel
 
 COPY app ./app
 
