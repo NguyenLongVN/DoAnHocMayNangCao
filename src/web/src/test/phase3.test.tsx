@@ -153,3 +153,38 @@ it('filters audit entries by Vietnamese labels and formats both timestamps in Vi
   await waitFor(() => expect(load).toHaveBeenCalledWith(expect.stringContaining('action=ATTEMPT_REOPENED')));
   expect(await screen.findByText('31/12/2026 23:55')).toBeInTheDocument();
 });
+
+it('lets Admin switch a registered user role between Student and Teacher after confirmation', async () => {
+  useAuthStore.setState({ user: { id: 'admin-1', email: 'admin@gmail.com', fullName: 'Quản trị', sysRole: 'ADMIN', status: 'ACTIVE' } });
+  const fetchSpy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path, init) => {
+    if (path.startsWith('/api/v1/admin/users?')) {
+      return {
+        items: [
+          { id: 'admin-1', email: 'admin@gmail.com', fullName: 'Quản trị', sysRole: 'ADMIN', status: 'ACTIVE' },
+          { id: 'stu-1', email: 'hs1@gmail.com', fullName: 'Học Sinh 1', sysRole: 'STUDENT', status: 'ACTIVE' },
+        ],
+        total: 2,
+      };
+    }
+    if (path === '/api/v1/admin/users/stu-1/role' && init?.method === 'PATCH') {
+      return { id: 'stu-1', email: 'hs1@gmail.com', fullName: 'Học Sinh 1', sysRole: 'TEACHER', status: 'ACTIVE' };
+    }
+    return {};
+  });
+
+  show('/admin');
+  const switchBtn = await screen.findByRole('button', { name: 'Chuyển Giáo viên' });
+  fireEvent.click(switchBtn);
+  expect(screen.getByText('Đổi vai trò sang Giáo viên?')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận đổi vai trò' }));
+  await waitFor(() =>
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/v1/admin/users/stu-1/role',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: JSON.stringify({ role: 'TEACHER' }),
+      }),
+    ),
+  );
+});

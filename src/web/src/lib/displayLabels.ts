@@ -82,6 +82,7 @@ const MATERIAL_TYPE_LABELS: Record<string, string> = {
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   USER_STATUS_LOCKED: 'Khóa tài khoản',
   USER_STATUS_ACTIVE: 'Mở khóa tài khoản',
+  USER_ROLE_CHANGED: 'Đổi vai trò tài khoản',
   USER_LOGIN_GOOGLE: 'Đăng nhập bằng Google',
   TOKEN_REUSE_DETECTED: 'Phát hiện sử dụng lại mã phiên',
   AI_CONFIG_UPDATED: 'Cập nhật cấu hình AI',

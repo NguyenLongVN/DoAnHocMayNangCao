@@ -328,4 +328,55 @@ public sealed class GoogleOAuthPhase2Tests(TestWebAppFactory factory) : IClassFi
         Assert.Equal(HttpStatusCode.Unauthorized, afterExpire.StatusCode);
         Assert.Equal("INVALID_OAUTH_STATE", (await afterExpire.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
     }
+
+    [Fact]
+    public async Task AdminCanSwitchUserRole_BetweenStudentAndTeacher_RevokingOldSessionsAndRejectingInvalidTargets()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..10];
+        var (adminClient, adminId, _, _) = await factory.CreateAuthenticatedClientAsync($"admin_role_{tag}@gmail.com", "ADMIN");
+        var (userClient, userId, _, refreshCookie) = await factory.CreateAuthenticatedClientAsync($"switch_{tag}@gmail.com", "STUDENT");
+
+        // Non-admin cannot change roles
+        var forbiddenRes = await userClient.PatchAsJsonAsync($"/api/v1/admin/users/{userId}/role", new { role = "TEACHER" });
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenRes.StatusCode);
+
+        // Admin cannot change own role or escalate anyone to ADMIN
+        var selfChange = await adminClient.PatchAsJsonAsync($"/api/v1/admin/users/{adminId}/role", new { role = "STUDENT" });
+        Assert.Equal(HttpStatusCode.BadRequest, selfChange.StatusCode);
+        var toAdmin = await adminClient.PatchAsJsonAsync($"/api/v1/admin/users/{userId}/role", new { role = "ADMIN" });
+        Assert.Equal(HttpStatusCode.BadRequest, toAdmin.StatusCode);
+
+        // Switch STUDENT -> TEACHER
+        var promoteRes = await adminClient.PatchAsJsonAsync($"/api/v1/admin/users/{userId}/role", new { role = "TEACHER" });
+        Assert.Equal(HttpStatusCode.OK, promoteRes.StatusCode);
+        var promoted = await promoteRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("TEACHER", promoted.GetProperty("sysRole").GetString());
+
+        // Old STUDENT JWT & refresh token are invalidated immediately
+        var staleJwtRes = await userClient.GetAsync("/api/v1/users/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, staleJwtRes.StatusCode);
+
+        if (!string.IsNullOrEmpty(refreshCookie))
+        {
+            var rawRefresh = refreshCookie.Split(';', 2)[0]["refresh_token=".Length..];
+            var refreshReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/refresh");
+            refreshReq.Headers.Add("X-Refresh-Token", rawRefresh);
+            var staleRefresh = await factory.CreateClient().SendAsync(refreshReq);
+            Assert.Equal(HttpStatusCode.Unauthorized, staleRefresh.StatusCode);
+        }
+
+        // Re-login gets TEACHER JWT and can create class
+        var (reAuthedTeacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"switch_{tag}@gmail.com");
+        var createClassRes = await reAuthedTeacher.PostAsJsonAsync("/api/v1/classes", new
+        {
+            subjectId = SubjectConfiguration.MathSubjectId,
+            name = $"Lớp sau chuyển role {tag}"
+        });
+        Assert.Equal(HttpStatusCode.Created, createClassRes.StatusCode);
+
+        // Audit log records USER_ROLE_CHANGED
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AuthDbContext>();
+        Assert.True(await db.AuditLogs.AnyAsync(a => a.ActorUserId == adminId && a.Action == "USER_ROLE_CHANGED" && a.TargetId == userId.ToString()));
+    }
 }

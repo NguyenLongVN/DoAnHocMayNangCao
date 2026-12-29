@@ -135,23 +135,42 @@ try
                         return;
 
                     var redisMux = ctx.HttpContext.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+                    var tokenRole = ctx.Principal?.FindFirstValue("sys_role");
                     var isLocked = false;
+                    var roleMismatch = false;
                     try
                     {
-                        isLocked = await redisMux.GetDatabase().KeyExistsAsync($"user:locked:{uid}");
+                        var redisDb = redisMux.GetDatabase();
+                        isLocked = await redisDb.KeyExistsAsync($"user:locked:{uid}");
+                        if (!isLocked)
+                        {
+                            var expectedRole = await redisDb.StringGetAsync($"user:role:{uid}");
+                            if (!expectedRole.IsNullOrEmpty &&
+                                !string.Equals(expectedRole.ToString(), tokenRole, StringComparison.OrdinalIgnoreCase))
+                            {
+                                roleMismatch = true;
+                            }
+                        }
                     }
                     catch (RedisException)
                     {
                         var cfg = ctx.HttpContext.RequestServices.GetRequiredService<IConfiguration>();
                         await using var conn = new NpgsqlConnection(cfg.GetConnectionString("DefaultConnection"));
-                        var status = await conn.ExecuteScalarAsync<string?>(
-                            "SELECT status FROM users WHERE id = @Id;", new { Id = uid });
-                        isLocked = status == "LOCKED";
+                        var row = await conn.QuerySingleOrDefaultAsync<(string Status, string SysRole)>(
+                            "SELECT status AS Status, sys_role AS SysRole FROM users WHERE id = @Id;", new { Id = uid });
+                        isLocked = row.Status == "LOCKED";
+                        roleMismatch = !string.IsNullOrEmpty(row.SysRole) &&
+                                       !string.Equals(row.SysRole, tokenRole, StringComparison.OrdinalIgnoreCase);
                     }
 
                     if (isLocked)
                     {
                         throw new ForbiddenException("Your account has been locked.", ErrorCode.AccountLocked);
+                    }
+
+                    if (roleMismatch)
+                    {
+                        ctx.Fail("User role has changed; please sign in again.");
                     }
                 }
             };

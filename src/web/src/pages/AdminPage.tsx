@@ -47,6 +47,7 @@ function summarize(raw: unknown) {
     id: 'Mã định danh', userId: 'Người dùng', temperature: 'Độ sáng tạo của AI',
     title: 'Tiêu đề', assignment: 'Bài tập', score: 'Điểm', subject: 'Môn', student: 'Học sinh',
     oldPoints: 'Điểm cũ', newPoints: 'Điểm mới', oldStatus: 'Trạng thái cũ', newStatus: 'Trạng thái mới',
+    oldRole: 'Vai trò cũ', newRole: 'Vai trò mới',
     reason: 'Lý do', decision: 'Quyết định', enabled: 'Bật AI', model: 'Mô hình', defaultDailyQuota: 'Hạn mức',
     ai_auto_approve: 'Tự duyệt', mastery_gap_threshold: 'Ngưỡng cần củng cố', mastery_strong_threshold: 'Ngưỡng thành thạo',
     classId: 'Lớp', studentId: 'Học sinh', attemptId: 'Lượt thi', newViolationScore: 'Điểm vi phạm mới', name: 'Tên',
@@ -59,6 +60,7 @@ function summarize(raw: unknown) {
         const name = key[0]?.toLowerCase() + key.slice(1);
         const text = name === 'newDeadline' ? formatVietnamDateTime(String(val)) :
           val === 'VALID' ? 'Hợp lệ' : val === 'VOID' ? 'Đã hủy' : val === 'demo_seed' ? 'Dữ liệu mẫu' :
+          name.endsWith('Role') ? formatRoleLabel(String(val)) :
           name.endsWith('Status') ? formatStatusLabel(String(val)) : typeof val === 'boolean' ? val ? 'Có' : 'Không' : typeof val === 'object' ? JSON.stringify(val) : String(val);
         const shortText = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(text) ? `${text.slice(0, 8)}…` : text;
         return (labels[name] ?? name) + ' · ' + shortText;
@@ -74,6 +76,7 @@ export function AdminPage() {
   const [tab, setTab] = useState<'users' | 'ai' | 'audit' | 'subjects'>('users');
   const [auditPage, setAuditPage] = useState(1);
   const [confirmTarget, setConfirmTarget] = useState<AuthUser | null>(null);
+  const [confirmRoleTarget, setConfirmRoleTarget] = useState<{ user: AuthUser; targetRole: 'STUDENT' | 'TEACHER' } | null>(null);
 
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('');
@@ -139,6 +142,30 @@ export function AdminPage() {
         tone: 'error',
         title: 'Thao tác thất bại',
         description: isApiError(err) ? err.message : 'Không thể đổi trạng thái người dùng.',
+      });
+    },
+  });
+
+  const roleMut = useMutation({
+    mutationFn: ({ id, role }: { id: string; role: 'STUDENT' | 'TEACHER' }) =>
+      apiFetch<AuthUser>(`/api/v1/admin/users/${id}/role`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role }),
+      }),
+    onSuccess: (updated) => {
+      pushToast({
+        tone: 'success',
+        title: `Đã chuyển sang ${formatRoleLabel(updated.sysRole)}`,
+        description: updated.email,
+      });
+      setConfirmRoleTarget(null);
+      void qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+    },
+    onError: (err) => {
+      pushToast({
+        tone: 'error',
+        title: 'Đổi vai trò thất bại',
+        description: isApiError(err) ? err.message : 'Không thể đổi vai trò người dùng.',
       });
     },
   });
@@ -275,13 +302,29 @@ export function AdminPage() {
                   u.id === currentUser?.id ? (
                     <span className="text-xs text-[#64748B]">Tài khoản hiện tại</span>
                   ) : (
-                    <Button
-                      size="sm"
-                      variant={u.status === 'ACTIVE' ? 'danger' : 'secondary'}
-                      onClick={() => setConfirmTarget(u)}
-                    >
-                      {u.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}
-                    </Button>
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      {u.sysRole !== 'ADMIN' && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            setConfirmRoleTarget({
+                              user: u,
+                              targetRole: u.sysRole === 'TEACHER' ? 'STUDENT' : 'TEACHER',
+                            })
+                          }
+                        >
+                          {u.sysRole === 'TEACHER' ? 'Chuyển Học sinh' : 'Chuyển Giáo viên'}
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant={u.status === 'ACTIVE' ? 'danger' : 'secondary'}
+                        onClick={() => setConfirmTarget(u)}
+                      >
+                        {u.status === 'ACTIVE' ? 'Khóa' : 'Mở khóa'}
+                      </Button>
+                    </div>
                   ),
               },
             ]}
@@ -419,6 +462,22 @@ export function AdminPage() {
           statusMut.mutate({
             id: confirmTarget.id,
             status: confirmTarget.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE',
+          });
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmRoleTarget)}
+        onClose={() => setConfirmRoleTarget(null)}
+        title={`Đổi vai trò sang ${confirmRoleTarget?.targetRole === 'TEACHER' ? 'Giáo viên' : 'Học sinh'}?`}
+        description={`Xác nhận chuyển tài khoản ${confirmRoleTarget?.user.email ?? ''} sang vai trò ${confirmRoleTarget?.targetRole === 'TEACHER' ? 'Giáo viên' : 'Học sinh'}. Các phiên đăng nhập cũ sẽ kết thúc để áp dụng quyền mới.`}
+        confirmLabel="Xác nhận đổi vai trò"
+        loading={roleMut.isPending}
+        onConfirm={() => {
+          if (!confirmRoleTarget) return;
+          roleMut.mutate({
+            id: confirmRoleTarget.user.id,
+            role: confirmRoleTarget.targetRole,
           });
         }}
       />

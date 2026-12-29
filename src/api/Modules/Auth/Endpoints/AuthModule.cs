@@ -27,6 +27,7 @@ public sealed record CancelGoogleRegistrationRequest(string? RegistrationToken);
 public sealed record DevLoginRequest(string Email, string? FullName, string? SysRole, string? GoogleSub);
 public sealed record UpdateProfileRequest(string FullName, string? AvatarUrl, string? Email = null, string? GoogleSub = null, string? SysRole = null);
 public sealed record UpdateUserStatusRequest(string Status);
+public sealed record UpdateUserRoleRequest(string Role);
 public static class AuthModule
 {
     private const string RefreshCookieName = "refresh_token";
@@ -428,6 +429,62 @@ public static class AuthModule
                 http.Connection.RemoteIpAddress,
                 http.Request.Headers.UserAgent.ToString(),
                 new { oldStatus, newStatus = status },
+                ct);
+
+            return Results.Ok(AuthService.ToDto(target));
+        });
+
+        adminGroup.MapPatch("/users/{userId:guid}/role", async (
+            Guid userId,
+            UpdateUserRoleRequest req,
+            HttpContext http,
+            AuthDbContext db,
+            IConnectionMultiplexer redis,
+            IAuditLogger auditLogger,
+            CancellationToken ct) =>
+        {
+            var adminId = http.User.GetUserId();
+            if (adminId == userId)
+                throw new BadRequestException("Không thể tự thay đổi vai trò của tài khoản quản trị đang đăng nhập.");
+
+            var role = (req.Role ?? string.Empty).Trim().ToUpperInvariant();
+            if (role is not (SystemRoles.Student or SystemRoles.Teacher))
+                throw new BadRequestException("Chỉ có thể chuyển đổi vai trò giữa Học sinh và Giáo viên.");
+
+            var target = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
+                         ?? throw new NotFoundException("User not found.");
+
+            if (string.Equals(target.SysRole, SystemRoles.Admin, StringComparison.OrdinalIgnoreCase))
+                throw new BadRequestException("Không thể thay đổi vai trò của tài khoản quản trị viên.");
+
+            if (string.Equals(target.SysRole, role, StringComparison.OrdinalIgnoreCase))
+                return Results.Ok(AuthService.ToDto(target));
+
+            var oldRole = target.SysRole;
+            var now = DateTimeOffset.UtcNow;
+            target.SysRole = role;
+            target.UpdatedAt = now;
+
+            var tokens = await db.RefreshTokens
+                .Where(t => t.UserId == userId && t.RevokedAt == null)
+                .ToListAsync(ct);
+            foreach (var t in tokens)
+            {
+                t.RevokedAt = now;
+                t.UpdatedAt = now;
+            }
+
+            await db.SaveChangesAsync(ct);
+            await redis.GetDatabase().StringSetAsync($"user:role:{userId}", role, TimeSpan.FromMinutes(20));
+
+            await auditLogger.LogAsync(
+                adminId,
+                "USER_ROLE_CHANGED",
+                "USER",
+                userId.ToString(),
+                http.Connection.RemoteIpAddress,
+                http.Request.Headers.UserAgent.ToString(),
+                new { oldRole, newRole = role },
                 ct);
 
             return Results.Ok(AuthService.ToDto(target));
