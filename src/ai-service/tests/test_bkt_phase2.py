@@ -317,6 +317,31 @@ def test_g5_db_full_replay_idempotent_across_retries_and_api_health():
                 "CREATE TABLE attempt_answers (id TEXT PRIMARY KEY, attempt_id TEXT, snapshot_id TEXT, status TEXT, awarded_points REAL)"
             )
         )
+        conn.execute(
+            text(
+                "CREATE TABLE assignments (id TEXT PRIMARY KEY, class_id TEXT NOT NULL, max_score REAL NOT NULL DEFAULT 100.0, is_active INTEGER NOT NULL DEFAULT 1)"
+            )
+        )
+        conn.execute(
+            text(
+                "CREATE TABLE assignment_topics (assignment_id TEXT NOT NULL, topic_id TEXT NOT NULL, weight REAL NOT NULL DEFAULT 1.0, PRIMARY KEY (assignment_id, topic_id))"
+            )
+        )
+        conn.execute(
+            text(
+                "CREATE TABLE assignment_questions (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL, source_question_id TEXT, topic_id TEXT, question_type TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 1)"
+            )
+        )
+        conn.execute(
+            text(
+                "CREATE TABLE submissions (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL, student_id TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1, scan_status TEXT NOT NULL DEFAULT 'CLEAN', status TEXT NOT NULL DEFAULT 'SUBMITTED', score REAL, submitted_at TEXT, graded_at TEXT, updated_at TEXT)"
+            )
+        )
+        conn.execute(
+            text(
+                "CREATE TABLE submission_answers (id TEXT PRIMARY KEY, submission_id TEXT NOT NULL, assignment_question_id TEXT NOT NULL, options_snapshot TEXT, max_points_snapshot REAL NOT NULL, grading_status TEXT NOT NULL DEFAULT 'PENDING', awarded_points REAL, graded_at TEXT)"
+            )
+        )
 
         conn.execute(text("INSERT INTO classes VALUES ('c1', 'sub1')"))
         conn.execute(text("INSERT INTO topics VALUES ('t1', 'sub1', 1), ('t2', 'sub1', 1)"))

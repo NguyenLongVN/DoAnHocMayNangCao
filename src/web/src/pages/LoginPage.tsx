@@ -18,13 +18,18 @@ export const oauthBrowser = {
   },
 };
 
-export function LoginPage() {
+export function LoginPage({ initialMode = 'login' }: { initialMode?: 'login' | 'register' } = {}) {
   const navigate = useNavigate();
   const pushToast = useToastStore((s) => s.push);
   const { user, isAccountLocked } = useAuthStore();
 
-  const [register, setRegister] = useState(false);
+  const [register, setRegister] = useState(initialMode === 'register');
   const [role, setRole] = useState<'TEACHER' | 'STUDENT'>('STUDENT');
+
+  useEffect(() => {
+    setRegister(initialMode === 'register');
+    setErrorMsg(null);
+  }, [initialMode]);
 
   async function submitCredentials(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -255,15 +260,19 @@ export function LoginPage() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-[#F7F9FC] px-4 py-10">
       <div className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:p-8 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1D4ED8] text-white">
+        <Link
+          to="/"
+          title="Về trang giới thiệu SmartClass"
+          className="inline-flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2"
+        >
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#4F46E5] text-white dark:bg-[#6366F1]">
             <GraduationCap className="h-6 w-6" aria-hidden="true" />
           </div>
           <div>
             <h1 className="text-xl font-bold text-[#0F172A] text-balance">SmartClass</h1>
             <p className="text-xs text-[#475569]">Lớp học trực tuyến & Lộ trình học cá nhân hóa</p>
           </div>
-        </div>
+        </Link>
 
         <div className="mt-6 grid grid-cols-2 border-b border-slate-200">
           {[false, true].map((mode) => (

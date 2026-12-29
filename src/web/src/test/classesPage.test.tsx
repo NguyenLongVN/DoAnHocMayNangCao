@@ -7,9 +7,17 @@ import { SettingsTab } from '../pages/ClassDetailPage';
 import { ClassesPage } from '../pages/ClassesPage';
 import { useAuthStore } from '../stores/authStore';
 import * as apiClient from '../lib/api-client';
+import { useToastStore } from '../stores/toastStore';
+import { formatUserFriendlyError } from '../lib/displayLabels';
 import type { ClassItemDto } from '../components/layout/AppShell';
 
-function makeClass(id: string, name: string, ownerTeacherId: string): ClassItemDto {
+function makeClass(
+  id: string,
+  name: string,
+  ownerTeacherId: string,
+  status: 'ACTIVE' | 'ARCHIVED' = 'ACTIVE',
+  maxActiveClasses?: number,
+): ClassItemDto {
   return {
     id,
     subjectId: 'subj-1',
@@ -17,8 +25,9 @@ function makeClass(id: string, name: string, ownerTeacherId: string): ClassItemD
     joinCode: 'MATH11A3',
     joinCodeExpiresAt: '2026-12-31T00:00:00Z',
     name,
-    status: 'ACTIVE',
+    status,
     settings: '{}',
+    maxActiveClasses,
     rowVersion: 1,
   };
 }
@@ -154,4 +163,84 @@ it('shows expired status and disables join code actions when class is ARCHIVED o
   expect(screen.getByText('ACT111')).toBeInTheDocument();
   expect(screen.getByText('ARC222')).toBeInTheDocument();
   expect(screen.getByText('Mã đã hết hạn (Lớp đã lưu trữ)')).toBeInTheDocument();
+});
+
+describe('30 active classes limit (ARCHIVED excluded)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    useToastStore.getState().clearToasts();
+    useAuthStore.setState({
+      user: { id: 'teacher-1', email: 'teacher@gmail.com', fullName: 'Giáo viên 1', sysRole: 'TEACHER', status: 'ACTIVE' },
+      accessToken: 'tok',
+      isBootstrapped: true,
+      isAccountLocked: false,
+    });
+  });
+
+  it('shows active/30 excluding ARCHIVED classes and allows creating at 25/30', async () => {
+    const classes: ClassItemDto[] = [
+      ...Array.from({ length: 25 }, (_, i) => makeClass(`a-${i}`, `Lớp ${i + 1}`, 'teacher-1', 'ACTIVE', 30)),
+      makeClass('arch-1', 'Lớp cũ 1', 'teacher-1', 'ARCHIVED', 30),
+      makeClass('arch-2', 'Lớp cũ 2', 'teacher-1', 'ARCHIVED', 30),
+    ];
+
+    vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (path: string) => {
+      if (path === '/api/v1/classes') return classes;
+      if (path === '/api/v1/subjects') return [{ id: 'subj-1', code: 'MATH', name: 'Toán' }];
+      return [];
+    });
+
+    renderClassesPage();
+
+    expect(await screen.findByText('Lớp tôi dạy (27)')).toBeInTheDocument();
+    expect(screen.getByText(/Đang dùng/)).toHaveTextContent('Đang dùng 25/30 lớp hoạt động');
+    expect(screen.queryByText(/\/ 5/)).toBeNull();
+    expect(screen.getByRole('button', { name: /Tạo lớp mới/i })).not.toBeDisabled();
+    expect(screen.getByText('Lớp đã lưu trữ')).toBeInTheDocument();
+  });
+
+  it('disables Create Class and shows Vietnamese message when reaching 30/30 active classes', async () => {
+    const classes: ClassItemDto[] = [
+      ...Array.from({ length: 30 }, (_, i) => makeClass(`a-${i}`, `Lớp ${i + 1}`, 'teacher-1', 'ACTIVE', 30)),
+      makeClass('arch-1', 'Lớp cũ 1', 'teacher-1', 'ARCHIVED', 30),
+    ];
+
+    vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (path: string) => {
+      if (path === '/api/v1/classes') return classes;
+      if (path === '/api/v1/subjects') return [{ id: 'subj-1', code: 'MATH', name: 'Toán' }];
+      return [];
+    });
+
+    renderClassesPage();
+
+    expect(await screen.findByText('Lớp tôi dạy (31)')).toBeInTheDocument();
+    expect(screen.getByText(/Đang dùng/)).toHaveTextContent('Đang dùng 30/30 lớp hoạt động');
+    expect(screen.getByRole('button', { name: /Tạo lớp mới/i })).toBeDisabled();
+    expect(
+      screen.getByText('Bạn đã đạt giới hạn 30 lớp đang hoạt động. Hãy lưu trữ bớt lớp cũ trước khi tạo lớp mới.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows clean Vietnamese toast when restore fails with MAX_ACTIVE_CLASSES_REACHED', async () => {
+    const msg = 'Bạn đã đạt giới hạn 30 lớp đang hoạt động. Hãy lưu trữ bớt một lớp trước khi khôi phục.';
+    vi.spyOn(apiClient, 'apiFetch').mockRejectedValue({
+      statusCode: 409,
+      errorCode: 'MAX_ACTIVE_CLASSES_REACHED',
+      message: formatUserFriendlyError('MAX_ACTIVE_CLASSES_REACHED', msg, 409),
+      requestId: 'req-1',
+    });
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SettingsTab cls={makeClass('arch-1', 'Toán cũ', 'teacher-1', 'ARCHIVED', 30)} parsedSettings={{}} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Khôi phục lớp' }));
+    await waitFor(() => expect(useToastStore.getState().items).toHaveLength(1));
+    const toast = useToastStore.getState().items[0];
+    expect(toast.title).toBe('Không thể khôi phục lớp');
+    expect(toast.description).toBe(msg);
+    expect(toast.description).not.toContain('MAX_ACTIVE_CLASSES_REACHED');
+  });
 });
