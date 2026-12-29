@@ -1,3 +1,5 @@
+import { defaults, supervisionOptions, type Supervision } from '../components/exam/Supervision';
+import { useDraftChanges } from '../hooks/useDraftChanges';
 import { toDatetimeLocalValue, vietnamInputToIso } from '../lib/vietnamTime';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -23,6 +25,7 @@ import { formatUserFriendlyError, formatQuestionTypeLabel, formatStatusLabel } f
 import { formatDateTimeVi, formatScore } from '../lib/pkce';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
+import { parseRichContent, serializeRichContent } from '../lib/richContent';
 import type { ClassItemDto } from '../components/layout/AppShell';
 import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../components/ui/Primitives';
 import { ConfirmDialog, Modal } from '../components/ui/Modal';
@@ -95,7 +98,8 @@ interface EditableBankDetail {
 
 interface PreviewResponse {
   hasAttempts?: boolean;
-  quiz: {
+  draftContent?: { sections: ExamSection[]; drafts: BuilderQuestionDraft[]; dirtyIds: string[]; matrix: MatrixCellRow[] };
+  quiz: Supervision & {
     id: string;
     classId: string;
     title: string;
@@ -174,8 +178,14 @@ function AvailableQuestions({ classId, cell }: { classId: string; cell: MatrixCe
       ),
   });
   if (!topicId) return null;
+  if (data && data.count < cell.count) {
+    return <p role="alert" className="mt-1 text-sm font-medium text-rose-700 dark:text-rose-300">
+      Thiếu {cell.count - data.count} câu. Có {data.count}/{cell.count} câu ở độ khó này.
+      Hãy giảm số câu hoặc chọn chủ đề khác.
+    </p>;
+  }
   return (
-    <p role="status" className={data && data.count < cell.count ? 'text-sm text-red-700' : 'text-sm text-slate-600'}>
+    <p role="status" className="mt-1 text-sm text-slate-600">
       {isError ? 'Không thể đếm câu hỏi' : data ? `${data.count} câu khả dụng` : 'Đang đếm câu hỏi…'}
     </p>
   );
@@ -268,6 +278,8 @@ export function QuizBuilderPage() {
   const [maxAttempts, setMaxAttempts] = useState(1);
   const [openAt, setOpenAt] = useState('');
   const [closeAt, setCloseAt] = useState('');
+  const [supervision, setSupervision] = useState<Supervision>(defaults);
+  const [publishTried, setPublishTried] = useState(false);
   const [strictClose, setStrictClose] = useState(true);
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
   const [shuffleOptions, setShuffleOptions] = useState(true);
@@ -296,9 +308,19 @@ export function QuizBuilderPage() {
 
   const [gradeInputs, setGradeInputs] = useState<Record<string, { points: string; feedback: string }>>({});
 
+  const [hydrated, setHydrated] = useState(false);
+  const draftChanges = useDraftChanges([
+    title, description, selectionMode, durationMinutes, maxScore, maxAttempts, openAt, closeAt,
+    supervision, strictClose, shuffleQuestions, shuffleOptions, showResultPolicy, showCorrectAnswers,
+    maxViolations, autoSubmitOnLimit, sections, manualDrafts, matrixRows,
+  ], !isEditMode || hydrated);
+
   useEffect(() => {
     const data = previewQuery.data;
-    if (!data?.quiz) return;
+    // Background refetches must not replace edits in progress.
+    if (!data?.quiz || draftChanges.dirty) return;
+    draftChanges.markSaved();
+    setHydrated(true);
     const q = data.quiz;
     setTitle(q.title);
     setDescription(q.description ?? '');
@@ -308,6 +330,11 @@ export function QuizBuilderPage() {
     setMaxAttempts(q.maxAttempts);
     setOpenAt(toDatetimeLocalValue(q.openAt));
     setCloseAt(toDatetimeLocalValue(q.closeAt));
+    setSupervision({
+      requireFullscreen: !!q.requireFullscreen, trackFocusLoss: !!q.trackFocusLoss,
+      blockClipboard: !!q.blockClipboard, detectDevTools: !!q.detectDevTools,
+      trackResizeAnomaly: !!q.trackResizeAnomaly,
+    });
     setStrictClose(q.strictClose);
     setShuffleQuestions(q.shuffleQuestions);
     setShuffleOptions(q.shuffleOptions);
@@ -317,6 +344,15 @@ export function QuizBuilderPage() {
     setAutoSubmitOnLimit(q.autoSubmitOnLimit);
     setRowVersion(q.rowVersion);
 
+    if (data.draftContent) {
+      const draft = data.draftContent;
+      setSections(draft.sections);
+      setManualDrafts(draft.drafts);
+      setMatrixRows(draft.matrix);
+      setDirtyBankQuestionIds(new Set(draft.dirtyIds));
+      setActiveSectionId(draft.sections[0]?.id ?? '');
+      return;
+    }
     if (q.selectionMode === 'MATRIX') {
       setMatrixRows(readMatrix(q.matrix));
     }
@@ -343,13 +379,17 @@ export function QuizBuilderPage() {
           !src?.createdBy ||
           src.createdBy === user?.id ||
           user?.sysRole === 'ADMIN';
-        const opts = (src?.options ?? []).map((o, oIdx) => ({
-          id: o.id,
-          label: o.label,
-          content: o.content,
-          isCorrect: o.isCorrect,
-          position: o.position ?? oIdx + 1,
-        }));
+        const opts = (src?.options ?? []).map((o, oIdx) => {
+          const parsedOpt = parseRichContent(o.content);
+          return {
+            id: o.id,
+            label: o.label,
+            content: parsedOpt.text,
+            images: parsedOpt.images.length > 0 ? parsedOpt.images : undefined,
+            isCorrect: o.isCorrect,
+            position: o.position ?? oIdx + 1,
+          };
+        });
 
         const hydratedMedia = hydrateDraftContentFields(src?.content);
         return {
@@ -427,7 +467,7 @@ export function QuizBuilderPage() {
   const pointsMismatch =
     Math.round((totalConfiguredPoints + Number.EPSILON) * 100) !== Math.round(maxScore * 100);
 
-  const syncInlineQuestionsToBank = async (drafts: BuilderQuestionDraft[]): Promise<BuilderQuestionDraft[]> => {
+  const syncInlineQuestionsToBank = async (drafts: BuilderQuestionDraft[], validateOnly = false): Promise<BuilderQuestionDraft[]> => {
     const resolved: BuilderQuestionDraft[] = [];
     const nextDirty = new Set(dirtyBankQuestionIds);
 
@@ -455,8 +495,8 @@ export function QuizBuilderPage() {
       const backendType = interactionToCoreType(interactionType);
       const isClassicChoice = d.kind === 'SINGLE' || d.kind === 'TRUE_FALSE_PRESET' || d.kind === 'MULTI';
       if (isClassicChoice) {
-        if (d.options.length < 2 || d.options.some((o) => !o.content.trim())) {
-          throw new Error(`Câu ${num}: vui lòng điền đầy đủ nội dung các phương án.`);
+        if (d.options.length < 2 || d.options.some((o) => !o.content.trim() && !(o.images && o.images.length > 0))) {
+          throw new Error(`Câu ${num}: vui lòng điền đầy đủ nội dung hoặc ảnh cho các phương án.`);
         }
         const correctCount = d.options.filter((o) => o.isCorrect).length;
         if (backendType === 'SINGLE' && correctCount !== 1) {
@@ -511,7 +551,7 @@ export function QuizBuilderPage() {
         options: isClassicChoice
           ? reindexDraftOptions(d.options).map((o) => ({
               label: o.label,
-              content: o.content.trim(),
+              content: serializeRichContent(o.content.trim(), o.images ?? []),
               isCorrect: Boolean(o.isCorrect),
               position: o.position,
             }))
@@ -527,6 +567,7 @@ export function QuizBuilderPage() {
             : [{ topicId: d.topicId || d.existingTopics![0].topicId, weight: 1.0 }],
       };
 
+      if (validateOnly) continue;
       if (!d.questionBankId) {
         try {
           const created = await apiFetch<{ id: string; rowVersion?: number }>('/api/v1/questions', {
@@ -564,38 +605,46 @@ export function QuizBuilderPage() {
       }
     }
 
+    if (validateOnly) return drafts;
     setManualDrafts(resolved);
     setDirtyBankQuestionIds(nextDirty);
     return resolved;
   };
 
-  const saveQuiz = async () => {
-    if (pointsMismatch) throw new Error('Tổng điểm phải khớp với thang điểm tối đa.');
+  const saveQuiz = async (publishing = false) => {
+    const draft = quizStatus === 'DRAFT' && !publishing;
     if (!title.trim()) throw new Error('Vui lòng nhập tiêu đề bài kiểm tra.');
-    if (selectionMode === 'MANUAL' && orderedManualDrafts.length === 0) {
-      throw new Error('Khi soạn đề thủ công, hãy thêm ít nhất 1 câu hỏi.');
-    }
-    if (
-      selectionMode === 'MATRIX' &&
-      (matrixRows.length === 0 ||
-        matrixRows.some((m) => !m.topicId || m.count <= 0 || m.pointsPerQuestion <= 0))
-    ) {
-      throw new Error('Vui lòng chọn chủ đề, số câu (>0) và điểm mỗi câu hợp lệ cho ma trận.');
-    }
+    if (!draft && pointsMismatch) throw new Error('Tổng điểm phải khớp với thang điểm tối đa.');
+    const manual = selectionMode === 'MANUAL';
+    let unfinished = !manual && (!matrixRows.length ||
+      matrixRows.some(m => !m.topicId || m.count <= 0 || m.pointsPerQuestion <= 0));
+    if (!draft && unfinished) throw new Error('Vui lòng hoàn thiện chủ đề, số câu và điểm của từng ô ma trận.');
+    if (!draft && manual && !orderedManualDrafts.length) throw new Error('Hãy thêm ít nhất một câu hỏi.');
 
     let resolvedDrafts = orderedManualDrafts;
-    if (selectionMode === 'MANUAL' && !isLockedStructure) {
-      resolvedDrafts = await syncInlineQuestionsToBank(orderedManualDrafts);
+    if (manual && !isLockedStructure) {
+      // Validate the whole set before writing any question to the bank.
+      try {
+        await syncInlineQuestionsToBank(orderedManualDrafts, true);
+      } catch (error) {
+        if (!draft) throw error;
+        unfinished = true;
+      }
+      if (!unfinished) resolvedDrafts = await syncInlineQuestionsToBank(orderedManualDrafts);
     }
 
     const sectionMap = new Map(sections.map((s) => [s.id, s]));
 
-    const payloadBase: Schemas['CreateQuizRequest'] = {
+    const payloadBase = {
+      ...supervision,
+      draftContent: unfinished ? {
+        sections, drafts: manualDrafts, dirtyIds: Array.from(dirtyBankQuestionIds), matrix: matrixRows,
+      } : null,
       title: title.trim(),
       description: description.trim() || null,
       selectionMode,
       questions:
-        selectionMode === 'MANUAL'
+        selectionMode === 'MANUAL' && !unfinished
           ? resolvedDrafts.map((d, i) => {
               const sec = sectionMap.get(d.sectionId);
               return {
@@ -608,7 +657,7 @@ export function QuizBuilderPage() {
             })
           : null,
       matrix:
-        selectionMode === 'MATRIX'
+        selectionMode === 'MATRIX' && !unfinished
           ? matrixRows.map((m) => ({
               topicId: m.topicId,
               difficulty: Number(m.difficulty),
@@ -666,7 +715,7 @@ export function QuizBuilderPage() {
               cell.pointsPerQuestion === matrixRows[i].pointsPerQuestion,
           ));
 
-    if (isLockedStructure || unchanged) {
+    if (isLockedStructure || (unchanged && !original?.draftContent)) {
       delete patchPayload.questions;
       delete patchPayload.matrix;
     }
@@ -680,8 +729,10 @@ export function QuizBuilderPage() {
   };
 
   const saveMut = useMutation({
-    mutationFn: saveQuiz,
-    onSuccess: (res) => {
+    onMutate: draftChanges.capture,
+    mutationFn: () => saveQuiz(),
+    onSuccess: (res, _variables, snapshot) => {
+      draftChanges.markSaved(snapshot);
       pushToast({
         tone: 'success',
         title: isEditMode ? 'Đã cập nhật đề kiểm tra' : 'Đã tạo đề kiểm tra nháp',
@@ -711,14 +762,16 @@ export function QuizBuilderPage() {
   });
 
   const publishMut = useMutation({
+    onMutate: draftChanges.capture,
     mutationFn: async () => {
-      const saved = await saveQuiz();
+      const saved = await saveQuiz(true);
       const targetId = quizId || saved?.id;
       if (!targetId) throw new Error('Không xác định được mã đề thi.');
       await apiFetch(`/api/v1/quizzes/${targetId}/publish`, { method: 'POST' });
       return targetId;
     },
-    onSuccess: (targetId) => {
+    onSuccess: (targetId, _variables, snapshot) => {
+      draftChanges.markSaved(snapshot);
       pushToast({ tone: 'success', title: 'Đã xuất bản bài kiểm tra' });
       if (!isEditMode) {
         navigate(`/quizzes/${targetId}/manage?classId=${effectiveClassId}&subjectId=${effectiveSubjectId}`, {
@@ -857,13 +910,17 @@ export function QuizBuilderPage() {
         detail = null;
       }
     }
-    const opts = (detail?.options ?? []).map((o, idx) => ({
-      id: o.id,
-      label: o.label,
-      content: o.content,
-      isCorrect: o.isCorrect,
-      position: o.position ?? idx + 1,
-    }));
+    const opts = (detail?.options ?? []).map((o, idx) => {
+      const parsedOpt = parseRichContent(o.content);
+      return {
+        id: o.id,
+        label: o.label,
+        content: parsedOpt.text,
+        images: parsedOpt.images.length > 0 ? parsedOpt.images : undefined,
+        isCorrect: o.isCorrect,
+        position: o.position ?? idx + 1,
+      };
+    });
     const hydratedMedia = hydrateDraftContentFields(detail?.content ?? item.content);
     const draft: BuilderQuestionDraft = {
       localId: `bank-${item.id}-${Date.now()}`,
@@ -934,7 +991,7 @@ export function QuizBuilderPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-12">
       {/* Sticky Top Action Bar */}
-      <div className="sticky top-14 z-20 rounded-2xl border border-slate-200/80 bg-white/95 px-4 py-3.5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] backdrop-blur-md sm:px-5">
+      <div className="builder-bar sticky top-14 z-20">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-3">
             <Link
@@ -947,8 +1004,9 @@ export function QuizBuilderPage() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="truncate text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
-                  {isEditMode ? previewQuery.data?.quiz.title ?? 'Soạn đề thi giám sát' : 'Soạn đề thi giám sát'}
+                  {isEditMode ? previewQuery.data?.quiz.title ?? 'Soạn đề kiểm tra' : 'Soạn đề kiểm tra'}
                 </h1>
+                {draftChanges.dirty && <span role="status" className="draft-note">Chưa lưu</span>}
                 {isEditMode && (
                   <span
                     className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -964,7 +1022,7 @@ export function QuizBuilderPage() {
                 )}
               </div>
               <p className="truncate text-xs text-slate-500">
-                {classQuery.data?.name ?? 'Thiết lập đề thi giám sát'} • {selectionMode === 'MATRIX' ? 'Ma trận ngẫu nhiên' : `${sections.length} phần thi`}
+                {classQuery.data?.name ?? 'Thiết lập đề kiểm tra'} • {selectionMode === 'MATRIX' ? 'Ma trận ngẫu nhiên' : `${sections.length} phần thi`}
               </p>
             </div>
           </div>
@@ -1003,7 +1061,7 @@ export function QuizBuilderPage() {
               <Button
                 size="sm"
                 variant={!isEditMode || quizStatus === 'DRAFT' ? 'secondary' : 'primary'}
-                disabled={archived || publishMut.isPending || pointsMismatch}
+                disabled={archived || publishMut.isPending || !title.trim()}
                 loading={saveMut.isPending}
                 onClick={() => saveMut.mutate()}
               >
@@ -1016,8 +1074,8 @@ export function QuizBuilderPage() {
               <Button
                 size="sm"
                 variant="primary"
-                disabled={archived || saveMut.isPending || pointsMismatch}
-                onClick={() => publishMut.mutate()}
+                disabled={archived || saveMut.isPending}
+                onClick={() => { setPublishTried(true); publishMut.mutate(); }}
                 loading={publishMut.isPending}
               >
                 <Send className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1084,6 +1142,7 @@ export function QuizBuilderPage() {
       <fieldset className="min-w-0" disabled={archived}>
         {activePanel === 'grading' && isEditMode ? (
           <ManualGradingPanel
+            classId={effectiveClassId}
             isLoading={manualQueueQuery.isLoading}
             items={manualQueueQuery.data ?? []}
             gradeInputs={gradeInputs}
@@ -1104,7 +1163,7 @@ export function QuizBuilderPage() {
                 <div>
                   <p className="font-semibold">{archived ? 'Lớp đã lưu trữ' : 'Đề đã có lượt làm bài'}</p>
                   <p className="text-xs text-amber-800">
-                    Cấu trúc đề được giữ nguyên để bảo toàn câu hỏi và điểm của các lượt thi.
+                    Cấu trúc, trộn đề và giám sát được giữ nguyên để bảo toàn câu hỏi và điểm của các lượt thi.
                   </p>
                 </div>
               </div>
@@ -1117,15 +1176,15 @@ export function QuizBuilderPage() {
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-xs font-bold text-white">
                     1
                   </span>
-                  <h2 className="text-sm font-bold uppercase tracking-wide text-slate-900">
-                    1. THÔNG TIN CHUNG ĐỀ THI
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Thông tin chung
                   </h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
-                  <span className="rounded-full bg-slate-100 px-3 py-1 font-mono-num">
-                    Tổng thời gian: <strong className="text-slate-900">{durationMinutes} phút</strong> • Tổng số câu:{' '}
-                    <strong className="text-slate-900">{totalConfiguredQuestions} câu</strong> • Tổng điểm:{' '}
-                    <strong className={pointsMismatch ? 'text-rose-600' : 'text-indigo-700'}>
+                  <span className="font-mono-num">
+                    <strong className="text-slate-900">{durationMinutes} phút</strong> ·{' '}
+                    <strong className="text-slate-900">{totalConfiguredQuestions} câu</strong> ·{' '}
+                    <strong className={pointsMismatch && publishTried ? 'text-rose-600' : 'text-indigo-700'}>
                       {formatScore(totalConfiguredPoints)} / {formatScore(maxScore)} điểm
                     </strong>
                   </span>
@@ -1207,37 +1266,15 @@ export function QuizBuilderPage() {
                 <label className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 text-sm text-slate-900">
                   <input
                     type="checkbox"
-                    checked={shuffleQuestions}
-                    onChange={(e) => setShuffleQuestions(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-indigo-600"
-                  />
-                  <span>
-                    <strong className="block font-medium">Đảo thứ tự câu hỏi khi học sinh làm bài</strong>
-                    <span className="text-xs text-slate-500">Giữ nguyên thứ tự các Phần thi.</span>
-                  </span>
-                </label>
-                <label className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 text-sm text-slate-900">
-                  <input
-                    type="checkbox"
-                    checked={shuffleOptions}
-                    onChange={(e) => setShuffleOptions(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-indigo-600"
-                  />
-                  <span>
-                    <strong className="block font-medium">Đảo thứ tự đáp án trắc nghiệm (A, B, C, D)</strong>
-                    <span className="text-xs text-slate-500">Giữ nguyên thứ tự Đúng / Sai.</span>
-                  </span>
-                </label>
-                <label className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 text-sm text-slate-900">
-                  <input
-                    type="checkbox"
-                    checked={strictClose}
+                    checked={strictClose} disabled={!closeAt}
                     onChange={(e) => setStrictClose(e.target.checked)}
                     className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-indigo-600"
                   />
                   <span>
-                    <strong className="block font-medium">Tự động thu bài khi hết giờ</strong>
-                    <span className="text-xs text-slate-500">Hệ thống khóa và nộp bài ngay khi chạm giờ đóng.</span>
+                    <strong className="block font-medium">Tự động thu bài khi đến giờ đóng đề</strong>
+                    <span className="text-xs text-slate-500">Bài luôn tự nộp khi hết thời lượng. {closeAt
+                      ? 'Nếu bật, bài được thu khi đến giờ đóng dù còn thời gian. Nếu tắt, học sinh đã bắt đầu được làm đủ thời lượng.'
+                      : 'Đặt giờ đóng đề để có thể thu bài sớm hơn.'}</span>
                   </span>
                 </label>
                 <label className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 text-sm text-slate-900">
@@ -1254,10 +1291,6 @@ export function QuizBuilderPage() {
                 </label>
               </div>
 
-              <details className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4">
-                <summary className="cursor-pointer text-sm font-semibold text-indigo-700">
-                  Chống gian lận &amp; Hiển thị kết quả · Ngưỡng {maxViolations} điểm vi phạm
-                </summary>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor="quiz-result-policy" className="text-sm font-medium text-slate-900">
@@ -1277,32 +1310,7 @@ export function QuizBuilderPage() {
                     </select>
                   </div>
 
-                  <Input
-                    label="Giới hạn điểm vi phạm"
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={maxViolations}
-                    onChange={(e) => setMaxViolations(Number(e.target.value))}
-                    hint="Chạm ngưỡng sẽ kích hoạt nộp bài tự động nếu bật bên dưới."
-                  />
                 </div>
-
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                  <label className="flex items-center gap-2 text-sm text-slate-900">
-                    <input
-                      type="checkbox"
-                      checked={autoSubmitOnLimit}
-                      onChange={(e) => setAutoSubmitOnLimit(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 accent-indigo-600"
-                    />
-                    <span>Tự động thu bài khi chạm ngưỡng vi phạm</span>
-                  </label>
-                  <p className="text-xs text-slate-500">
-                    Thi toàn màn hình; ghi nhận chuyển cửa sổ, sao chép, dán hoặc mở DevTools.
-                  </p>
-                </div>
-              </details>
             </section>
 
             {/* Section 2: Sections & Questions */}
@@ -1313,8 +1321,8 @@ export function QuizBuilderPage() {
                     2
                   </span>
                   <div>
-                    <h2 className="text-sm font-bold uppercase tracking-wide text-slate-900">
-                      2. CẤU HÌNH PHẦN THI &amp; CÂU HỎI
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Phần thi và câu hỏi
                     </h2>
                     <p className="text-xs text-slate-500">
                       Đang chọn {totalConfiguredQuestions} câu • Tổng điểm {formatScore(totalConfiguredPoints)} / {formatScore(maxScore)}
@@ -1341,11 +1349,11 @@ export function QuizBuilderPage() {
                 </div>
               </div>
 
-              {pointsMismatch && (
+              {publishTried && pointsMismatch && (
                 <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
                   <span>
-                    Tổng điểm các câu ({formatScore(totalConfiguredPoints)}) phải bằng thang điểm ({maxScore}) trước khi lưu hoặc xuất bản.
+                    Tổng điểm các câu ({formatScore(totalConfiguredPoints)}) phải bằng thang điểm ({maxScore}) trước khi xuất bản.
                   </span>
                 </div>
               )}
@@ -1378,10 +1386,10 @@ export function QuizBuilderPage() {
                     }}
                   />
 
-                  <div className="flex items-center gap-2 pt-1 text-xs font-bold uppercase tracking-wide text-slate-700">
+                  <div className="flex items-center gap-2 pt-1 text-sm font-semibold text-slate-700">
                     <FileText className="h-4 w-4 text-indigo-600" aria-hidden="true" />
                     <span>
-                      DANH SÁCH CÂU HỎI: {activeSection.title} ({activeSectionDrafts.length} CÂU)
+                      Danh sách câu hỏi: {activeSection.title} ({activeSectionDrafts.length} câu)
                     </span>
                   </div>
 
@@ -1390,12 +1398,10 @@ export function QuizBuilderPage() {
                       Không thể tải thông tin lớp học hoặc bạn không có quyền truy cập lớp này.
                     </p>
                   ) : activeSectionDrafts.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-6">
-                      <EmptyState
-                        title={`Chưa có câu hỏi trong ${activeSection.title}`}
-                        description="Chọn một trong 3 nút bên dưới để thêm câu hỏi mới, lấy từ ngân hàng hoặc nhập từ file Word/PDF."
-                      />
-                    </div>
+                    <EmptyState
+                      title={`Chưa có câu hỏi trong ${activeSection.title}`}
+                      description="Soạn câu hỏi, chọn từ ngân hàng hoặc nhập tệp Word, PDF."
+                    />
                   ) : (
                     <div className="space-y-4">
                       {activeSectionDrafts.map((draft, idx) => {
@@ -1423,33 +1429,32 @@ export function QuizBuilderPage() {
                     </div>
                   )}
 
-                  {/* Dashed Bottom Action Bar */}
                   {!isLockedStructure && (
-                    <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-slate-200/90 bg-slate-50/35 px-4 py-5">
+                    <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-center">
                       <button
                         type="button"
                         disabled={!effectiveSubjectId}
                         onClick={() => setBankPickerOpen(true)}
-                        className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-sm font-medium text-amber-800 transition hover:bg-amber-100/80 disabled:opacity-50"
+                        className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
                       >
                         <Database className="h-4 w-4" aria-hidden="true" />
-                        <span>+ Chọn từ ngân hàng</span>
+                        <span><span className="sr-only">+ </span>Chọn từ ngân hàng</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => addInlineQuestion('SINGLE')}
-                        className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/90 px-4 py-2.5 text-sm font-medium text-indigo-700 transition hover:bg-indigo-100/80"
+                        className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-indigo-700"
                       >
                         <Plus className="h-4 w-4" aria-hidden="true" />
-                        <span>+ Thêm câu hỏi</span>
+                        <span><span className="sr-only">+ </span>Thêm câu hỏi</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setDocImportOpen(true)}
-                        className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-2.5 text-sm font-medium text-sky-700 transition hover:bg-sky-100/80"
+                        className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
                       >
                         <FileUp className="h-4 w-4" aria-hidden="true" />
-                        <span>+ Nhập từ Word / PDF</span>
+                        <span><span className="sr-only">+ </span>Nhập từ Word / PDF</span>
                       </button>
                     </div>
                   )}
@@ -1567,6 +1572,74 @@ export function QuizBuilderPage() {
                   )}
                 </div>
               )}
+            </section>
+
+            <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
+              <h2 className="flex items-center gap-2.5 border-b border-slate-100 pb-4 font-semibold">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-xs text-white">3</span>
+                Trộn đề &amp; Chống gian lận
+              </h2>
+              <fieldset disabled={isLockedStructure} className="min-w-0 space-y-3">
+                <legend className="text-sm font-semibold">Trộn đề</legend>
+                <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 text-sm text-slate-900">
+                  <input
+                    type="checkbox"
+                    checked={shuffleQuestions}
+                    onChange={(e) => setShuffleQuestions(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-indigo-600"
+                  />
+                  <span>
+                    <strong className="block font-medium">Đảo thứ tự câu hỏi khi học sinh làm bài</strong>
+                    <span className="text-xs text-slate-500">Giữ nguyên thứ tự các Phần thi.</span>
+                  </span>
+                </label>
+                <label className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3 text-sm text-slate-900">
+                  <input
+                    type="checkbox"
+                    checked={shuffleOptions}
+                    onChange={(e) => setShuffleOptions(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-indigo-600"
+                  />
+                  <span>
+                    <strong className="block font-medium">Đảo thứ tự đáp án trắc nghiệm (A, B, C, D)</strong>
+                    <span className="text-xs text-slate-500">Giữ nguyên thứ tự Đúng / Sai.</span>
+                  </span>
+                </label>
+                </div>
+              </fieldset>
+              <fieldset disabled={isLockedStructure} className="min-w-0 space-y-3 border-t border-slate-100 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Giám sát làm bài</h3>
+                  <Button size="sm" variant="secondary"
+                    onClick={() => setSupervision({ requireFullscreen: true, trackFocusLoss: true, blockClipboard: true, detectDevTools: true, trackResizeAnomaly: true })}>
+                    Bật tất cả giám sát
+                  </Button>
+                </div>
+                {supervisionOptions.map(([key, label, hint]) => (
+                  <label key={key} className="flex items-start gap-3 py-1 text-sm">
+                    <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={supervision[key]}
+                      onChange={e => setSupervision({ ...supervision, [key]: e.target.checked })}/>
+                    <span><strong className="block font-medium">{label}</strong>
+                      <span className="text-xs text-slate-600">{hint}</span>
+                    </span>
+                  </label>
+                ))}
+                {(supervision.requireFullscreen || supervision.trackFocusLoss) && (
+                  <div className="grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
+                    <Input label="Ngưỡng vi phạm" type="number" min={1} max={20} value={maxViolations}
+                      onChange={e => setMaxViolations(Number(e.target.value))} hint="Tính theo tổng điểm vi phạm." />
+                    <label className="flex flex-col gap-1.5 text-sm font-medium">
+                      Khi đạt ngưỡng
+                      <select className="h-10 rounded-lg border border-slate-300 bg-white px-2"
+                        value={autoSubmitOnLimit ? 'submit' : 'flag'} onChange={e => setAutoSubmitOnLimit(e.target.value === 'submit')}>
+                        <option value="submit">Tự thu bài khi đạt ngưỡng</option>
+                        <option value="flag">Đánh dấu xem xét</option>
+                      </select>
+                    </label>
+                  </div>
+                )}
+              </fieldset>
             </section>
           </div>
         )}
@@ -1826,7 +1899,13 @@ export function QuizBuilderPage() {
                                 key={o.id ?? oIdx}
                                 className={o.isCorrect ? 'font-semibold text-emerald-700' : 'text-slate-600'}
                               >
-                                {o.label}. {o.content} {o.isCorrect ? '✓' : ''}
+                                <div className="flex items-start gap-1.5">
+                                  <span>{o.label}.</span>
+                                  <div className="min-w-0 flex-1">
+                                    <RichContentRenderer content={o.content} images={o.images} classId={effectiveClassId} compact />
+                                  </div>
+                                  {o.isCorrect ? <span>✓</span> : null}
+                                </div>
                               </li>
                             ))}
                           </ul>

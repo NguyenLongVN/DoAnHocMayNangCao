@@ -7,6 +7,7 @@ import {
   Loader2,
   Upload,
 } from 'lucide-react';
+import { checkDocumentHeader } from '../../lib/upload';
 import { apiFetch, isApiError } from '../../lib/api-client';
 import { formatQuestionTypeLabel } from '../../lib/displayLabels';
 import { useToastStore } from '../../stores/toastStore';
@@ -127,7 +128,9 @@ export function DocumentImportModal({
     [allImportedQuestions, selectedIds],
   );
 
+  const importVersion = useRef(0);
   const resetModal = () => {
+    ++importVersion.current;
     setStep('upload');
     setErrorMsg(null);
     setImportData(null);
@@ -142,7 +145,7 @@ export function DocumentImportModal({
   };
 
   const handleFile = async (file?: File | null) => {
-    if (!file) return;
+    if (!file || uploading) return;
     setErrorMsg(null);
 
     const lower = file.name.toLowerCase();
@@ -159,8 +162,15 @@ export function DocumentImportModal({
       return;
     }
 
+    const version = ++importVersion.current;
     setUploading(true);
     try {
+      const headerError = await checkDocumentHeader(file);
+      if (version !== importVersion.current) return;
+      if (headerError) {
+        setErrorMsg(headerError);
+        return;
+      }
       const formData = new FormData();
       formData.append('file', file);
       formData.append('targetMode', mode === 'quiz' ? 'QUIZ' : 'ASSIGNMENT');
@@ -170,6 +180,7 @@ export function DocumentImportModal({
         body: formData,
       });
 
+      if (version !== importVersion.current) return;
       if (!res.sections?.length || res.summary.totalQuestions === 0) {
         setErrorMsg('Không tìm thấy câu hỏi nào khớp mẫu (Câu 1:, A., B., C., D.) trong tệp này.');
         return;
@@ -180,10 +191,11 @@ export function DocumentImportModal({
       setSelectedTopicId((prev) => prev || defaultTopicId || topics[0]?.id || '');
       setStep('preview');
     } catch (err) {
+      if (version !== importVersion.current) return;
       let msg = 'Không thể trích xuất câu hỏi từ tệp này.';
       if (isApiError(err)) {
         if (err.statusCode === 400 || err.statusCode === 422) {
-          msg = err.message || 'Nội dung hoặc định dạng tệp chưa hợp lệ để trích xuất câu hỏi.';
+          msg = 'Không đọc được đề. Hãy kiểm tra tệp có mở được, bỏ mật khẩu và dùng PDF có lớp văn bản.';
         } else if (err.statusCode === 404 || err.statusCode === 405 || err.statusCode >= 500 || err.statusCode === 0) {
           msg = 'Máy chủ chưa sẵn sàng xử lý nhập tệp, vui lòng thử lại sau.';
         } else {
@@ -192,7 +204,7 @@ export function DocumentImportModal({
       }
       setErrorMsg(msg);
     } finally {
-      setUploading(false);
+      if (version === importVersion.current) setUploading(false);
     }
   };
 
@@ -382,7 +394,7 @@ export function DocumentImportModal({
           <details className="rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-600">
             <summary className="flex cursor-pointer items-center gap-1.5 font-semibold text-indigo-700">
               <HelpCircle className="h-4 w-4" aria-hidden="true" />
-              Quy ước định dạng chuẩn để hệ thống nhận diện chính xác 100%
+              Cách trình bày câu hỏi và đáp án
             </summary>
             <ul className="mt-3 list-disc space-y-1.5 pl-5">
               <li>

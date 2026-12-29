@@ -1,5 +1,9 @@
-import { CheckCircle2, FileText } from 'lucide-react';
+import React, { useState } from 'react';
+import { CheckCircle2, Download, FileText } from 'lucide-react';
+import { apiFetch, isApiError } from '../../lib/api-client';
 import { formatQuestionTypeLabel, formatStatusLabel } from '../../lib/displayLabels';
+import { useToastStore } from '../../stores/toastStore';
+import { RichContentRenderer } from '../assignment/RichContentRenderer';
 import { Badge, Button, EmptyState, Input, Skeleton } from '../ui/Primitives';
 
 export interface ManualGradeQueueItem {
@@ -33,6 +37,7 @@ export interface GradeInputState {
 }
 
 export interface ManualGradingPanelProps {
+  classId?: string;
   isLoading: boolean;
   items: ManualGradeQueueItem[];
   gradeInputs: Record<string, GradeInputState>;
@@ -45,6 +50,7 @@ export interface ManualGradingPanelProps {
     awardedPoints: number;
     feedback: string;
   }) => void;
+  onDownloadFile?: (attemptId: string, answerId: string, fileName?: string) => Promise<void> | void;
 }
 
 function rubricText(raw: string) {
@@ -58,6 +64,7 @@ function rubricText(raw: string) {
 }
 
 export function ManualGradingPanel({
+  classId = '',
   isLoading,
   items,
   gradeInputs,
@@ -65,7 +72,32 @@ export function ManualGradingPanel({
   onChangeInput,
   onInvalidPoints,
   onSaveGrade,
+  onDownloadFile,
 }: ManualGradingPanelProps) {
+  const pushToast = useToastStore((s) => s.push);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const handleOpenFile = async (attemptId: string, answerId: string, fileName?: string) => {
+    setDownloadingId(answerId);
+    try {
+      if (onDownloadFile) {
+        await onDownloadFile(attemptId, answerId, fileName);
+        return;
+      }
+      const res = await apiFetch<{ url: string }>(`/api/v1/attempts/${attemptId}/answers/${answerId}/download`);
+      if (res?.url) {
+        window.open(res.url, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Không thể mở tệp bài làm',
+        description: isApiError(err) ? err.message : 'Vui lòng thử lại.',
+      });
+    } finally {
+      setDownloadingId(null);
+    }
+  };
   const missing = items.filter(item =>
     !(gradeInputs[item.answer_id]?.points ?? item.awarded_points?.toString())?.trim()).length;
   return (
@@ -116,7 +148,9 @@ export function ManualGradingPanel({
                   </span>
                 </div>
 
-                <p className="text-sm font-medium text-[#0F172A]">{item.content_snapshot}</p>
+                <div className="text-sm font-medium text-[#0F172A]">
+                  <RichContentRenderer content={item.content_snapshot} classId={classId} compact />
+                </div>
 
                 {item.grading_rubric && (
                   <div className="rounded-lg bg-[#EFF6FF] p-3 text-xs text-[#1E3A8A]">
@@ -127,16 +161,32 @@ export function ManualGradingPanel({
                 <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-sm text-[#0F172A] space-y-2">
                   <span className="block text-xs font-semibold text-[#64748B]">Bài làm học sinh:</span>
                   {isFileUpload && structured?.fileKey ? (
-                    <div className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700">
-                      <FileText className="h-4 w-4" aria-hidden="true" />
-                      <span>{structured.fileName ?? structured.fileKey}</span>
-                      {structured.fileSizeBytes ? (
-                        <span className="text-[#64748B]">({(structured.fileSizeBytes / 1024).toFixed(1)} KB)</span>
-                      ) : null}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700">
+                        <FileText className="h-4 w-4" aria-hidden="true" />
+                        <span>{structured.fileName ?? structured.fileKey}</span>
+                        {structured.fileSizeBytes ? (
+                          <span className="text-[#64748B]">({(structured.fileSizeBytes / 1024).toFixed(1)} KB)</span>
+                        ) : null}
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        loading={downloadingId === item.answer_id}
+                        onClick={() => void handleOpenFile(item.attempt_id, item.answer_id, structured.fileName)}
+                      >
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        Mở / Tải tệp
+                      </Button>
                     </div>
                   ) : null}
                   {(!isFileUpload || item.text_answer) && (
-                    <p className="whitespace-pre-wrap">{item.text_answer || '(Bỏ trống)'}</p>
+                    item.text_answer?.trim() ? (
+                      <RichContentRenderer content={item.text_answer} classId={classId} compact />
+                    ) : (
+                      <p className="whitespace-pre-wrap">(Bỏ trống)</p>
+                    )
                   )}
                 </div>
 

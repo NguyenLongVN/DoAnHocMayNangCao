@@ -24,7 +24,7 @@ import {
   serializeRichContent,
   type AttachmentFileRef,
 } from '../../lib/richContent';
-import { presignAndUploadFile, uploadQuestionImage } from '../../lib/upload';
+import { presignAndUploadFile, uploadQuestionBankMedia, uploadQuestionImage } from '../../lib/upload';
 import {
   createDefaultEssayUploadConfig,
   createDefaultFillBlankConfig,
@@ -505,7 +505,38 @@ export function ExamQuestionCardEditor({
   const audioInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingAudio, setUploadingAudio] = useState(false);
+  const [uploadingOptionIdx, setUploadingOptionIdx] = useState<number | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
+
+  const handleUploadOptionImage = async (optIdx: number, file?: File) => {
+    if (!file || readOnlyContent) return;
+    setMediaError(null);
+    setUploadingOptionIdx(optIdx);
+    try {
+      const uploaded = classId
+        ? await uploadQuestionImage(classId, file, 'QUESTION')
+        : await uploadQuestionBankMedia(file, 'image');
+      const nextOpts = draft.options.map((item, idx) => {
+        if (idx !== optIdx) return item;
+        const nextImages: QuestionImageRef[] = [
+          ...(item.images ?? []),
+          {
+            objectKey: uploaded.objectKey,
+            mimeType: uploaded.mimeType,
+            sizeBytes: uploaded.sizeBytes,
+            alt: file.name.replace(/\.[^.]+$/, '') || `Ảnh đáp án ${item.label}`,
+            position: (item.images?.length ?? 0) + 1,
+          },
+        ];
+        return { ...item, images: nextImages };
+      });
+      onChange({ ...draft, options: nextOpts });
+    } catch (err) {
+      setMediaError(err instanceof Error ? err.message : 'Tải hình ảnh đáp án thất bại.');
+    } finally {
+      setUploadingOptionIdx(null);
+    }
+  };
 
   const readOnlyContent = disabled || Boolean(draft.isReadOnlyBank);
   const allowedTypes = mode === 'quiz' ? QUIZ_ALLOWED_TYPES : ASSIGNMENT_ALLOWED_TYPES;
@@ -777,7 +808,13 @@ export function ExamQuestionCardEditor({
                       : 'border-slate-200 bg-white text-slate-700'
                   }`}
                 >
-                  {opt.label}. {opt.content} {opt.isCorrect ? '✓' : ''}
+                  <div className="flex items-start gap-1.5">
+                    <span>{opt.label}.</span>
+                    <div className="min-w-0 flex-1">
+                      <RichContentRenderer content={opt.content} images={opt.images} classId={classId} compact />
+                    </div>
+                    {opt.isCorrect ? <span>✓</span> : null}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -1095,36 +1132,98 @@ export function ExamQuestionCardEditor({
                         </span>
                       </div>
 
-                      <textarea
-                        rows={1}
-                        disabled={readOnlyContent}
-                        aria-label={`Nội dung đáp án ${opt.label} câu ${displayNumber}`}
-                        value={opt.content}
-                        onChange={(e) => {
-                          const nextOpts = draft.options.map((item, idx) =>
-                            idx === oIdx ? { ...item, content: e.target.value } : item,
-                          );
-                          onChange({ ...draft, options: nextOpts });
-                        }}
-                        placeholder={`Nội dung phương án ${opt.label}…`}
-                        className="min-h-[38px] flex-1 resize-y rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:outline-none"
-                      />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <textarea
+                          rows={1}
+                          disabled={readOnlyContent}
+                          aria-label={`Nội dung đáp án ${opt.label} câu ${displayNumber}`}
+                          value={opt.content}
+                          onChange={(e) => {
+                            const nextOpts = draft.options.map((item, idx) =>
+                              idx === oIdx ? { ...item, content: e.target.value } : item,
+                            );
+                            onChange({ ...draft, options: nextOpts });
+                          }}
+                          placeholder={`Nội dung phương án ${opt.label}…`}
+                          className="min-h-[38px] w-full resize-y rounded-lg border border-transparent bg-transparent px-2 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:outline-none"
+                        />
+                        {opt.images && opt.images.length > 0 && (
+                          <div className="flex flex-wrap gap-2 px-2 pb-1">
+                            {opt.images.map((img, imgIdx) => (
+                              <div
+                                key={`${img.objectKey}-${imgIdx}`}
+                                className="inline-flex items-start gap-1.5 rounded-lg border border-slate-200 bg-white p-1.5"
+                              >
+                                <RichContentRenderer
+                                  content=""
+                                  images={[img]}
+                                  classId={classId}
+                                  compact
+                                />
+                                {!readOnlyContent && (
+                                  <button
+                                    type="button"
+                                    aria-label={`Xóa ảnh đáp án ${opt.label} câu ${displayNumber}`}
+                                    onClick={() => {
+                                      const nextOpts = draft.options.map((item, idx) =>
+                                        idx === oIdx
+                                          ? {
+                                              ...item,
+                                              images: (item.images ?? []).filter((_, k) => k !== imgIdx),
+                                            }
+                                          : item,
+                                      );
+                                      onChange({ ...draft, options: nextOpts });
+                                    }}
+                                    className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-rose-100 hover:text-rose-700"
+                                  >
+                                    <X className="h-3 w-3" aria-hidden="true" />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
 
                       {!readOnlyContent && (
-                        <button
-                          type="button"
-                          aria-label={`Xóa phương án ${opt.label}`}
-                          disabled={draft.options.length <= 2}
-                          onClick={() =>
-                            onChange({
-                              ...draft,
-                              options: reindexDraftOptions(draft.options.filter((_, idx) => idx !== oIdx)),
-                            })
-                          }
-                          className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
+                        <div className="mt-1 flex shrink-0 items-center gap-1">
+                          <label
+                            title={`Thêm ảnh cho đáp án ${opt.label}`}
+                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+                          >
+                            <ImageIcon className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                            <span className="hidden sm:inline">
+                              {uploadingOptionIdx === oIdx ? 'Đang tải…' : 'Ảnh'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              aria-label={`Tải ảnh đáp án ${opt.label} câu ${displayNumber}`}
+                              disabled={uploadingOptionIdx !== null}
+                              className="sr-only"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                void handleUploadOptionImage(oIdx, file);
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            aria-label={`Xóa phương án ${opt.label}`}
+                            disabled={draft.options.length <= 2}
+                            onClick={() =>
+                              onChange({
+                                ...draft,
+                                options: reindexDraftOptions(draft.options.filter((_, idx) => idx !== oIdx)),
+                              })
+                            }
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
                       )}
                     </div>
                   ))}
