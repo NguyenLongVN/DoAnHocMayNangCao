@@ -50,7 +50,7 @@ public sealed class ExamSweeperJobs(
         var conn = (NpgsqlConnection)db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync();
 
-        var closedStrictQuizIds = (await conn.QueryAsync<Guid>(
+        var closedStrictQuizIds = (await conn.QueryAsync<Guid?>(
             """
             UPDATE quizzes
             SET status = 'CLOSED', updated_at = now()
@@ -58,7 +58,7 @@ public sealed class ExamSweeperJobs(
               AND close_at IS NOT NULL
               AND close_at <= now()
             RETURNING CASE WHEN strict_close THEN id ELSE NULL END;
-            """)).Where(id => id != Guid.Empty).ToList();
+            """)).Where(id => id.HasValue && id.Value != Guid.Empty).Select(id => id!.Value).ToList();
 
         if (closedStrictQuizIds.Count > 0)
         {

@@ -42,7 +42,13 @@ public sealed record CreateQuizRequest(
     string ShowResultPolicy = "IMMEDIATE",
     bool ShowCorrectAnswers = true,
     int MaxViolations = 5,
-    bool AutoSubmitOnLimit = true);
+    bool AutoSubmitOnLimit = true,
+    bool RequireFullscreen = false,
+    bool TrackFocusLoss = false,
+    bool BlockClipboard = false,
+    bool DetectDevTools = false,
+    bool TrackResizeAnomaly = false,
+    JsonElement? DraftContent = null);
 
 public sealed record UpdateQuizRequest(
     string Title,
@@ -56,13 +62,19 @@ public sealed record UpdateQuizRequest(
     DateTimeOffset? OpenAt,
     DateTimeOffset? CloseAt,
     bool StrictClose,
-    bool ShuffleQuestions,
-    bool ShuffleOptions,
+    bool? ShuffleQuestions,
+    bool? ShuffleOptions,
     string ShowResultPolicy,
     bool ShowCorrectAnswers,
     int MaxViolations,
     bool AutoSubmitOnLimit,
-    int RowVersion);
+    int RowVersion,
+    bool? RequireFullscreen = null,
+    bool? TrackFocusLoss = null,
+    bool? BlockClipboard = null,
+    bool? DetectDevTools = null,
+    bool? TrackResizeAnomaly = null,
+    JsonElement? DraftContent = null);
 
 public sealed record AutoSaveAnswerItem(
     Guid SnapshotId,
@@ -109,7 +121,7 @@ internal sealed partial class ExamService(
         if (mode is not ("MANUAL" or "MATRIX"))
             throw new BadRequestException("selection_mode must be MANUAL or MATRIX.");
 
-        ValidatePoints(req.MaxScore, mode, req.Questions, req.Matrix);
+        ValidateQuizSettings(req.Title, req.MaxViolations);
         var quiz = new Quiz
         {
             ClassId = classId,
@@ -130,6 +142,12 @@ internal sealed partial class ExamService(
             ShowCorrectAnswers = req.ShowCorrectAnswers,
             MaxViolations = req.MaxViolations,
             AutoSubmitOnLimit = req.AutoSubmitOnLimit,
+            RequireFullscreen = req.RequireFullscreen,
+            TrackFocusLoss = req.TrackFocusLoss,
+            BlockClipboard = req.BlockClipboard,
+            DetectDevTools = req.DetectDevTools,
+            TrackResizeAnomaly = req.TrackResizeAnomaly,
+            DraftContent = req.DraftContent?.GetRawText(),
             Status = "DRAFT",
             RowVersion = 1
         };
@@ -155,17 +173,30 @@ internal sealed partial class ExamService(
         return quiz;
     }
 
+    private static void ValidateQuizSettings(string title, int maxViolations)
+    {
+        if (string.IsNullOrWhiteSpace(title)) throw new BadRequestException("Cần nhập tiêu đề đề kiểm tra.");
+        if (maxViolations is < 1 or > 20) throw new BadRequestException("Ngưỡng vi phạm phải từ 1 đến 20 điểm.");
+    }
+
+    private async Task<Quiz> LockQuizAsync(Guid id, CancellationToken ct) =>
+        await db.Quizzes.FromSqlInterpolated($"SELECT * FROM quizzes WHERE id = {id} FOR UPDATE")
+            .SingleOrDefaultAsync(ct) ?? throw new NotFoundException("Quiz not found.");
+
     public async Task<Quiz> UpdateQuizAsync(Guid quizId, UpdateQuizRequest req, CancellationToken ct)
     {
-        var quiz = await db.Quizzes.FirstOrDefaultAsync(q => q.Id == quizId, ct)
-                   ?? throw new NotFoundException("Quiz not found.");
+        ValidateQuizSettings(req.Title, req.MaxViolations);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var quiz = await LockQuizAsync(quizId, ct);
+        if (req.DraftContent.HasValue && quiz.Status != "DRAFT")
+            throw new BadRequestException("Không thể lưu câu hỏi chưa hoàn chỉnh vào đề đã xuất bản.");
 
         if (req.RowVersion != quiz.RowVersion)
             throw new ConflictException("Concurrency conflict on quiz.", ErrorCode.ConcurrencyConflict);
 
         ValidateQuizTimingAndPolicy(req.MaxScore, req.DurationMinutes, req.MaxAttempts, req.OpenAt, req.CloseAt, req.ShowResultPolicy);
 
-        var hasAttempts = await db.QuizAttempts.AnyAsync(a => a.QuizId == quizId, ct);
+        var hasAttempts = await db.QuizAttempts.AnyAsync(a => a.QuizId == quizId && a.AttemptMode == "GRADED", ct);
         var mode = req.SelectionMode.Trim().ToUpperInvariant();
         if (mode is not ("MANUAL" or "MATRIX")) throw new BadRequestException("Chế độ đề không hợp lệ.");
         var newMatrixJson = mode != "MATRIX" ? null : req.Matrix == null ? quiz.Matrix
@@ -173,6 +204,16 @@ internal sealed partial class ExamService(
 
         if (hasAttempts)
         {
+            if ((req.ShuffleQuestions ?? quiz.ShuffleQuestions) != quiz.ShuffleQuestions ||
+                (req.ShuffleOptions ?? quiz.ShuffleOptions) != quiz.ShuffleOptions ||
+                quiz.MaxViolations != req.MaxViolations || quiz.AutoSubmitOnLimit != req.AutoSubmitOnLimit ||
+                (req.RequireFullscreen ?? quiz.RequireFullscreen) != quiz.RequireFullscreen ||
+                (req.TrackFocusLoss ?? quiz.TrackFocusLoss) != quiz.TrackFocusLoss ||
+                (req.BlockClipboard ?? quiz.BlockClipboard) != quiz.BlockClipboard ||
+                (req.DetectDevTools ?? quiz.DetectDevTools) != quiz.DetectDevTools ||
+                (req.TrackResizeAnomaly ?? quiz.TrackResizeAnomaly) != quiz.TrackResizeAnomaly)
+                throw new ConflictException("Đã có lượt thi. Không thể thay đổi trộn đề hoặc giám sát.", ErrorCode.QuizLockedByAttempts);
+
             if (quiz.SelectionMode != mode ||
                 req.Matrix is not null ||
                 quiz.MaxScore != req.MaxScore ||
@@ -190,7 +231,7 @@ internal sealed partial class ExamService(
             if (mode == "MANUAL" && items == null)
                 items = await db.QuizQuestions.Where(q => q.QuizId == quizId)
                     .Select(q => new QuizQuestionInput(q.QuestionId, q.Position, q.MaxPoints, q.SectionTitle, q.SectionInstructions)).ToListAsync(ct);
-            ValidatePoints(req.MaxScore, mode, items, req.Matrix ?? quiz.MatrixCells);
+            if (quiz.Status != "DRAFT") ValidatePoints(req.MaxScore, mode, items, req.Matrix ?? quiz.MatrixCells);
             if (quiz.Status == "PUBLISHED" && mode == "MATRIX" && req.Matrix != null)
                 await MatchMatrixAsync(quiz, await GetClassSubjectIdAsync(quiz.ClassId, ct), req.Matrix, null, ct);
             if (quiz.Status == "PUBLISHED" && mode == "MANUAL" && req.Questions != null)
@@ -204,8 +245,8 @@ internal sealed partial class ExamService(
         quiz.OpenAt = req.OpenAt;
         quiz.CloseAt = req.CloseAt;
         quiz.StrictClose = req.StrictClose;
-        quiz.ShuffleQuestions = req.ShuffleQuestions;
-        quiz.ShuffleOptions = req.ShuffleOptions;
+        quiz.ShuffleQuestions = req.ShuffleQuestions ?? quiz.ShuffleQuestions;
+        quiz.ShuffleOptions = req.ShuffleOptions ?? quiz.ShuffleOptions;
         quiz.ShowResultPolicy = req.ShowResultPolicy.Trim().ToUpperInvariant();
         quiz.ShowCorrectAnswers = req.ShowCorrectAnswers;
         quiz.MaxViolations = req.MaxViolations;
@@ -213,6 +254,13 @@ internal sealed partial class ExamService(
 
         if (!hasAttempts)
         {
+            quiz.RequireFullscreen = req.RequireFullscreen ?? quiz.RequireFullscreen;
+            quiz.TrackFocusLoss = req.TrackFocusLoss ?? quiz.TrackFocusLoss;
+            quiz.BlockClipboard = req.BlockClipboard ?? quiz.BlockClipboard;
+            quiz.DetectDevTools = req.DetectDevTools ?? quiz.DetectDevTools;
+            quiz.TrackResizeAnomaly = req.TrackResizeAnomaly ?? quiz.TrackResizeAnomaly;
+            if (req.DraftContent.HasValue || req.Questions != null || req.Matrix != null)
+                quiz.DraftContent = req.DraftContent?.GetRawText();
             quiz.SelectionMode = mode;
             quiz.Matrix = newMatrixJson;
             quiz.MaxScore = req.MaxScore;
@@ -239,14 +287,16 @@ internal sealed partial class ExamService(
         }
 
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return quiz;
     }
 
     public async Task<Quiz> PublishQuizAsync(Guid quizId, CancellationToken ct)
     {
-        var quiz = await db.Quizzes.FirstOrDefaultAsync(q => q.Id == quizId, ct)
-                   ?? throw new NotFoundException("Quiz not found.");
-
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var quiz = await LockQuizAsync(quizId, ct);
+        if (quiz.DraftContent != null)
+            throw new BusinessRuleException("Vui lòng hoàn thiện câu hỏi hoặc ma trận trong trang soạn đề trước khi xuất bản.");
         var subjectId = await GetClassSubjectIdAsync(quiz.ClassId, ct);
 
         if (quiz.SelectionMode == "MANUAL")
@@ -273,6 +323,7 @@ internal sealed partial class ExamService(
 
         quiz.Status = "PUBLISHED";
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return quiz;
     }
 
@@ -286,7 +337,7 @@ internal sealed partial class ExamService(
             .OrderBy(x => x.Position)
             .ToListAsync(ct);
 
-        var hasAttempts = await db.QuizAttempts.AnyAsync(a => a.QuizId == quizId, ct);
+        var hasAttempts = await db.QuizAttempts.AnyAsync(a => a.QuizId == quizId && a.AttemptMode == "GRADED", ct);
         var subjectId = await GetClassSubjectIdAsync(quiz.ClassId, ct);
         IReadOnlyList<SnapshotSourceQuestion> questions;
         try
@@ -298,10 +349,10 @@ internal sealed partial class ExamService(
         catch (BusinessRuleException ex) when (quiz.Status == "DRAFT")
         {
             // Keep an incomplete draft editable without disclosing unavailable questions.
-            return new { quiz, hasAttempts, quizQuestions = qq, questions = Array.Empty<SnapshotSourceQuestion>(), warning = ex.Message };
+            return new { quiz, draftContent = ParseJsonElementOrNull(quiz.DraftContent), hasAttempts, quizQuestions = qq, questions = Array.Empty<SnapshotSourceQuestion>(), warning = ex.Message };
         }
 
-        return new { quiz, hasAttempts, quizQuestions = qq, questions };
+        return new { quiz, draftContent = ParseJsonElementOrNull(quiz.DraftContent), hasAttempts, quizQuestions = qq, questions };
     }
 
     public async Task<Quiz> CloseQuizAsync(Guid quizId, CancellationToken ct)
@@ -339,10 +390,10 @@ internal sealed partial class ExamService(
 
         try
         {
-            var quiz = await db.Quizzes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == quizId, ct)
-                       ?? throw new NotFoundException("Quiz not found.");
-
             await using var tx = await db.Database.BeginTransactionAsync(ct);
+            // Shared locks allow concurrent starts but serialize policy edits with the first graded start.
+            var quiz = await db.Quizzes.FromSqlInterpolated($"SELECT * FROM quizzes WHERE id = {quizId} FOR SHARE")
+                .AsNoTracking().SingleOrDefaultAsync(ct) ?? throw new NotFoundException("Quiz not found.");
             var nextNumber = await AttemptSession.NextNumberAsync(db.Database.GetDbConnection(),
                 tx.GetDbTransaction(), quizId, studentId, ct);
 
@@ -351,7 +402,7 @@ internal sealed partial class ExamService(
                 .FirstOrDefaultAsync(a => a.QuizId == quizId && a.StudentId == studentId && a.Status == "IN_PROGRESS" && a.AttemptMode == "GRADED", ct);
 
             var now = DateTimeOffset.UtcNow;
-            if (existingInProgress?.ReopenedUntil == null || GetEffectiveDeadline(existingInProgress, quiz) <= now)
+            if (existingInProgress == null || GetEffectiveDeadline(existingInProgress, quiz) <= now)
             {
                 if (quiz.Status != "PUBLISHED" || quiz.OpenAt > now || quiz.CloseAt <= now)
                     throw new BusinessRuleException("Đề thi chưa mở hoặc đã đóng.");
@@ -415,6 +466,7 @@ internal sealed partial class ExamService(
                 Seed = seedHex,
                 Status = "IN_PROGRESS",
                 StartedAt = now,
+                SupervisionSnapshot = SupervisionPolicy.From(quiz).Serialize(),
                 DeadlineAt = effectiveDeadline,
                 MaxScore = quiz.MaxScore
             };
@@ -861,6 +913,7 @@ internal sealed partial class ExamService(
 
         var now = DateTimeOffset.UtcNow;
         var effectiveDeadline = GetEffectiveDeadline(attempt, quiz);
+        var policy = SupervisionPolicy.Read(attempt);
         var remaining = Math.Max(0, (int)Math.Floor((effectiveDeadline - now).TotalSeconds));
 
         return new
@@ -870,10 +923,11 @@ internal sealed partial class ExamService(
             classId = quiz.ClassId,
             status = attempt.Status,
             attemptMode = attempt.AttemptMode,
-            quiz.MaxViolations,
+            supervision = policy,
+            policy.MaxViolations,
             attempt.ViolationScore,
-            remainingViolationPoints = Math.Max(0, quiz.MaxViolations - attempt.ViolationScore),
-            quiz.AutoSubmitOnLimit,
+            remainingViolationPoints = Math.Max(0, policy.MaxViolations - attempt.ViolationScore),
+            policy.AutoSubmitOnLimit,
             startedAt = attempt.StartedAt,
             deadlineAt = effectiveDeadline,
             serverTime = now,

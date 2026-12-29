@@ -36,6 +36,7 @@ public static class ExamModule
     {
         endpoints.MapGet("/api/v1/teacher/exams", async (
             Guid? classId,
+            bool? hasSupervision,
             string? kind,
             string? status,
             string? q,
@@ -45,7 +46,7 @@ public static class ExamModule
         {
             var isAdmin = string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase);
             return Results.Ok(await svc.GetExamsAsync(
-                http.User.GetUserId(), isAdmin, classId, kind, status, q, ct));
+                http.User.GetUserId(), isAdmin, classId, hasSupervision, kind, status, q, ct));
         })
         .WithTags("Quizzes")
         .RequireAuthorization(PolicyNames.RequireEducator);
@@ -81,7 +82,8 @@ public static class ExamModule
                     q.Id, q.ClassId, q.CreatedBy, q.Title, q.Description, q.Status, q.SelectionMode, q.MaxScore,
                     q.DurationMinutes, q.MaxAttempts, q.OpenAt, q.CloseAt, q.StrictClose, q.RowVersion,
                     q.ShowResultPolicy, q.ShowCorrectAnswers, q.MaxViolations, q.AutoSubmitOnLimit,
-                    q.ShuffleQuestions, q.ShuffleOptions, q.CreatedAt, q.UpdatedAt, matrix = q.MatrixCells,
+                    q.ShuffleQuestions, q.ShuffleOptions, q.RequireFullscreen, q.TrackFocusLoss, q.BlockClipboard,
+            q.DetectDevTools, q.TrackResizeAnomaly, q.HasSupervision, q.CreatedAt, q.UpdatedAt, matrix = q.MatrixCells,
                     latestAttempt = attempts.Where(a => a.QuizId == q.Id && a.Status == "SUBMITTED")
                         .OrderByDescending(a => a.SubmittedAt).Select(a => new { a.Id, a.AttemptNumber, a.SubmittedAt }).FirstOrDefault(),
                     activeAttemptId = attempts.Where(a => a.QuizId == q.Id && a.Status == "IN_PROGRESS"
@@ -152,6 +154,11 @@ public static class ExamModule
             ExamService svc,
             CancellationToken ct) =>
             Results.Ok(await svc.GradeManualAnswerAsync(attemptId, answerId, http.User.GetUserId(), req, ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        attemptGroup.MapGet("/answers/{answerId:guid}/download", async (
+            Guid attemptId, Guid answerId, ExamService svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetAnswerDownloadAsync(attemptId, answerId, ct)))
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         attemptGroup.MapPost("/events", async (

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Modules.Exam.Domain;
 using Modules.Exam.Infrastructure;
 using Npgsql;
@@ -21,22 +22,6 @@ internal sealed class AntiCheatAndResultService(
 {
     private const int DefaultBlurGraceSeconds = 3;
     private const int MaxEventBatchesPerMinutePerAttempt = 60;
-
-    private static readonly Dictionary<string, (int Weight, string Severity)> ViolationCatalog =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["EXIT_FULLSCREEN"] = (1, "LOW"),
-            ["TAB_HIDDEN"] = (1, "LOW"),
-            ["WINDOW_BLUR"] = (1, "LOW"),
-            ["RESIZE_ANOMALY"] = (1, "LOW"),
-            ["DEVTOOLS_SUSPECTED"] = (2, "MEDIUM"),
-            ["MULTI_SESSION"] = (3, "HIGH"),
-            ["CLIPBOARD"] = (0, "LOW"),
-            ["CLIPBOARD_ATTEMPT"] = (0, "LOW"),
-            ["SHORTCUT"] = (0, "LOW"),
-            ["SHORTCUT_BLOCKED"] = (0, "LOW"),
-            ["HEARTBEAT_LOST"] = (0, "LOW")
-        };
 
     public async Task<object> RecordEventsAsync(
         Guid attemptId,
@@ -62,18 +47,18 @@ internal sealed class AntiCheatAndResultService(
         if (req.Events?.Count > 20)
             throw new BadRequestException("Batch cannot exceed 20 violation events.");
 
-        var attempt = await db.QuizAttempts.AsNoTracking()
-            .FirstOrDefaultAsync(a => a.Id == attemptId && a.StudentId == studentId, ct)
-            ?? throw new NotFoundException("Attempt not found.");
-
-        var quiz = await db.Quizzes.AsNoTracking().FirstAsync(q => q.Id == attempt.QuizId, ct);
-
-        if (attempt.Status != "IN_PROGRESS" || req.Events is not { Count: > 0 })
+        // Serialize event batches for this attempt, including events from distinct browser callbacks.
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var attempt = await db.QuizAttempts.FromSqlInterpolated(
+                $"SELECT * FROM quiz_attempts WHERE id = {attemptId} AND student_id = {studentId} FOR UPDATE")
+            .AsNoTracking().SingleOrDefaultAsync(ct) ?? throw new NotFoundException("Attempt not found.");
+        var policy = SupervisionPolicy.Read(attempt);
+        if (attempt.AttemptMode != "GRADED" || attempt.Status != "IN_PROGRESS" || req.Events is not { Count: > 0 })
             return new
             {
                 addedWeight = 0,
                 attempt.ViolationScore,
-                remainingViolations = Math.Max(0, quiz.MaxViolations - attempt.ViolationScore),
+                remainingViolations = Math.Max(0, policy.MaxViolations - attempt.ViolationScore),
                 autoSubmitted = attempt.Status == "SUBMITTED" && attempt.SubmitReason == "VIOLATION_LIMIT"
             };
 
@@ -87,7 +72,26 @@ internal sealed class AntiCheatAndResultService(
                 throw new BadRequestException("event_uid is required.");
 
             var type = ev.ViolationType.Trim().ToUpperInvariant();
-            var (weight, severity) = ViolationCatalog.TryGetValue(type, out var entry) ? entry : (1, "LOW");
+            var weight = policy.Weight(type);
+            var occurredAt = ev.OccurredAt ?? DateTimeOffset.UtcNow;
+            if (weight > 0 && type is "WINDOW_BLUR" or "TAB_HIDDEN")
+            {
+                // A tab switch often emits both signals. Older clients reported blur after 3 seconds.
+                var other = type == "TAB_HIDDEN" ? "WINDOW_BLUR" : "TAB_HIDDEN";
+                if (await db.ExamViolationLogs.AnyAsync(log => log.AttemptId == attemptId &&
+                    log.ViolationType == other && log.Weight > 0 &&
+                    log.OccurredAt >= occurredAt.AddSeconds(-4) && log.OccurredAt <= occurredAt.AddSeconds(4), ct))
+                    weight = 0;
+            }
+            if (type == "EXIT_FULLSCREEN" && await db.ExamViolationLogs.AnyAsync(log =>
+                log.AttemptId == attemptId && log.ViolationType == "FULLSCREEN_UNAVAILABLE", ct))
+                weight = 0;
+            var severity = type switch
+            {
+                "DEVTOOLS_SUSPECTED" => "MEDIUM",
+                "MULTI_SESSION" => "HIGH",
+                _ => "LOW"
+            };
 
             // Apply blur_grace_seconds (default 3s): ignore WINDOW_BLUR shorter than grace period
             if (type == "WINDOW_BLUR" && IsWithinBlurGrace(ev.Details, DefaultBlurGraceSeconds))
@@ -112,10 +116,10 @@ internal sealed class AntiCheatAndResultService(
                     ViolationType = type,
                     Weight = weight,
                     Severity = severity,
-                    OccurredAt = ev.OccurredAt ?? DateTimeOffset.UtcNow,
+                    OccurredAt = occurredAt,
                     Details = ev.Details?.GetRawText() ?? "{}"
                 },
-                cancellationToken: ct));
+                transaction: tx.GetDbTransaction(), cancellationToken: ct));
 
             if (insertedWeight.HasValue)
                 addedWeight += insertedWeight.Value;
@@ -125,36 +129,27 @@ internal sealed class AntiCheatAndResultService(
             """
             UPDATE quiz_attempts
             SET violation_score = violation_score + @AddedWeight,
+                flagged = flagged OR (NOT @AutoSubmit AND @AddedWeight > 0 AND violation_score + @AddedWeight >= @Threshold),
                 last_heartbeat_at = now(),
                 updated_at = now()
             WHERE id = @AttemptId
             RETURNING violation_score;
             """,
-            new { AttemptId = attemptId, AddedWeight = addedWeight },
-            cancellationToken: ct));
+            new { AttemptId = attemptId, AddedWeight = addedWeight, Threshold = policy.MaxViolations,
+                AutoSubmit = policy.AutoSubmitOnLimit },
+            transaction: tx.GetDbTransaction(), cancellationToken: ct));
+        await tx.CommitAsync(ct);
 
-        var autoSubmitted = false;
-        if (newScore >= quiz.MaxViolations)
-        {
-            if (quiz.AutoSubmitOnLimit)
-            {
-                await submissionContract.SubmitAttemptInternalAsync(attemptId, "VIOLATION_LIMIT", ct);
-                autoSubmitted = true;
-            }
-            else
-            {
-                await conn.ExecuteAsync(new CommandDefinition(
-                    "UPDATE quiz_attempts SET flagged = true, updated_at = now() WHERE id = @AttemptId;",
-                    new { AttemptId = attemptId },
-                    cancellationToken: ct));
-            }
-        }
+        // Submission takes its own row lock. A retry after a lost response is idempotent.
+        var autoSubmitted = policy.AutoSubmitOnLimit && policy.MaxViolations > 0 && newScore >= policy.MaxViolations;
+        if (autoSubmitted)
+            await submissionContract.SubmitAttemptInternalAsync(attemptId, "VIOLATION_LIMIT", ct);
 
         return new
         {
             addedWeight,
             violationScore = newScore,
-            remainingViolations = Math.Max(0, quiz.MaxViolations - newScore),
+            remainingViolations = Math.Max(0, policy.MaxViolations - newScore),
             autoSubmitted
         };
     }
@@ -235,6 +230,7 @@ internal sealed class AntiCheatAndResultService(
         return new
         {
             attemptId = attempt.Id,
+            classId = quiz.ClassId,
             status = attempt.Status,
             attemptMode = attempt.AttemptMode,
             decision = attempt.Decision,

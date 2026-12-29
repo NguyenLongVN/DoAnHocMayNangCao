@@ -30,6 +30,14 @@ public sealed class Quiz : BaseEntity, IConcurrencyAware
     public bool ShuffleOptions { get; set; } = true;
     public string ShowResultPolicy { get; set; } = "IMMEDIATE"; // IMMEDIATE | AFTER_CLOSE | NEVER
     public bool ShowCorrectAnswers { get; set; } = true;
+    public bool RequireFullscreen { get; set; }
+    public bool TrackFocusLoss { get; set; }
+    public bool BlockClipboard { get; set; }
+    public bool DetectDevTools { get; set; }
+    public bool TrackResizeAnomaly { get; set; }
+    [JsonIgnore] public bool LegacySupervision { get; set; }
+    [JsonIgnore, Column(TypeName = "jsonb")] public string? DraftContent { get; set; }
+    [NotMapped] public bool HasSupervision => RequireFullscreen || TrackFocusLoss || BlockClipboard || DetectDevTools || TrackResizeAnomaly;
     public int MaxViolations { get; set; } = 5;
     public bool AutoSubmitOnLimit { get; set; } = true;
     public string Status { get; set; } = "DRAFT"; // DRAFT | PUBLISHED | CLOSED
@@ -63,6 +71,7 @@ public sealed class QuizAttempt : BaseEntity
     public DateTimeOffset? SubmittedAt { get; set; }
     public decimal? FinalScore { get; set; }
     public decimal MaxScore { get; set; }
+    [Column(TypeName = "jsonb")] public string? SupervisionSnapshot { get; set; }
     public int ViolationScore { get; set; }
     public bool Flagged { get; set; }
     public string Decision { get; set; } = "VALID"; // VALID | VOID

@@ -211,7 +211,12 @@ internal sealed class AnalyticsService(
             JOIN users u ON u.id = qa.student_id
             LEFT JOIN exam_violation_logs evl ON evl.attempt_id = qa.id
             WHERE qa.quiz_id = @QuizId
-              AND (qa.violation_score > 0 OR qa.flagged = true)
+              AND qa.attempt_mode = 'GRADED'
+              AND (qa.violation_score > 0 OR qa.flagged = true OR EXISTS (
+                  SELECT 1 FROM exam_violation_logs review
+                  WHERE review.attempt_id = qa.id AND NOT review.dismissed
+                    AND ((review.violation_type = 'RESIZE_ANOMALY' AND (qa.supervision_snapshot->>'trackResizeAnomaly')::boolean)
+                      OR (review.violation_type = 'DEVTOOLS_SUSPECTED' AND (qa.supervision_snapshot->>'detectDevTools')::boolean))))
             GROUP BY qa.id, qa.student_id, u.full_name, u.email, qa.violation_score, qa.flagged, qa.decision, qa.status, qa.submitted_at
             ORDER BY qa.violation_score DESC;
             """,
@@ -268,7 +273,8 @@ internal sealed class AnalyticsService(
                 ), 0),
                 flagged = CASE
                     WHEN COALESCE((SELECT SUM(weight) FROM exam_violation_logs WHERE attempt_id = @AttemptId AND dismissed = false), 0)
-                         < (SELECT max_violations FROM quizzes WHERE id = qa.quiz_id)
+                         < COALESCE((qa.supervision_snapshot->>'maxViolations')::int,
+                                     (SELECT max_violations FROM quizzes WHERE id = qa.quiz_id))
                     THEN false
                     ELSE qa.flagged
                 END,

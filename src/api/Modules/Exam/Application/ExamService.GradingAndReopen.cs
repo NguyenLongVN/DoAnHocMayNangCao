@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using Shared.Kernel.Contracts;
+using Shared.Kernel.Interactions;
+using Modules.Exam.Domain;
 using Shared.Kernel.Exceptions;
 
 namespace Modules.Exam.Application;
@@ -32,6 +34,25 @@ internal sealed partial class ExamService
             cancellationToken: ct));
 
         return rows.ToList();
+    }
+
+    public async Task<object> GetAnswerDownloadAsync(Guid attemptId, Guid answerId, CancellationToken ct)
+    {
+        var file = await (from answer in db.AttemptAnswers
+                          join attempt in db.QuizAttempts on answer.AttemptId equals attempt.Id
+                          join quiz in db.Quizzes on attempt.QuizId equals quiz.Id
+                          join snap in db.AttemptQuestionSnapshots on answer.SnapshotId equals snap.Id
+                          where answer.Id == answerId && attempt.Id == attemptId && snap.AttemptId == attemptId
+                            && attempt.Status == "SUBMITTED" && snap.InteractionType == QuestionInteractionTypes.FileUpload
+                          select new { quiz.ClassId, answer.StructuredAnswer, snap.InteractionConfig })
+            .SingleOrDefaultAsync(ct) ?? throw new NotFoundException("Không tìm thấy bài nộp.");
+        var key = file.StructuredAnswer == null ? null : ExtractFileKey(file.StructuredAnswer);
+        if (string.IsNullOrWhiteSpace(key) || !key.StartsWith($"uploads/{file.ClassId}/submission/", StringComparison.Ordinal)
+            || key.Contains("..") || key.Contains('\\'))
+            throw new NotFoundException("Không tìm thấy tệp bài làm.");
+        var config = QuestionInteractionSupport.ParseEssayUploadConfig(file.InteractionConfig);
+        await FileFormatValidator.ValidateStoredObjectAsync(storage, key, config.AllowedExtensions, config.MaxFileSizeMb, ct);
+        return new { url = await storage.CreatePresignedDownloadUrlAsync(key, TimeSpan.FromMinutes(5), ct) };
     }
 
     public async Task<object> GradeManualAnswerAsync(
@@ -151,6 +172,11 @@ internal sealed partial class ExamService
         var now = DateTimeOffset.UtcNow;
         var granted = now.AddMinutes(req.ExtraMinutes);
         var newDeadline = granted > attempt.DeadlineAt ? granted : attempt.DeadlineAt;
+        if (attempt.SupervisionSnapshot == null && attempt.AttemptMode == "GRADED")
+        {
+            var quiz = await db.Quizzes.SingleAsync(q => q.Id == attempt.QuizId, ct);
+            attempt.SupervisionSnapshot = SupervisionPolicy.From(quiz).Serialize();
+        }
         attempt.Status = "IN_PROGRESS";
         attempt.SubmitReason = null;
         attempt.SubmittedAt = null;

@@ -20,6 +20,8 @@ public static class ErrorCode
     public const string OwnerCannotJoinAsStudent = "OWNER_CANNOT_JOIN_AS_STUDENT";
     public const string RateLimitExceeded = "RATE_LIMIT_EXCEEDED";
     public const string InvalidJoinCode = "INVALID_JOIN_CODE";
+    public const string SameJoinCode = "SAME_JOIN_CODE";
+    public const string JoinCodeAlreadyExists = "JOIN_CODE_ALREADY_EXISTS";
     public const string AssignmentHasSubmissions = "ASSIGNMENT_HAS_SUBMISSIONS";
     public const string ClassArchived = "CLASS_ARCHIVED";
     public const string FileRequired = "FILE_REQUIRED";

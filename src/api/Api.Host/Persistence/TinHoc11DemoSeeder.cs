@@ -385,7 +385,8 @@ internal static class TinHoc11DemoSeeder
         CancellationToken ct)
     {
         const string joinCode = "TIN11A1K";
-        var cls = await db.Classes.SingleOrDefaultAsync(c => c.JoinCode == joinCode, ct);
+        var classId = SeedGuid("class:tin11a1");
+        var cls = await db.Classes.FirstOrDefaultAsync(c => c.Id == classId || c.JoinCode == joinCode, ct);
         if (cls is null)
         {
             cls = WithId(new ClassroomClass
@@ -393,7 +394,7 @@ internal static class TinHoc11DemoSeeder
                 SubjectId = csSubjectId,
                 OwnerTeacherId = teacherId,
                 JoinCode = joinCode,
-                JoinCodeExpiresAt = now.AddDays(30),
+                JoinCodeExpiresAt = null,
                 Name = "Tin học 11A1 - Học kỳ I",
                 Description = "Lớp học môn Tin học 11 (GDPT 2018): Hệ điều hành, CSDL quan hệ (SQL) và Thuật toán Python.",
                 Status = "ACTIVE",
@@ -405,9 +406,9 @@ internal static class TinHoc11DemoSeeder
             db.Classes.Add(cls);
             await db.SaveChangesAsync(ct);
         }
-        else if (cls.JoinCodeExpiresAt < now.AddDays(15))
+        else if (cls.JoinCodeExpiresAt is not null)
         {
-            cls.JoinCodeExpiresAt = now.AddDays(30);
+            cls.JoinCodeExpiresAt = null;
             cls.UpdatedAt = now;
             await db.SaveChangesAsync(ct);
         }
