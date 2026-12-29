@@ -134,6 +134,9 @@ const errorPatterns: [RegExp, string][] = [
   [/quiz has already closed/i, 'Bài kiểm tra đã đóng.'],
   [/attempt deadline has passed/i, 'Đã hết thời gian làm bài của lượt thi này.'],
   [/insufficient active questions|not enough (active )?questions/i, 'Không đủ câu hỏi phù hợp. Hãy giảm số câu hoặc bổ sung câu hỏi vào ngân hàng.'],
+  [/only @gmail\.com or @googlemail\.com/i, 'Chỉ hỗ trợ đăng nhập Google bằng tài khoản @gmail.com hoặc @googlemail.com.'],
+  [/google account email must be verified/i, 'Tài khoản Google chưa xác minh địa chỉ email.'],
+  [/google token exchange failed|did not return an id_token/i, 'Không thể xác thực phiên đăng nhập với Google. Vui lòng thử lại.'],
   [/failed to fetch|networkerror|network request failed/i, 'Không thể kết nối. Hãy kiểm tra mạng và thử lại.'],
 ];
 
@@ -144,6 +147,8 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   QUIZ_LOCKED_BY_ATTEMPTS: 'Đã có học sinh làm bài. Bạn không thể thay đổi cấu trúc đề.',
   EXAM_SESSION_CONFLICT: 'Bài thi đang được mở ở một phiên hoặc tab khác.',
   UNAUTHORIZED: 'Vui lòng đăng nhập để tiếp tục.',
+  INVALID_OAUTH_STATE: 'Phiên đăng nhập Google đã hết hạn hoặc không hợp lệ. Vui lòng thử đăng nhập lại.',
+  REQUEST_TIMEOUT: 'Yêu cầu quá thời gian chờ. Vui lòng kiểm tra kết nối mạng và thử lại.',
   FORBIDDEN: 'Bạn không có quyền thực hiện thao tác này.',
   NOT_FOUND: 'Không tìm thấy nội dung yêu cầu.',
   INTERNAL_SERVER_ERROR: 'Hệ thống đang gặp sự cố. Vui lòng thử lại sau.',

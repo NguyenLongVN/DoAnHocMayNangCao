@@ -18,6 +18,17 @@ namespace Modules.Auth.Application;
 
 public sealed record PkceStartResponse(string State, string CodeChallenge, string Nonce);
 public sealed record AuthTokenResponse(string AccessToken, DateTimeOffset ExpiresAt, AuthUserDto User);
+public sealed record GoogleCallbackResponse(
+    string Status,
+    bool RequiresRoleSelection,
+    string? AccessToken,
+    DateTimeOffset? ExpiresAt,
+    AuthUserDto? User,
+    string? RegistrationToken,
+    string? Email,
+    string? FullName,
+    string? AvatarUrl,
+    int? ExpiresInSeconds);
 public sealed record AuthUserDto(Guid Id, string Email, string FullName, string? AvatarUrl, string SysRole, string Status,
     bool HasPassword, bool HasGoogleLogin, DateTimeOffset? LastLoginAt, DateTimeOffset CreatedAt)
 {
@@ -32,6 +43,8 @@ internal sealed partial class AuthService(
     IConfiguration configuration)
 {
     private const string PkcePrefix = "oauth:pkce:";
+    private const string PendingGoogleRegPrefix = "oauth:google:pending:";
+    private static readonly TimeSpan PendingRegistrationTtl = TimeSpan.FromMinutes(10);
 
     public async Task<PkceStartResponse> StartGooglePkceAsync(string codeChallenge, CancellationToken ct)
     {
@@ -48,7 +61,7 @@ internal sealed partial class AuthService(
         return new PkceStartResponse(state, codeChallenge, nonce);
     }
 
-    public async Task<(AuthTokenResponse Response, string RawRefreshToken, DateTimeOffset RefreshExpiresAt)> HandleGoogleCallbackAsync(
+    public async Task<(GoogleCallbackResponse Response, string? RawRefreshToken, DateTimeOffset? RefreshExpiresAt)> HandleGoogleCallbackAsync(
         string code,
         string state,
         string codeVerifier,
@@ -58,6 +71,9 @@ internal sealed partial class AuthService(
         string? userAgent,
         CancellationToken ct)
     {
+        if (!string.IsNullOrWhiteSpace(role) && role is not ("STUDENT" or "TEACHER"))
+            throw new BadRequestException("Chỉ được chọn vai trò Học sinh hoặc Giáo viên.");
+
         var cache = redis.GetDatabase();
         var rawPkce = await cache.StringGetDeleteAsync($"{PkcePrefix}{state}");
         if (rawPkce.IsNullOrEmpty)
@@ -80,20 +96,44 @@ internal sealed partial class AuthService(
                    ?? await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
         if (user != null && user.GoogleSub != null && user.GoogleSub != googleUser.GoogleSub)
             throw DuplicateEmail();
+
         if (user is null)
         {
+            if (string.IsNullOrWhiteSpace(role))
+            {
+                var registrationToken = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+                var pending = new PendingGoogleRegistration(
+                    googleUser.GoogleSub,
+                    email,
+                    googleUser.FullName,
+                    googleUser.AvatarUrl);
+
+                await cache.StringSetAsync(
+                    $"{PendingGoogleRegPrefix}{ComputeSha256(registrationToken)}",
+                    JsonSerializer.Serialize(pending),
+                    PendingRegistrationTtl);
+
+                return (new GoogleCallbackResponse(
+                    Status: "ROLE_SELECTION_REQUIRED",
+                    RequiresRoleSelection: true,
+                    AccessToken: null,
+                    ExpiresAt: null,
+                    User: null,
+                    RegistrationToken: registrationToken,
+                    Email: email,
+                    FullName: googleUser.FullName,
+                    AvatarUrl: googleUser.AvatarUrl,
+                    ExpiresInSeconds: (int)PendingRegistrationTtl.TotalSeconds), null, null);
+            }
+
             user = new User
             {
                 GoogleSub = googleUser.GoogleSub,
-                Email = googleUser.Email.ToLowerInvariant(),
+                Email = email,
                 FullName = googleUser.FullName,
                 AvatarUrl = googleUser.AvatarUrl,
-                SysRole = role switch
-                {
-                    null or "STUDENT" => "STUDENT",
-                    "TEACHER" => "TEACHER",
-                    _ => throw new BadRequestException("Vai trò không hợp lệ.")
-                },
+                EmailVerified = true,
+                SysRole = role,
                 Status = "ACTIVE",
                 LastLoginAt = DateTimeOffset.UtcNow
             };
@@ -105,6 +145,7 @@ internal sealed partial class AuthService(
                 throw new ForbiddenException("Your account has been locked.", ErrorCode.AccountLocked);
 
             user.GoogleSub ??= googleUser.GoogleSub;
+            user.EmailVerified = true;
             user.FullName = googleUser.FullName;
             user.AvatarUrl = googleUser.AvatarUrl;
             user.LastLoginAt = DateTimeOffset.UtcNow;
@@ -117,7 +158,99 @@ internal sealed partial class AuthService(
         await SaveAccountAsync(ct);
         await auditLogger.LogAsync(user.Id, "USER_LOGIN_GOOGLE", "USER", user.Id.ToString(), ipAddress, userAgent, null, ct);
 
+        return (new GoogleCallbackResponse(
+            Status: "AUTHENTICATED",
+            RequiresRoleSelection: false,
+            AccessToken: accessToken,
+            ExpiresAt: accessExpires,
+            User: ToDto(user),
+            RegistrationToken: null,
+            Email: null,
+            FullName: null,
+            AvatarUrl: null,
+            ExpiresInSeconds: null), rawRefresh, refreshExpires);
+    }
+
+    public async Task<(AuthTokenResponse Response, string RawRefreshToken, DateTimeOffset RefreshExpiresAt)> CompleteGoogleRegistrationAsync(
+        string registrationToken,
+        string role,
+        IPAddress? ipAddress,
+        string? userAgent,
+        CancellationToken ct)
+    {
+        if (role is not ("STUDENT" or "TEACHER"))
+            throw new BadRequestException("Chỉ được chọn vai trò Học sinh hoặc Giáo viên.");
+
+        if (string.IsNullOrWhiteSpace(registrationToken))
+            throw new UnauthorizedAppException("Phiên đăng ký Google không hợp lệ hoặc đã hết hạn.", ErrorCode.InvalidOAuthState);
+
+        var cache = redis.GetDatabase();
+        var key = $"{PendingGoogleRegPrefix}{ComputeSha256(registrationToken.Trim())}";
+        var rawPending = await cache.StringGetDeleteAsync(key);
+        if (rawPending.IsNullOrEmpty)
+            throw new UnauthorizedAppException("Phiên đăng ký Google không hợp lệ hoặc đã hết hạn.", ErrorCode.InvalidOAuthState);
+
+        var pending = JsonSerializer.Deserialize<PendingGoogleRegistration>(rawPending.ToString())
+                      ?? throw new UnauthorizedAppException("Phiên đăng ký Google bị lỗi.", ErrorCode.InvalidOAuthState);
+
+        var email = pending.Email.Trim().ToLowerInvariant();
+        if (!email.EndsWith("@gmail.com", StringComparison.OrdinalIgnoreCase) &&
+            !email.EndsWith("@googlemail.com", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ForbiddenException("Only @gmail.com or @googlemail.com accounts are allowed.");
+        }
+
+        var existing = await db.Users.FirstOrDefaultAsync(u => u.GoogleSub == pending.GoogleSub, ct)
+                       ?? await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+        User user;
+        if (existing != null)
+        {
+            if (existing.GoogleSub != null && existing.GoogleSub != pending.GoogleSub)
+                throw DuplicateEmail();
+            if (existing.Status == "LOCKED")
+                throw new ForbiddenException("Your account has been locked.", ErrorCode.AccountLocked);
+
+            existing.GoogleSub ??= pending.GoogleSub;
+            existing.EmailVerified = true;
+            existing.FullName = pending.FullName;
+            existing.AvatarUrl = pending.AvatarUrl;
+            existing.LastLoginAt = DateTimeOffset.UtcNow;
+            existing.UpdatedAt = DateTimeOffset.UtcNow;
+            user = existing;
+        }
+        else
+        {
+            user = new User
+            {
+                GoogleSub = pending.GoogleSub,
+                Email = email,
+                FullName = pending.FullName,
+                AvatarUrl = pending.AvatarUrl,
+                EmailVerified = true,
+                SysRole = role,
+                Status = "ACTIVE",
+                LastLoginAt = DateTimeOffset.UtcNow
+            };
+            db.Users.Add(user);
+        }
+
+        var (accessToken, accessExpires, rawRefresh, refreshExpires, _) = await IssueTokensAsync(
+            user, Guid.NewGuid(), ipAddress, ct);
+
+        await SaveAccountAsync(ct);
+        await auditLogger.LogAsync(user.Id, "USER_LOGIN_GOOGLE", "USER", user.Id.ToString(), ipAddress, userAgent,
+            new { role = user.SysRole, via = "google_role_selection" }, ct);
+
         return (new AuthTokenResponse(accessToken, accessExpires, ToDto(user)), rawRefresh, refreshExpires);
+    }
+
+    public async Task CancelGoogleRegistrationAsync(string? registrationToken)
+    {
+        if (string.IsNullOrWhiteSpace(registrationToken))
+            return;
+
+        var cache = redis.GetDatabase();
+        await cache.KeyDeleteAsync($"{PendingGoogleRegPrefix}{ComputeSha256(registrationToken.Trim())}");
     }
 
     public async Task<(AuthTokenResponse Response, string RawRefreshToken, DateTimeOffset RefreshExpiresAt)> DevLoginAsync(
@@ -321,4 +454,5 @@ internal sealed partial class AuthService(
             !string.IsNullOrEmpty(u.PasswordHash), !string.IsNullOrEmpty(u.GoogleSub), u.LastLoginAt, u.CreatedAt);
 
     private sealed record PkceSession(string CodeChallenge, string Nonce);
+    private sealed record PendingGoogleRegistration(string GoogleSub, string Email, string FullName, string? AvatarUrl);
 }

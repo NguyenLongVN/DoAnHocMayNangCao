@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { GraduationCap, ShieldAlert } from 'lucide-react';
+import { BookOpen, GraduationCap, ShieldAlert, Users } from 'lucide-react';
 import { apiFetch, devLogin, isApiError } from '../lib/api-client';
 import { createPkcePair } from '../lib/pkce';
 import { useAuthStore, type AuthUser } from '../stores/authStore';
@@ -9,6 +9,14 @@ import { PasswordInput } from '../components/ui/PasswordInput';
 import { Button, Input } from '../components/ui/Primitives';
 
 const PKCE_EPHEMERAL_KEY = 'smartclass_pkce_txn';
+const OAUTH_REQUEST_TIMEOUT_MS = 15000;
+const GOOGLE_REDIRECT_FALLBACK_MS = 12000;
+
+export const oauthBrowser = {
+  redirect(url: string) {
+    window.location.assign(url);
+  },
+};
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -45,7 +53,38 @@ export function LoginPage() {
 
   const [devEmail, setDevEmail] = useState('teacher@gmail.com');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const isBusy = loading || googleLoading;
+  const pendingGoogleRedirectRef = React.useRef<{ startedAt: number } | null>(null);
+  const sawPageHideRef = React.useRef(false);
+  const sawBlurOrHiddenRef = React.useRef(false);
+  const redirectTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startAbortRef = React.useRef<AbortController | null>(null);
+
+  const clearGoogleRedirectTimer = React.useCallback(() => {
+    if (redirectTimerRef.current !== null) {
+      clearTimeout(redirectTimerRef.current);
+      redirectTimerRef.current = null;
+    }
+  }, []);
+
+  const resetGoogleAuthState = React.useCallback(
+    (message?: string, clearPkce = true) => {
+      clearGoogleRedirectTimer();
+      pendingGoogleRedirectRef.current = null;
+      sawPageHideRef.current = false;
+      sawBlurOrHiddenRef.current = false;
+      if (clearPkce) {
+        sessionStorage.removeItem(PKCE_EPHEMERAL_KEY);
+      }
+      setGoogleLoading(false);
+      if (message) {
+        setErrorMsg(message);
+      }
+    },
+    [clearGoogleRedirectTimer],
+  );
 
   useEffect(() => {
     if (isAccountLocked) {
@@ -55,9 +94,74 @@ export function LoginPage() {
     }
   }, [user, isAccountLocked, navigate]);
 
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (pendingGoogleRedirectRef.current && (event.persisted || sawPageHideRef.current)) {
+        resetGoogleAuthState(
+          'Quá trình đăng nhập Google đã bị hủy hoặc chưa hoàn tất. Vui lòng thử lại.',
+        );
+      } else if (!pendingGoogleRedirectRef.current) {
+        setGoogleLoading(false);
+      }
+    };
+
+    const onPageHide = () => {
+      if (pendingGoogleRedirectRef.current) {
+        sawPageHideRef.current = true;
+      }
+      clearGoogleRedirectTimer();
+    };
+
+    const onBlurOrHide = () => {
+      if (!pendingGoogleRedirectRef.current) return;
+      if (document.visibilityState === 'hidden') {
+        sawBlurOrHiddenRef.current = true;
+        clearGoogleRedirectTimer();
+      }
+    };
+
+    const onWindowBlur = () => {
+      if (pendingGoogleRedirectRef.current) {
+        sawBlurOrHiddenRef.current = true;
+      }
+    };
+
+    const onReturnFocus = () => {
+      const pending = pendingGoogleRedirectRef.current;
+      if (!pending || !sawBlurOrHiddenRef.current) return;
+      if (document.visibilityState !== 'hidden' && Date.now() - pending.startedAt >= 300) {
+        resetGoogleAuthState(
+          'Quá trình đăng nhập Google đã bị hủy hoặc cửa sổ đã đóng. Vui lòng thử lại.',
+        );
+      }
+    };
+
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('focus', onReturnFocus);
+    document.addEventListener('visibilitychange', onBlurOrHide);
+    document.addEventListener('visibilitychange', onReturnFocus);
+
+    return () => {
+      clearGoogleRedirectTimer();
+      startAbortRef.current?.abort();
+      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('focus', onReturnFocus);
+      document.removeEventListener('visibilitychange', onBlurOrHide);
+      document.removeEventListener('visibilitychange', onReturnFocus);
+    };
+  }, [clearGoogleRedirectTimer, resetGoogleAuthState]);
+
   const handleGoogleLogin = async () => {
     setErrorMsg(null);
-    setLoading(true);
+    setGoogleLoading(true);
+    startAbortRef.current?.abort();
+    const controller = new AbortController();
+    startAbortRef.current = controller;
+
     try {
       const { codeVerifier, codeChallenge } = await createPkcePair();
       const start = await apiFetch<{ state: string; codeChallenge: string; nonce: string }>(
@@ -66,13 +170,9 @@ export function LoginPage() {
           method: 'POST',
           body: JSON.stringify({ codeChallenge }),
           skipAuthRefresh: true,
+          timeoutMs: OAUTH_REQUEST_TIMEOUT_MS,
+          signal: controller.signal,
         },
-      );
-
-      // Ephemeral PKCE verifier (never stores tokens)
-      sessionStorage.setItem(
-        PKCE_EPHEMERAL_KEY,
-        JSON.stringify({ state: start.state, codeVerifier, role: register ? role : 'STUDENT' }),
       );
 
       const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -80,9 +180,15 @@ export function LoginPage() {
         setErrorMsg(
           'Chưa cấu hình VITE_GOOGLE_CLIENT_ID. Trong môi trường phát triển, bạn có thể dùng Đăng nhập nhanh (Dev Mode) bên dưới.',
         );
-        setLoading(false);
+        setGoogleLoading(false);
         return;
       }
+
+      // Ephemeral PKCE verifier (never stores tokens or auto-assigns STUDENT role)
+      sessionStorage.setItem(
+        PKCE_EPHEMERAL_KEY,
+        JSON.stringify({ state: start.state, codeVerifier }),
+      );
 
       const redirectUri = `${window.location.origin}/auth/google/callback`;
       const params = new URLSearchParams({
@@ -95,10 +201,34 @@ export function LoginPage() {
         code_challenge: start.codeChallenge,
         code_challenge_method: 'S256',
       });
-      window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+
+      pendingGoogleRedirectRef.current = { startedAt: Date.now() };
+      sawPageHideRef.current = false;
+      sawBlurOrHiddenRef.current = false;
+      clearGoogleRedirectTimer();
+      redirectTimerRef.current = setTimeout(() => {
+        if (pendingGoogleRedirectRef.current) {
+          // Keep PKCE transaction in sessionStorage so slow-network redirects can still finish.
+          resetGoogleAuthState(
+            'Không thể mở hoặc chuyển hướng sang Google. Vui lòng thử lại.',
+            false,
+          );
+        }
+      }, GOOGLE_REDIRECT_FALLBACK_MS);
+
+      oauthBrowser.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
     } catch (err) {
-      setErrorMsg(isApiError(err) ? err.message : 'Không thể khởi tạo đăng nhập Google.');
-      setLoading(false);
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setGoogleLoading(false);
+        return;
+      }
+      sessionStorage.removeItem(PKCE_EPHEMERAL_KEY);
+      setErrorMsg(
+        isApiError(err)
+          ? err.message
+          : 'Không thể khởi tạo đăng nhập Google. Vui lòng thử lại.',
+      );
+      setGoogleLoading(false);
     }
   };
 
@@ -137,7 +267,7 @@ export function LoginPage() {
 
         <div className="mt-6 grid grid-cols-2 border-b border-slate-200">
           {[false, true].map((mode) => (
-            <button type="button" key={String(mode)} disabled={loading} aria-pressed={mode === register}
+            <button type="button" key={String(mode)} disabled={isBusy} aria-pressed={mode === register}
               className="border-b-2 border-transparent py-3 text-sm font-semibold text-slate-500 aria-pressed:border-blue-700 aria-pressed:text-blue-700"
               onClick={() => { setRegister(mode); setErrorMsg(null); }}>
               {mode ? 'Đăng ký' : 'Đăng nhập'}
@@ -167,7 +297,7 @@ export function LoginPage() {
             <Link className="text-sm font-medium text-blue-700 hover:underline" to="/forgot-password">Quên mật khẩu?</Link>
           </div>}
           {register && <PasswordInput label="Xác nhận mật khẩu" name="confirm" required minLength={8} autoComplete="new-password" />}
-          <Button type="submit" loading={loading} className="w-full">{register ? 'Tạo tài khoản' : 'Đăng nhập'}</Button>
+          <Button type="submit" loading={loading} disabled={isBusy} className="w-full">{register ? 'Tạo tài khoản' : 'Đăng nhập'}</Button>
         </form>
         {errorMsg && (
           <div
@@ -186,7 +316,8 @@ export function LoginPage() {
             size="lg"
             className="w-full"
             onClick={handleGoogleLogin}
-            loading={loading}
+            loading={googleLoading}
+            disabled={isBusy}
           >
             Tiếp tục với Google
           </Button>
@@ -205,7 +336,7 @@ export function LoginPage() {
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={loading}
+                disabled={isBusy}
                 onClick={() => handleDevLogin('teacher@gmail.com', 'TEACHER')}
               >
                 Giáo viên
@@ -213,7 +344,7 @@ export function LoginPage() {
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={loading}
+                disabled={isBusy}
                 onClick={() => handleDevLogin('student1@gmail.com', 'STUDENT')}
               >
                 Học sinh
@@ -221,7 +352,7 @@ export function LoginPage() {
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={loading}
+                disabled={isBusy}
                 onClick={() => handleDevLogin('admin@gmail.com', 'ADMIN')}
               >
                 Quản trị
@@ -242,7 +373,7 @@ export function LoginPage() {
                   required
                 />
               </div>
-              <Button type="submit" variant="secondary" loading={loading}>
+              <Button type="submit" variant="secondary" loading={loading} disabled={isBusy}>
                 Vào ngay
               </Button>
             </form>
@@ -253,52 +384,301 @@ export function LoginPage() {
   );
 }
 
+interface GoogleCallbackApiResponse {
+  status?: 'AUTHENTICATED' | 'ROLE_SELECTION_REQUIRED';
+  requiresRoleSelection?: boolean;
+  accessToken?: string | null;
+  user?: AuthUser | null;
+  registrationToken?: string | null;
+  email?: string | null;
+  fullName?: string | null;
+  avatarUrl?: string | null;
+}
+
+interface PendingGoogleRoleState {
+  registrationToken: string;
+  email: string;
+  fullName: string;
+  avatarUrl?: string | null;
+}
+
 export function GoogleCallbackPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const setSession = useAuthStore((s) => s.setSession);
   const [error, setError] = useState<string | null>(null);
+  const [pendingReg, setPendingReg] = useState<PendingGoogleRoleState | null>(null);
+  const [selectedRole, setSelectedRole] = useState<'STUDENT' | 'TEACHER' | null>(null);
+  const [roleError, setRoleError] = useState<string | null>(null);
+  const [completing, setCompleting] = useState(false);
+  const callbackAbortRef = React.useRef<AbortController | null>(null);
+  const completeAbortRef = React.useRef<AbortController | null>(null);
+  const userCancelledRef = React.useRef(false);
 
   // StrictMode replays effects; consume each PKCE transaction only once.
   const callbackStarted = React.useRef(false);
   useEffect(() => {
     if (callbackStarted.current) return;
     callbackStarted.current = true;
+
+    const oauthError = params.get('error');
     const code = params.get('code');
     const state = params.get('state');
     const rawTxn = sessionStorage.getItem(PKCE_EPHEMERAL_KEY);
     sessionStorage.removeItem(PKCE_EPHEMERAL_KEY);
 
+    if (oauthError) {
+      if (oauthError === 'access_denied') {
+        setError('Bạn đã hủy đăng nhập bằng Google. Vui lòng thử lại nếu muốn tiếp tục.');
+      } else {
+        setError('Đăng nhập Google không thành công hoặc bị từ chối. Vui lòng quay lại và thử lại.');
+      }
+      return;
+    }
+
     if (!code || !state || !rawTxn) {
-      setError('Chưa nhận được thông tin đăng nhập từ Google. Vui lòng thử đăng nhập lại.');
+      setError('Chưa nhận được thông tin đăng nhập từ Google hoặc phiên đã hết hạn. Vui lòng thử đăng nhập lại.');
       return;
     }
 
-    const parsed = JSON.parse(rawTxn) as { state: string; codeVerifier: string; role?: string };
-    if (parsed.state !== state) {
-      setError('Tham số state không khớp. Phiên đăng nhập đã bị hủy để bảo vệ tài khoản.');
+    let parsed: { state: string; codeVerifier: string };
+    try {
+      parsed = JSON.parse(rawTxn) as { state: string; codeVerifier: string };
+    } catch {
+      setError('Dữ liệu phiên đăng nhập Google không hợp lệ. Vui lòng thử lại.');
       return;
     }
 
-    apiFetch<{ accessToken: string; user: AuthUser }>('/api/v1/auth/google/callback', {
+    if (!parsed?.state || !parsed?.codeVerifier || parsed.state !== state) {
+      setError('Tham số xác thực không khớp. Phiên đăng nhập đã bị hủy để bảo vệ tài khoản.');
+      return;
+    }
+
+    const controller = new AbortController();
+    callbackAbortRef.current = controller;
+
+    apiFetch<GoogleCallbackApiResponse>('/api/v1/auth/google/callback', {
       method: 'POST',
       skipAuthRefresh: true,
+      timeoutMs: OAUTH_REQUEST_TIMEOUT_MS,
+      signal: controller.signal,
       body: JSON.stringify({
         code,
         state,
         codeVerifier: parsed.codeVerifier,
-        role: parsed.role,
         redirectUri: `${window.location.origin}/auth/google/callback`,
       }),
     })
       .then((res) => {
+        if (userCancelledRef.current) return;
+        if (res.requiresRoleSelection || res.status === 'ROLE_SELECTION_REQUIRED') {
+          if (!res.registrationToken || !res.email) {
+            setError('Không thể khởi tạo phiên chọn vai trò. Vui lòng thử đăng nhập lại.');
+            return;
+          }
+          setPendingReg({
+            registrationToken: res.registrationToken,
+            email: res.email,
+            fullName: res.fullName ?? res.email,
+            avatarUrl: res.avatarUrl,
+          });
+          return;
+        }
+
+        if (!res.accessToken || !res.user) {
+          setError('Phản hồi đăng nhập từ máy chủ chưa hợp lệ. Vui lòng thử lại.');
+          return;
+        }
         setSession(res.accessToken, res.user);
         navigate('/classes', { replace: true });
       })
       .catch((err) => {
-        setError(isApiError(err) ? err.message : 'Xác thực Google thất bại.');
+        if (userCancelledRef.current) return;
+        setError(isApiError(err) ? err.message : 'Xác thực Google thất bại. Vui lòng thử lại.');
       });
   }, [params, navigate, setSession]);
+
+  const handleCancelCallback = () => {
+    userCancelledRef.current = true;
+    callbackAbortRef.current?.abort();
+    completeAbortRef.current?.abort();
+    sessionStorage.removeItem(PKCE_EPHEMERAL_KEY);
+    if (pendingReg?.registrationToken) {
+      void apiFetch('/api/v1/auth/google/cancel', {
+        method: 'POST',
+        skipAuthRefresh: true,
+        timeoutMs: 5000,
+        body: JSON.stringify({ registrationToken: pendingReg.registrationToken }),
+      }).catch(() => {});
+    }
+    navigate('/login', { replace: true });
+  };
+
+  const handleCompleteRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingReg) return;
+    if (!selectedRole) {
+      setRoleError('Vui lòng chọn vai trò Học sinh hoặc Giáo viên để tiếp tục.');
+      return;
+    }
+
+    setRoleError(null);
+    setCompleting(true);
+    completeAbortRef.current?.abort();
+    const controller = new AbortController();
+    completeAbortRef.current = controller;
+
+    try {
+      const res = await apiFetch<{ accessToken: string; user: AuthUser }>(
+        '/api/v1/auth/google/complete',
+        {
+          method: 'POST',
+          skipAuthRefresh: true,
+          timeoutMs: OAUTH_REQUEST_TIMEOUT_MS,
+          signal: controller.signal,
+          body: JSON.stringify({
+            registrationToken: pendingReg.registrationToken,
+            role: selectedRole,
+          }),
+        },
+      );
+      if (userCancelledRef.current) return;
+      setSession(res.accessToken, res.user);
+      navigate('/classes', { replace: true });
+    } catch (err) {
+      if (userCancelledRef.current) return;
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setCompleting(false);
+        return;
+      }
+      setRoleError(
+        isApiError(err) ? err.message : 'Không thể hoàn tất đăng ký tài khoản. Vui lòng thử lại.',
+      );
+    } finally {
+      setCompleting(false);
+    }
+  };
+
+  if (pendingReg && !error) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center bg-[#F7F9FC] px-4 py-10">
+        <div className="w-full max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:p-8 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1D4ED8] text-white">
+              <GraduationCap className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-[#0F172A]">Chọn vai trò của bạn</h1>
+              <p className="text-xs text-[#475569]">
+                Hoàn tất đăng ký tài khoản SmartClass lần đầu với Google
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-sm">
+            <p className="font-semibold text-[#0F172A]">{pendingReg.fullName}</p>
+            <p className="text-xs text-[#475569]">{pendingReg.email}</p>
+          </div>
+
+          <form className="mt-5 space-y-4" onSubmit={handleCompleteRole}>
+            <fieldset disabled={completing}>
+              <legend className="mb-2.5 text-sm font-semibold text-[#0F172A]">
+                Bạn sử dụng SmartClass với vai trò nào?
+              </legend>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label
+                  className={`flex cursor-pointer flex-col gap-2 rounded-xl border p-4 transition-colors ${
+                    selectedRole === 'STUDENT'
+                      ? 'border-[#1D4ED8] bg-[#EFF6FF] ring-1 ring-[#1D4ED8]'
+                      : 'border-[#CBD5E1] bg-white hover:border-[#94A3B8]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
+                      <BookOpen className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+                      Học sinh
+                    </span>
+                    <input
+                      type="radio"
+                      name="googleRole"
+                      value="STUDENT"
+                      checked={selectedRole === 'STUDENT'}
+                      onChange={() => {
+                        setSelectedRole('STUDENT');
+                        setRoleError(null);
+                      }}
+                    />
+                  </div>
+                  <p className="text-xs text-[#475569]">
+                    Tham gia lớp học, làm bài tập, kiểm tra.
+                  </p>
+                </label>
+
+                <label
+                  className={`flex cursor-pointer flex-col gap-2 rounded-xl border p-4 transition-colors ${
+                    selectedRole === 'TEACHER'
+                      ? 'border-[#1D4ED8] bg-[#EFF6FF] ring-1 ring-[#1D4ED8]'
+                      : 'border-[#CBD5E1] bg-white hover:border-[#94A3B8]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
+                      <Users className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+                      Giáo viên
+                    </span>
+                    <input
+                      type="radio"
+                      name="googleRole"
+                      value="TEACHER"
+                      checked={selectedRole === 'TEACHER'}
+                      onChange={() => {
+                        setSelectedRole('TEACHER');
+                        setRoleError(null);
+                      }}
+                    />
+                  </div>
+                  <p className="text-xs text-[#475569]">
+                    Tạo lớp học, quản lý học sinh, tạo bài tập và đề thi.
+                  </p>
+                </label>
+              </div>
+              <p className="mt-2 text-xs text-[#64748B]">
+                Mỗi email chỉ gắn với 1 vai trò Học sinh hoặc Giáo viên.
+              </p>
+            </fieldset>
+
+            {roleError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]"
+              >
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{roleError}</span>
+              </div>
+            )}
+
+            <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-full sm:w-auto"
+                onClick={handleCancelCallback}
+              >
+                Hủy và quay lại
+              </Button>
+              <Button
+                type="submit"
+                loading={completing}
+                className="w-full sm:w-auto"
+              >
+                Tiếp tục
+              </Button>
+            </div>
+          </form>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#F7F9FC] p-4">
@@ -306,13 +686,18 @@ export function GoogleCallbackPage() {
         {error ? (
           <>
             <h1 className="text-lg font-semibold text-[#B91C1C]">Đăng nhập không thành công</h1>
-            <p className="mt-2 text-sm text-[#475569]">{error}</p>
+            <p role="alert" className="mt-2 text-sm text-[#475569]">{error}</p>
             <Button className="mt-4" onClick={() => navigate('/login', { replace: true })}>
               Quay lại trang đăng nhập
             </Button>
           </>
         ) : (
-          <p className="text-sm text-[#334155]">Đang xác thực tài khoản Google…</p>
+          <div className="space-y-4">
+            <p className="text-sm text-[#334155]">Đang xác thực tài khoản Google…</p>
+            <Button variant="secondary" size="sm" onClick={handleCancelCallback}>
+              Hủy và quay lại trang đăng nhập
+            </Button>
+          </div>
         )}
       </div>
     </main>

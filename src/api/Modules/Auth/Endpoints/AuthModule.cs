@@ -22,6 +22,8 @@ namespace Modules.Auth;
 
 public sealed record PkceStartRequest(string CodeChallenge);
 public sealed record GoogleCallbackRequest(string Code, string State, string CodeVerifier, string RedirectUri, string? Role = null);
+public sealed record CompleteGoogleRegistrationRequest(string RegistrationToken, string Role);
+public sealed record CancelGoogleRegistrationRequest(string? RegistrationToken);
 public sealed record DevLoginRequest(string Email, string? FullName, string? SysRole, string? GoogleSub);
 public sealed record UpdateProfileRequest(string FullName, string? AvatarUrl, string? Email = null, string? GoogleSub = null, string? SysRole = null);
 public sealed record UpdateUserStatusRequest(string Status);
@@ -41,7 +43,10 @@ public static class AuthModule
                    .UseSnakeCaseNamingConvention();
         });
 
-        services.AddHttpClient("GoogleOAuth");
+        services.AddHttpClient("GoogleOAuth", client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
         services.AddScoped<IGoogleOAuthVerifier, GoogleOAuthVerifier>();
         services.AddScoped<AuthService>();
         services.AddSingleton<ResetEmailSender>();
@@ -127,8 +132,44 @@ public static class AuthModule
             var (res, rawRefresh, refreshExp) = await authService.HandleGoogleCallbackAsync(
                 req.Code, req.State, req.CodeVerifier, req.RedirectUri, req.Role, ip, ua, ct);
 
+            if (!res.RequiresRoleSelection && rawRefresh is not null && refreshExp is not null)
+                SetRefreshCookie(http, rawRefresh, refreshExp.Value, !env.IsDevelopment());
+            return Results.Ok(res);
+        });
+
+        authGroup.MapPost("/google/complete", async (
+            CompleteGoogleRegistrationRequest req,
+            HttpContext http,
+            AuthService authService,
+            IConnectionMultiplexer redis,
+            CancellationToken ct) =>
+        {
+            var ipStr = http.Connection.RemoteIpAddress?.ToString()
+                        ?? (env.IsDevelopment() ? http.Request.Headers["X-Forwarded-For"].FirstOrDefault() : null)
+                        ?? "local";
+            var rateKey = $"ratelimit:google-complete:{ipStr}";
+            var dbRedis = redis.GetDatabase();
+            var attempts = await dbRedis.StringIncrementAsync(rateKey);
+            if (attempts == 1)
+                await dbRedis.KeyExpireAsync(rateKey, TimeSpan.FromMinutes(1));
+            if (attempts > 10)
+                throw new RateLimitException("Vui lòng thử lại sau một phút.");
+
+            var ip = http.Connection.RemoteIpAddress;
+            var ua = http.Request.Headers.UserAgent.ToString();
+            var (res, rawRefresh, refreshExp) = await authService.CompleteGoogleRegistrationAsync(
+                req.RegistrationToken, req.Role, ip, ua, ct);
+
             SetRefreshCookie(http, rawRefresh, refreshExp, !env.IsDevelopment());
             return Results.Ok(res);
+        });
+
+        authGroup.MapPost("/google/cancel", async (
+            CancelGoogleRegistrationRequest req,
+            AuthService authService) =>
+        {
+            await authService.CancelGoogleRegistrationAsync(req.RegistrationToken);
+            return Results.NoContent();
         });
 
         authGroup.MapPost("/refresh", async (HttpContext http, AuthService authService, CancellationToken ct) =>

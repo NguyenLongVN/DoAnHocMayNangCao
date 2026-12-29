@@ -91,11 +91,21 @@ public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
             code = $"pkce_{tag}",
             state,
             codeVerifier = verifier,
-            redirectUri = "http://localhost:5173/auth/callback"
+            redirectUri = "http://localhost:5173/auth/google/callback"
         });
         cbRes.EnsureSuccessStatusCode();
+        var cbJson = await cbRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("ROLE_SELECTION_REQUIRED", cbJson.GetProperty("status").GetString());
+        var regToken = cbJson.GetProperty("registrationToken").GetString()!;
 
-        var token1 = ExtractRefreshTokenValue(cbRes);
+        var completeRes = await client.PostAsJsonAsync("/api/v1/auth/google/complete", new
+        {
+            registrationToken = regToken,
+            role = "STUDENT"
+        });
+        completeRes.EnsureSuccessStatusCode();
+
+        var token1 = ExtractRefreshTokenValue(completeRes);
 
         // Rotate #1 -> produces token2
         var refreshReq1 = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/refresh");

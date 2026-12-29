@@ -37,7 +37,7 @@ internal sealed partial class AuthService
     {
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException
-               { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ix_users_email" })
+               { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ix_users_email" or "ix_users_google_sub" })
         {
             throw DuplicateEmail();
         }

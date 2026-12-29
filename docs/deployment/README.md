@@ -30,10 +30,9 @@ Backend API (.NET 8 - smartclasshub-api, ForwardLimit=2, trusted loopback + Dock
 
 | Thành phần | Đường dẫn | Mục đích |
 |---|---|---|
-| **Tổng quan (file này)** | [README.md](./README.md) | Sơ đồ kiến trúc và chỉ mục 4 tài liệu triển khai |
+| **Tổng quan (file này)** | [README.md](./README.md) | Sơ đồ kiến trúc và chỉ mục 3 tài liệu triển khai |
 | **Hướng dẫn triển khai 25 bước** | [DEPLOYMENT_GUIDE.md](./DEPLOYMENT_GUIDE.md) | Runbook từng bước từ Git Review/Commit/Push/CI → GHCR (`ghcr.io/nguyenlongvn`)/R2 → VPS → HTTPS/Cloudflare → Jenkins → Backup/Restore/Rollback |
 | **Sổ tay vận hành & sự cố** | [OPERATIONS_RUNBOOK.md](./OPERATIONS_RUNBOOK.md) | Quyền VPS (`deploy` + `sudo docker` / wrapper), Resource Budget 2 GB, Cron root Backup, Restore sandbox & Rollback |
-| **Báo cáo Pre-Deployment Audit** | [PRODUCTION_READINESS_REPORT.md](./PRODUCTION_READINESS_REPORT.md) | Kết quả kiểm định P0–P11 + GHCR Migration & Reliability Audit, bằng chứng, tác động máy local, danh sách commit & trạng thái bàn giao |
 | **Compose Production (pull-only)** | [docker-compose.production.yml](../../docker-compose.production.yml) | Chạy 7 service từ GHCR (`ghcr.io/nguyenlongvn`) trên VPS 2 GB RAM (hỗ trợ digest-pinned `*_IMAGE_REF`) |
 | **Compose Build (`linux/amd64`)** | [docker-compose.production.build.yml](../../docker-compose.production.build.yml) | Override build image trên máy dev / Jenkins Agent |
 | **Mẫu biến môi trường Production** | [.env.production.example](../../.env.production.example) | Toàn bộ biến bắt buộc & tùy chọn (không chứa secret thật) |

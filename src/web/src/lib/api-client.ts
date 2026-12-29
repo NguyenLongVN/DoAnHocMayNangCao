@@ -61,13 +61,14 @@ export async function refreshAccessToken(): Promise<string | null> {
 
 export interface ApiFetchOptions extends RequestInit {
   skipAuthRefresh?: boolean;
+  timeoutMs?: number;
 }
 
 export async function apiFetch<TResponse = unknown>(
   path: keyof paths | string,
   options: ApiFetchOptions = {},
 ): Promise<TResponse> {
-  const { skipAuthRefresh, ...init } = options;
+  const { skipAuthRefresh, timeoutMs, ...init } = options;
   const doRequest = async (token: string | null): Promise<Response> => {
     const headers = new Headers(init.headers);
     if (!headers.has('Content-Type') && init.body && typeof init.body === 'string') {
@@ -76,15 +77,56 @@ export async function apiFetch<TResponse = unknown>(
     if (token) {
       headers.set('Authorization', `Bearer ${token}`);
     }
-    return fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      headers,
-      credentials: 'include',
-    }).catch((cause: unknown) => {
-      if (init.signal?.aborted) throw cause;
-      throw { statusCode: 0, errorCode: 'NETWORK_ERROR', requestId: '',
-        message: formatUserFriendlyError(null, 'Failed to fetch') } satisfies ApiError;
-    });
+
+    const controller = timeoutMs ? new AbortController() : null;
+    let timedOut = false;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const externalSignal = init.signal;
+    const onExternalAbort = () => controller?.abort();
+
+    if (controller) {
+      if (externalSignal) {
+        if (externalSignal.aborted) {
+          controller.abort();
+        } else {
+          externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+        }
+      }
+      timeoutId = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs);
+    }
+
+    try {
+      return await fetch(`${API_BASE_URL}${path}`, {
+        ...init,
+        signal: controller ? controller.signal : init.signal,
+        headers,
+        credentials: 'include',
+      });
+    } catch (cause: unknown) {
+      if (timedOut) {
+        throw {
+          statusCode: 408,
+          errorCode: 'REQUEST_TIMEOUT',
+          requestId: '',
+          message: formatUserFriendlyError('REQUEST_TIMEOUT', 'Request timed out', 408),
+        } satisfies ApiError;
+      }
+      if (externalSignal?.aborted) throw cause;
+      throw {
+        statusCode: 0,
+        errorCode: 'NETWORK_ERROR',
+        requestId: '',
+        message: formatUserFriendlyError(null, 'Failed to fetch'),
+      } satisfies ApiError;
+    } finally {
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
+      if (controller && externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+    }
   };
 
   let res = await doRequest(useAuthStore.getState().accessToken);
