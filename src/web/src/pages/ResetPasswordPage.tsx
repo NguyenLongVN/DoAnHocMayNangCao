@@ -44,14 +44,14 @@ export function ResetPasswordPage() {
   return (
     <RecoveryLayout title="Đặt lại mật khẩu">
       {!token || invalid ? <>
-        <p role="alert" className="text-sm text-red-700">Liên kết không hợp lệ hoặc đã hết hạn.</p>
-        <Link to="/forgot-password" className="block rounded-lg bg-blue-700 p-3 text-center text-sm font-medium text-white hover:bg-blue-800">
+        <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">Liên kết không hợp lệ hoặc đã hết hạn.</p>
+        <Link to="/forgot-password" className="block rounded-xl bg-[#4F46E5] p-3 text-center text-sm font-medium text-white hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#818CF8]">
           Yêu cầu liên kết mới
         </Link>
       </> : <form onSubmit={submit} className="space-y-4" noValidate>
-        <PasswordInput label="Mật khẩu mới" name="password" placeholder="Ít nhất 8 ký tự" autoComplete="new-password" required minLength={8} />
-        <PasswordInput label="Xác nhận mật khẩu mới" name="confirm" autoComplete="new-password" required minLength={8} />
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <PasswordInput label="Mật khẩu mới" name="password" hint="Tối thiểu 8 ký tự." placeholder="Ít nhất 8 ký tự" autoComplete="new-password" onChange={() => error && setError('')} />
+        <PasswordInput label="Xác nhận mật khẩu mới" name="confirm" autoComplete="new-password" onChange={() => error && setError('')} />
+        {error && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
         <Button type="submit" className="w-full" loading={busy}>Đặt lại mật khẩu</Button>
       </form>}
     </RecoveryLayout>

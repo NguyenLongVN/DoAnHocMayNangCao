@@ -174,10 +174,17 @@ describe('ProfilePage 1-column Floating Cards, Theme Switcher, Avatar Upload & P
     fireEvent.click(cancelButtons[cancelButtons.length - 1]);
     expect(screen.queryByLabelText('Mật khẩu hiện tại')).toBeNull();
 
-    // Re-open -> fields reset -> fill & submit
+    // Open modal -> fields reset -> short/mismatched password shows inline Vietnamese errors without calling API
     fireEvent.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
     expect(screen.getByLabelText('Mật khẩu hiện tại')).toHaveValue('');
     fireEvent.change(screen.getByLabelText('Mật khẩu hiện tại'), { target: { value: 'Demo@123456' } });
+    fireEvent.change(screen.getByLabelText('Mật khẩu mới'), { target: { value: 'short' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cập nhật mật khẩu' }));
+    expect(screen.getByText('Mật khẩu mới cần có ít nhất 8 ký tự (hiện tại 5 ký tự).')).toBeInTheDocument();
+    expect(screen.getByText('Vui lòng xác nhận lại mật khẩu mới.')).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Fill valid fields & submit
     fireEvent.change(screen.getByLabelText('Mật khẩu mới'), { target: { value: 'NewStrong@99' } });
     fireEvent.change(screen.getByLabelText('Xác nhận mật khẩu mới'), { target: { value: 'NewStrong@99' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cập nhật mật khẩu' }));
