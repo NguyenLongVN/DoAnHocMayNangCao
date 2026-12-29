@@ -18,12 +18,16 @@ export interface UseExamLockdownOptions {
   sessionToken: string | null;
   enabled: boolean;
   requireFullscreen: boolean;
+  trackFocusLoss?: boolean;
   blockClipboard: boolean;
+  detectDevTools?: boolean;
+  trackResizeAnomaly?: boolean;
   blurGraceSeconds?: number;
   initialViolationScore?: number;
   initialRemainingViolations?: number;
   onAutoSubmitted?: () => void;
   onSessionConflict?: () => void;
+  onFocusViolation?: () => void;
   onBlockedShortcut?: (label: string) => void;
 }
 
@@ -67,18 +71,32 @@ function makeUuid(): string {
   });
 }
 
+function isFileInputTarget(target: EventTarget | null): boolean {
+  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLInputElement && target.type === 'file') return true;
+  if (target instanceof HTMLLabelElement) {
+    return Boolean(target.control instanceof HTMLInputElement && target.control.type === 'file') ||
+      Boolean(target.querySelector('input[type="file"]'));
+  }
+  return Boolean(target.closest('label')?.querySelector('input[type="file"]'));
+}
+
 export function useExamLockdown({
   attemptId,
   sessionToken,
   enabled,
   requireFullscreen,
+  trackFocusLoss = false,
   blockClipboard,
+  detectDevTools = false,
+  trackResizeAnomaly = false,
   blurGraceSeconds = 3,
   initialViolationScore = 0,
   initialRemainingViolations = 0,
   onAutoSubmitted,
   onSessionConflict,
   onBlockedShortcut,
+  onFocusViolation,
 }: UseExamLockdownOptions) {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
     typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false,
@@ -97,6 +115,8 @@ export function useExamLockdown({
     typeof window !== 'undefined' ? window.innerWidth * window.innerHeight : 1,
   );
   const lastDevtoolsReportRef = useRef<number>(0);
+  const filePickerActiveRef = useRef(false);
+  const filePickerSafetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const flushEvents = useCallback(async () => {
     if (!attemptId || !sessionToken || flushingRef.current) return;
@@ -124,6 +144,9 @@ export function useExamLockdown({
       );
 
       await removePendingEvents(batch.map((b) => b.eventUid));
+      if (batch.some(event => event.violationType === 'TAB_HIDDEN' || event.violationType === 'WINDOW_BLUR')) {
+        onFocusViolation?.();
+      }
       setViolationScore(res.violationScore);
       setRemainingViolations(res.remainingViolations);
       const remainingQueued = await getPendingEvents(attemptId);
@@ -142,7 +165,7 @@ export function useExamLockdown({
     } finally {
       flushingRef.current = false;
     }
-  }, [attemptId, sessionToken, onAutoSubmitted, onSessionConflict]);
+  }, [attemptId, sessionToken, onAutoSubmitted, onSessionConflict, onFocusViolation]);
 
   const recordViolation = useCallback(
     async (violationType: string, details?: Record<string, unknown>) => {
@@ -186,11 +209,51 @@ export function useExamLockdown({
     if (!enabled) return;
 
     baselineAreaRef.current = window.innerWidth * window.innerHeight;
+    const graceMs = Math.max(1, blurGraceSeconds) * 1000;
+
+    const isFilePickerExempt = () =>
+      filePickerActiveRef.current ||
+      (typeof document !== 'undefined' &&
+        document.activeElement instanceof HTMLInputElement &&
+        document.activeElement.type === 'file');
+
+    const blurTracker = createBlurGraceTracker(
+      graceMs,
+      () => {
+        if (trackFocusLoss && !isFilePickerExempt()) {
+          void recordViolation('WINDOW_BLUR', { blurGraceSeconds, durationMs: graceMs });
+        }
+      },
+    );
+
+    const scheduleReleaseFilePicker = (delayMs: number) => {
+      if (filePickerSafetyTimerRef.current) clearTimeout(filePickerSafetyTimerRef.current);
+      filePickerSafetyTimerRef.current = setTimeout(() => {
+        filePickerActiveRef.current = false;
+        filePickerSafetyTimerRef.current = null;
+      }, delayMs);
+    };
+
+    const onDocumentClickCapture = (e: MouseEvent) => {
+      if (isFileInputTarget(e.target)) {
+        filePickerActiveRef.current = true;
+        blurTracker.handleFocus();
+        scheduleReleaseFilePicker(60_000);
+      }
+    };
+
+    const onFilePickerDoneCapture = (e: Event) => {
+      if (e.target instanceof HTMLInputElement && e.target.type === 'file') {
+        blurTracker.handleFocus();
+        baselineAreaRef.current = window.innerWidth * window.innerHeight;
+        scheduleReleaseFilePicker(1200);
+      }
+    };
 
     const onFullscreenChange = () => {
       const fs = Boolean(document.fullscreenElement);
       setIsFullscreen(fs);
-      if (requireFullscreen && !fs) {
+      if (requireFullscreen && !fs && !isFilePickerExempt()) {
         void recordViolation('EXIT_FULLSCREEN');
       } else if (fs) {
         baselineAreaRef.current = window.innerWidth * window.innerHeight;
@@ -198,34 +261,45 @@ export function useExamLockdown({
     };
 
     const onVisibilityChange = () => {
-      if (document.hidden) {
+      if (trackFocusLoss && document.hidden && !isFilePickerExempt()) {
         void recordViolation('TAB_HIDDEN');
       }
     };
 
-    const blurTracker = createBlurGraceTracker(
-      Math.max(1, blurGraceSeconds) * 1000,
-      () => void recordViolation('WINDOW_BLUR', { blurGraceSeconds }),
-    );
+    const onWindowBlur = () => {
+      if (trackFocusLoss && !isFilePickerExempt()) {
+        blurTracker.handleBlur();
+      }
+    };
 
-    const onWindowBlur = () => blurTracker.handleBlur();
-    const onWindowFocus = () => blurTracker.handleFocus();
+    const onWindowFocus = () => {
+      blurTracker.handleFocus();
+      if (filePickerActiveRef.current) {
+        baselineAreaRef.current = window.innerWidth * window.innerHeight;
+        scheduleReleaseFilePicker(1200);
+      }
+    };
 
     const onResize = () => {
-      const curArea = window.innerWidth * window.innerHeight;
-      const base = baselineAreaRef.current || curArea;
-      if (base > 0 && (base - curArea) / base > 0.15) {
-        void recordViolation('RESIZE_ANOMALY', {
-          width: window.innerWidth,
-          height: window.innerHeight,
-        });
+      if (isFilePickerExempt()) return;
+      if (trackResizeAnomaly) {
+        const curArea = window.innerWidth * window.innerHeight;
+        const base = baselineAreaRef.current || curArea;
+        if (base > 0 && (base - curArea) / base > 0.15) {
+          void recordViolation('RESIZE_ANOMALY', {
+            width: window.innerWidth,
+            height: window.innerHeight,
+          });
+        }
       }
-      const widthDiff = window.outerWidth - window.innerWidth;
-      const heightDiff = window.outerHeight - window.innerHeight;
-      const now = Date.now();
-      if ((widthDiff > 160 || heightDiff > 180) && now - lastDevtoolsReportRef.current > 15_000) {
-        lastDevtoolsReportRef.current = now;
-        void recordViolation('DEVTOOLS_SUSPECTED', { widthDiff, heightDiff });
+      if (detectDevTools) {
+        const widthDiff = window.outerWidth - window.innerWidth;
+        const heightDiff = window.outerHeight - window.innerHeight;
+        const now = Date.now();
+        if ((widthDiff > 160 || heightDiff > 180) && now - lastDevtoolsReportRef.current > 15_000) {
+          lastDevtoolsReportRef.current = now;
+          void recordViolation('DEVTOOLS_SUSPECTED', { widthDiff, heightDiff });
+        }
       }
     };
 
@@ -249,14 +323,14 @@ export function useExamLockdown({
         e.key === 'F12' ||
         (mod && e.shiftKey && (key === 'i' || key === 'j' || key === 'c'));
 
-      if (isDevtools) {
+      if (detectDevTools && isDevtools) {
         e.preventDefault();
         onBlockedShortcut?.('Không được mở công cụ nhà phát triển khi làm bài.');
         void recordViolation('DEVTOOLS_SUSPECTED', { key: e.key });
         return;
       }
 
-      if (e.key === 'PrintScreen') {
+      if ((requireFullscreen || blockClipboard || detectDevTools) && e.key === 'PrintScreen') {
         e.preventDefault();
         onBlockedShortcut?.('Phím chụp màn hình đã bị vô hiệu hóa.');
         void recordViolation('SHORTCUT_BLOCKED', { key: 'PrintScreen' });
@@ -270,6 +344,9 @@ export function useExamLockdown({
       }
     };
 
+    document.addEventListener('click', onDocumentClickCapture, true);
+    document.addEventListener('change', onFilePickerDoneCapture, true);
+    document.addEventListener('cancel', onFilePickerDoneCapture, true);
     document.addEventListener('fullscreenchange', onFullscreenChange);
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('blur', onWindowBlur);
@@ -284,6 +361,10 @@ export function useExamLockdown({
     return () => {
       blurTracker.dispose();
       if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+      if (filePickerSafetyTimerRef.current) clearTimeout(filePickerSafetyTimerRef.current);
+      document.removeEventListener('click', onDocumentClickCapture, true);
+      document.removeEventListener('change', onFilePickerDoneCapture, true);
+      document.removeEventListener('cancel', onFilePickerDoneCapture, true);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('blur', onWindowBlur);
@@ -298,7 +379,10 @@ export function useExamLockdown({
   }, [
     enabled,
     requireFullscreen,
+    trackFocusLoss,
     blockClipboard,
+    detectDevTools,
+    trackResizeAnomaly,
     blurGraceSeconds,
     recordViolation,
     onBlockedShortcut,
@@ -311,5 +395,6 @@ export function useExamLockdown({
     pendingEventsCount,
     requestFullscreen,
     flushEvents,
-  }), [isFullscreen, violationScore, remainingViolations, pendingEventsCount, requestFullscreen, flushEvents]);
+    recordViolation,
+  }), [isFullscreen, violationScore, remainingViolations, pendingEventsCount, requestFullscreen, flushEvents, recordViolation]);
 }

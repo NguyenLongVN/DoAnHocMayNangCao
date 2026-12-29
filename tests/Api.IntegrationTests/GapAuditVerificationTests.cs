@@ -181,6 +181,7 @@ public sealed class GapAuditVerificationTests(TestWebAppFactory factory)
             questions = new[] { new { questionId = qId, position = 1, maxPoints = 10m } },
             maxScore = 10m,
             durationMinutes = 30,
+            trackFocusLoss = true,
             maxViolations = 1,
             autoSubmitOnLimit = true
         });

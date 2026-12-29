@@ -57,6 +57,7 @@ const SAMPLE_RESPONSE: TeacherExamsResponseDto = {
     {
       id: 'qz-1',
       kind: 'PROCTORED',
+      hasSupervision: true,
       title: 'Kiểm tra 15 phút SQL',
       classId: 'cls-11a1',
       className: 'Tin học 11A1',
@@ -77,6 +78,7 @@ const SAMPLE_RESPONSE: TeacherExamsResponseDto = {
     {
       id: 'asg-1',
       kind: 'EXAM_ASSIGNMENT',
+      hasSupervision: false,
       title: 'Thực hành tổng hợp Python',
       classId: 'cls-11a2',
       className: 'Tin học 11A2',
@@ -200,7 +202,7 @@ describe('Sidebar "Đề thi & Kiểm tra", ExamsHubPage & CreateExamModal', () 
     });
   });
 
-  it('opens CreateExamModal and navigates to chosen class Proctored or Exam Assignment builder', async () => {
+  it('opens CreateExamModal with class selector only and navigates to QuizBuilder', async () => {
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
       if (path === '/api/v1/classes') return [];
       if (path === '/api/v1/notifications') return [];
@@ -211,13 +213,13 @@ describe('Sidebar "Đề thi & Kiểm tra", ExamsHubPage & CreateExamModal', () 
     renderExamsShell('/exams');
     await screen.findByText('Kiểm tra 15 phút SQL');
 
-    // Open modal and select EXAM_ASSIGNMENT
+    // Open modal -> only asks class, no PROCTORED/EXAM_ASSIGNMENT radio cards
     fireEvent.click(screen.getByRole('button', { name: /Tạo đề thi mới/i }));
     expect(await screen.findByLabelText('Chọn lớp áp dụng')).toHaveValue('cls-11a1');
-    fireEvent.click(screen.getByRole('radio', { name: /Kiểm tra tổng hợp/i }));
+    expect(screen.queryByRole('radiogroup')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục soạn đề' }));
 
-    expect(await screen.findByText('Exam Assignment Builder Mới')).toBeInTheDocument();
+    expect(await screen.findByText('Quiz Builder Mới')).toBeInTheDocument();
   });
 
   it('navigates to Proctored QuizBuilder from CreateExamModal and shows Tạo lớp mới when 0 active classes exist', async () => {

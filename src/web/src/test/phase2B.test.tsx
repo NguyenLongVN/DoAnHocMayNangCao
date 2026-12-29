@@ -166,7 +166,7 @@ it('navigates from QuestionBankPage to QuestionEditorPage for create and edit wi
 it('does not start the exam timer before explicit confirmation', async () => {
   const load = vi.spyOn(api, 'apiFetch').mockImplementation(async path => {
     if (path.endsWith('/quizzes')) return [{ id: 'q', title: 'Đề số 1', status: 'PUBLISHED', durationMinutes: 25,
-      maxAttempts: 2, maxViolations: 7, showResultPolicy: 'AFTER_CLOSE' }];
+      maxAttempts: 2, maxViolations: 7, trackFocusLoss: true, showResultPolicy: 'AFTER_CLOSE' }];
     if (path.endsWith('/assignments')) return [];
     if (path.endsWith('/attempts')) return { attemptId: 'run' };
     return cls;

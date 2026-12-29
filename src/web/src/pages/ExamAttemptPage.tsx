@@ -38,6 +38,7 @@ import { ExamTopBar } from '../components/exam/ExamTopBar';
 import { ExamQuestionNavigator } from '../components/exam/ExamQuestionNavigator';
 import { RichContentRenderer } from '../components/assignment/RichContentRenderer';
 import { QuestionInteractionView } from '../components/question/QuestionInteractionView';
+import { hasSupervision, type Supervision } from '../components/exam/Supervision';
 
 export interface PublicOptionDto {
   id: string;
@@ -82,6 +83,11 @@ export interface AttemptPayload {
   violationScore: number;
   remainingViolationPoints: number;
   autoSubmitOnLimit: boolean;
+  supervision?: Supervision & {
+    version?: number;
+    maxViolations?: number;
+    autoSubmitOnLimit?: boolean;
+  };
   sessionToken?: string | null;
   questions: AttemptQuestionDto[];
   savedAnswers: SavedAnswerDto[];
@@ -155,6 +161,8 @@ export function ExamAttemptPage() {
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingFileQId, setUploadingFileQId] = useState<string | null>(null);
+  const [fullscreenFallbackAccepted, setFullscreenFallbackAccepted] = useState(false);
+  const [fullscreenDenied, setFullscreenDenied] = useState(false);
 
   const seqManagerRef = useRef<ClientSeqManager>(new ClientSeqManager(attemptId));
   const retryCountRef = useRef(0);
@@ -163,12 +171,21 @@ export function ExamAttemptPage() {
   const writing = useRef(Promise.resolve());
   const savingFailed = useRef(new Set<string>());
   const submittingRef = useRef(false);
-  const submitRef = useRef<() => void>(() => {});
+  const submitRef = useRef<(reason?: 'USER_CLICK' | 'TIME_EXPIRED' | 'VIOLATION_LIMIT') => void>(() => {});
 
   const isGraded = attempt?.attemptMode === 'GRADED';
-  const lockdownEnabled = enteredExam && isGraded && attempt?.status === 'IN_PROGRESS' && !isSessionConflict;
+  const hasExplicitSupervision = attempt?.supervision !== undefined;
+  const policyRequireFullscreen = hasExplicitSupervision ? Boolean(attempt?.supervision?.requireFullscreen) : isGraded;
+  const policyTrackFocusLoss = hasExplicitSupervision ? Boolean(attempt?.supervision?.trackFocusLoss) : isGraded;
+  const policyBlockClipboard = hasExplicitSupervision ? Boolean(attempt?.supervision?.blockClipboard) : isGraded;
+  const policyDetectDevTools = hasExplicitSupervision ? Boolean(attempt?.supervision?.detectDevTools) : isGraded;
+  const policyTrackResizeAnomaly = hasExplicitSupervision ? Boolean(attempt?.supervision?.trackResizeAnomaly) : isGraded;
+  const policyHasAnySupervision =
+    policyRequireFullscreen || policyTrackFocusLoss || policyBlockClipboard || policyDetectDevTools || policyTrackResizeAnomaly;
+  const lockdownEnabled =
+    enteredExam && isGraded && policyHasAnySupervision && attempt?.status === 'IN_PROGRESS' && !isSessionConflict;
 
-  const handleAutoSubmitted = useCallback(() => submitRef.current(), []);
+  const handleAutoSubmitted = useCallback(() => submitRef.current('VIOLATION_LIMIT'), []);
   const handleBlockedShortcut = useCallback((msg: string) =>
     pushToast({ tone: 'warning', title: 'Thao tác bị khóa', description: msg }), [pushToast]);
 
@@ -176,12 +193,19 @@ export function ExamAttemptPage() {
     setIsSessionConflict(true);
   }, []);
 
+  const [focusWarning, setFocusWarning] = useState(false);
+  const showFocusWarning = useCallback(() => setFocusWarning(true), []);
+
   const lockdown = useExamLockdown({
+    onFocusViolation: showFocusWarning,
     attemptId,
     sessionToken,
     enabled: lockdownEnabled,
-    requireFullscreen: isGraded,
-    blockClipboard: isGraded,
+    requireFullscreen: policyRequireFullscreen,
+    trackFocusLoss: policyTrackFocusLoss,
+    blockClipboard: policyBlockClipboard,
+    detectDevTools: policyDetectDevTools,
+    trackResizeAnomaly: policyTrackResizeAnomaly,
     blurGraceSeconds: 3,
     initialViolationScore: attempt?.violationScore,
     initialRemainingViolations: attempt?.remainingViolationPoints ?? Math.max(0, (attempt?.maxViolations ?? 0) - (attempt?.violationScore ?? 0)),
@@ -233,11 +257,16 @@ export function ExamAttemptPage() {
         setSessionToken(data.sessionToken ?? null);
 
         const initialMode = data.attemptMode === 'PRACTICE';
+        const anySupervision = data.supervision ? hasSupervision(data.supervision) : !initialMode;
+        const requiresFs = data.supervision ? Boolean(data.supervision.requireFullscreen) : !initialMode;
         const alreadyFullscreen = typeof document !== 'undefined' && Boolean(document.fullscreenElement);
         const bypassSecondRulesGate =
-          !initialMode && rulesAcceptedFromClass && (!document.fullscreenEnabled || alreadyFullscreen);
-        setPreExamGateOpen(!initialMode && !bypassSecondRulesGate);
-        setEnteredExam(initialMode || bypassSecondRulesGate);
+          !initialMode &&
+          (!anySupervision ||
+            !requiresFs ||
+            (rulesAcceptedFromClass && (!document.fullscreenEnabled || alreadyFullscreen)));
+        setPreExamGateOpen(!initialMode && anySupervision && !bypassSecondRulesGate);
+        setEnteredExam(initialMode || !anySupervision || bypassSecondRulesGate);
 
         // Build draft map from server + IndexedDB offline queue
         const map: Record<string, AnswerDraft> = {};
@@ -330,7 +359,7 @@ export function ExamAttemptPage() {
   }, [attemptId, isSessionConflict, sessionToken]);
 
   const handleSubmitExam = useCallback(
-    async (reason: 'USER_CLICK' | 'TIME_EXPIRED') => {
+    async (reason: 'USER_CLICK' | 'TIME_EXPIRED' | 'VIOLATION_LIMIT') => {
       if (submittingRef.current || !sessionToken) return;
       submittingRef.current = true;
       setSubmitting(true);
@@ -341,6 +370,31 @@ export function ExamAttemptPage() {
         const finalAnswers = await getPendingAnswers(attemptId);
         count = finalAnswers.length;
         await lockdown.flushEvents();
+        if (reason === 'VIOLATION_LIMIT') {
+          try {
+            await apiFetch<{ status: string; confirmedAnswerCount: number }>(
+              `/api/v1/attempts/${attemptId}/submit`, {
+                method: 'POST',
+                headers: { 'X-Exam-Session': sessionToken },
+                body: JSON.stringify({ finalAnswers }),
+              });
+          } catch {
+            // Server already finalized submission when VIOLATION_LIMIT triggered.
+          }
+          await clearAttemptOfflineQueue(attemptId, finalAnswers);
+          if (flagsStorageKey) {
+            try { window.localStorage.removeItem(flagsStorageKey); } catch { /* ignore */ }
+          }
+          if (document.fullscreenElement && document.exitFullscreen) {
+            void document.exitFullscreen().catch(() => {});
+          }
+          pushToast({
+            tone: 'warning',
+            title: 'Đã đạt ngưỡng vi phạm — Hệ thống tự động thu bài',
+          });
+          navigate(`/attempts/${attemptId}/result`, { replace: true });
+          return;
+        }
         const result = await apiFetch<{ status: string; confirmedAnswerCount: number }>(
           `/api/v1/attempts/${attemptId}/submit`, {
             method: 'POST',
@@ -379,7 +433,7 @@ export function ExamAttemptPage() {
     },
     [attemptId, sessionToken, lockdown.flushEvents, navigate, pushToast],
   );
-  submitRef.current = () => void handleSubmitExam('TIME_EXPIRED');
+  submitRef.current = (reason = 'TIME_EXPIRED') => void handleSubmitExam(reason);
 
   const remainingSec = useExamTimer({
     enabled: Boolean(!loading && attempt && attempt.status === 'IN_PROGRESS' && !isSessionConflict),
@@ -486,16 +540,47 @@ export function ExamAttemptPage() {
     });
   };
 
+  const recordFullscreenFallback = (reason: string) => {
+    if (!attemptId || !sessionToken) return;
+    void apiFetch(`/api/v1/attempts/${attemptId}/events`, {
+      method: 'POST',
+      headers: { 'X-Exam-Session': sessionToken },
+      body: JSON.stringify({
+        events: [{
+          eventUid: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `fs-${Date.now()}`,
+          violationType: 'FULLSCREEN_UNSUPPORTED',
+          occurredAt: new Date().toISOString(),
+          details: { reason },
+        }],
+      }),
+    }).catch(() => {});
+  };
+
   const enterFullscreenExam = async () => {
-    if (document.fullscreenEnabled) {
-      const ok = await lockdown.requestFullscreen();
-      if (!ok) {
-        pushToast({
-          tone: 'warning',
-          title: 'Trình duyệt chặn toàn màn hình',
-          description: 'Vui lòng cho phép toàn màn hình để tiếp tục làm bài.',
-        });
-      }
+    if (!policyRequireFullscreen) {
+      setPreExamGateOpen(false);
+      setEnteredExam(true);
+      return;
+    }
+    if (!document.fullscreenEnabled) {
+      recordFullscreenFallback('fullscreen_disabled');
+      setFullscreenFallbackAccepted(true);
+      setPreExamGateOpen(false);
+      setEnteredExam(true);
+      return;
+    }
+    const ok = await lockdown.requestFullscreen();
+    if (!ok) {
+      setFullscreenDenied(true);
+      setFullscreenFallbackAccepted(true);
+      recordFullscreenFallback('fullscreen_denied');
+      pushToast({
+        tone: 'warning',
+        title: 'Trình duyệt từ chối toàn màn hình',
+        description: 'Bạn vẫn có thể làm và nộp bài bình thường (hệ thống đã ghi nhận).',
+      });
     }
     setPreExamGateOpen(false);
     setEnteredExam(true);
@@ -546,9 +631,15 @@ export function ExamAttemptPage() {
     : 'SINGLE_CHOICE';
 
   const answeredCount = questions.filter(isAnswered).length;
-  const fsSupported = typeof document !== 'undefined' ? document.fullscreenEnabled : true;
+  const fsSupported = typeof document !== 'undefined' ? document.fullscreenEnabled !== false : true;
   const needsFullscreenRestore =
-    enteredExam && isGraded && fsSupported && !lockdown.isFullscreen && !isSessionConflict;
+    enteredExam &&
+    isGraded &&
+    policyRequireFullscreen &&
+    fsSupported &&
+    !fullscreenFallbackAccepted &&
+    !lockdown.isFullscreen &&
+    !isSessionConflict;
 
   return (
     <div className="min-h-screen bg-[#F7F9FC] text-[#0F172A] select-none">
@@ -568,6 +659,12 @@ export function ExamAttemptPage() {
 
       {/* Main Split View: Navigator + Active Question */}
       <main className="mx-auto grid max-w-6xl gap-6 p-4 sm:p-6 lg:grid-cols-4">
+        {isGraded && focusWarning && lockdown.remainingViolations > 0 && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 lg:col-span-4">
+            <p>Bạn đã rời cửa sổ thi. Hệ thống đã ghi nhận lần này. Hãy giữ bài thi ở tab hiện tại.</p>
+            <Button size="sm" variant="secondary" onClick={() => setFocusWarning(false)}>Đã hiểu</Button>
+          </div>
+        )}
         {isGraded && lockdown.remainingViolations === 0 && (
           <div
             role="alert"
@@ -712,8 +809,13 @@ export function ExamAttemptPage() {
                           onChange={() => toggleOption(activeQ, opt.id)}
                           className="mt-1 h-4 w-4 accent-[#1D4ED8]"
                         />
-                        <div className="text-sm text-[#0F172A]">
-                          <span className="font-bold">{displayLabel}.</span> {opt.content}
+                        <div className="min-w-0 flex-1 text-sm text-[#0F172A]">
+                          <span className="font-bold">{displayLabel}.</span>{' '}
+                          {opt.content.trim().startsWith('{"__rich":1,') ? (
+                            <RichContentRenderer content={opt.content} classId={attempt.classId ?? ''} compact />
+                          ) : (
+                            opt.content
+                          )}
                         </div>
                       </label>
                     );
@@ -792,12 +894,16 @@ export function ExamAttemptPage() {
                 </div>
               </div>
               <ul className="space-y-2 text-sm text-[#475569]">
-                <li>• Hệ thống bật chế độ <strong>toàn màn hình</strong> trong suốt giờ làm bài.</li>
-                <li>• Không chuyển tab, mở công cụ nhà phát triển hoặc sao chép/dán nội dung.</li>
+                {policyRequireFullscreen && (
+                  <li>• Hệ thống bật chế độ <strong>toàn màn hình</strong> trong suốt giờ làm bài.</li>
+                )}
+                {(policyTrackFocusLoss || policyBlockClipboard || policyDetectDevTools) && (
+                  <li>• Không chuyển tab, mở công cụ nhà phát triển hoặc sao chép/dán nội dung theo quy định đề.</li>
+                )}
                 <li>• Câu trả lời được tự động lưu liên tục vào bộ nhớ cục bộ và đồng bộ về máy chủ.</li>
-                {!fsSupported && (
-                  <li className="text-[#B45309]">
-                    • Trình duyệt hiện tại không hỗ trợ chế độ toàn màn hình. Các quy tắc giám sát khác vẫn hoạt động.
+                {policyRequireFullscreen && !fsSupported && (
+                  <li role="status" className="rounded-lg bg-amber-50 p-2.5 text-[#B45309]">
+                    • Thiết bị hiện tại không hỗ trợ toàn màn hình. Bạn vẫn có thể làm và nộp bài bình thường mà không bị phạt thoát toàn màn hình.
                   </li>
                 )}
               </ul>
@@ -807,7 +913,7 @@ export function ExamAttemptPage() {
                 </Button>
                 <Button onClick={() => void enterFullscreenExam()}>
                   <Maximize2 className="h-4 w-4" aria-hidden="true" />
-                  Vào toàn màn hình &amp; Làm bài
+                  {policyRequireFullscreen && fsSupported ? 'Vào toàn màn hình & Làm bài' : 'Bắt đầu làm bài'}
                 </Button>
               </div>
             </div>
@@ -829,12 +935,34 @@ export function ExamAttemptPage() {
               Bạn đã thoát chế độ toàn màn hình
             </h2>
             <p className="text-sm text-[#475569]">
-              Sự kiện này đã được ghi nhận. Vui lòng quay lại chế độ toàn màn hình để tiếp tục làm bài.
+              {fullscreenDenied
+                ? 'Trình duyệt từ chối bật toàn màn hình. Bạn có thể thử lại hoặc tiếp tục làm bài an toàn (trạng thái đã được ghi nhận).'
+                : 'Sự kiện này đã được ghi nhận. Vui lòng quay lại chế độ toàn màn hình để tiếp tục làm bài.'}
             </p>
-            <Button onClick={() => void lockdown.requestFullscreen()} className="w-full">
-              <Maximize2 className="h-4 w-4" aria-hidden="true" />
-              Quay lại toàn màn hình
-            </Button>
+            <div className="space-y-2">
+              <Button
+                onClick={async () => {
+                  const ok = await lockdown.requestFullscreen();
+                  if (!ok) setFullscreenDenied(true);
+                }}
+                className="w-full"
+              >
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                Quay lại toàn màn hình
+              </Button>
+              {fullscreenDenied && (
+                <Button
+                  variant="secondary"
+                  className="w-full"
+                  onClick={() => {
+                    recordFullscreenFallback('fullscreen_restore_denied');
+                    setFullscreenFallbackAccepted(true);
+                  }}
+                >
+                  Tiếp tục làm bài (đã ghi nhận)
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       )}

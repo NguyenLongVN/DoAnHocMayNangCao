@@ -1,3 +1,4 @@
+import { useDraftChanges } from '../hooks/useDraftChanges';
 import { toDatetimeLocalValue, vietnamInputToIso } from '../lib/vietnamTime';
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -51,6 +52,11 @@ export function SimpleAssignmentEditorPage() {
   const [maxFileSizeMb, setMaxFileSizeMb] = useState(10);
   const [showPreview, setShowPreview] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const draftChanges = useDraftChanges([
+    title, bodyContent, dueAt, allowLate, requireFileSubmission, allowedFileExtensions,
+    maxFileSizeMb, attachmentItems,
+  ], !isEditMode || hydrated);
+
 
   const classIdFromQuery = searchParams.get('classId') ?? '';
 
@@ -143,6 +149,7 @@ export function SimpleAssignmentEditorPage() {
   }, [hasUploading]);
 
   const saveMutation = useMutation({
+    onMutate: draftChanges.capture,
     mutationFn: async (targetStatus: 'DRAFT' | 'PUBLISHED') => {
       if (targetStatus === 'PUBLISHED' && hasUploading) {
         throw new Error('Vui lòng đợi các tệp đính kèm tải lên hoàn tất trước khi giao bài.');
@@ -207,7 +214,8 @@ export function SimpleAssignmentEditorPage() {
         }),
       });
     },
-    onSuccess: (res, targetStatus) => {
+    onSuccess: (res, targetStatus, snapshot) => {
+      draftChanges.markSaved(snapshot);
       pushToast({
         tone: 'success',
         title: targetStatus === 'PUBLISHED' ? 'Đã giao bài tập cho lớp' : 'Đã lưu bản nháp bài tập',
@@ -256,16 +264,16 @@ export function SimpleAssignmentEditorPage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center">
           <Link
             to={effectiveClassId ? `/classes/${effectiveClassId}?tab=assignments` : '/classes'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm font-medium text-[#334155] hover:bg-[#F8FAFC]"
+            className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-indigo-700 hover:underline"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Quay lại lớp học
           </Link>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-bold text-[#0F172A]">
                 {isEditMode ? title || 'Chỉnh sửa bài tập' : 'Giao bài tập mới'}
               </h1>
@@ -309,10 +317,11 @@ export function SimpleAssignmentEditorPage() {
         )}
       </div>
 
+      {isArchived && <p role="status">Lớp đã lưu trữ. Bạn chỉ có thể xem bài tập.</p>}
       {activePanel === 'submissions' && assignmentId ? (
         <AssignmentGradingPanel assignmentId={assignmentId} readOnly={isArchived} />
       ) : (
-        <div className="space-y-5 rounded-2xl border border-[#E2E8F0] bg-white p-6">
+        <fieldset disabled={isArchived} className="min-w-0 space-y-5 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-6">
           <Input
             label="Tiêu đề bài tập"
             value={title}
@@ -429,7 +438,8 @@ export function SimpleAssignmentEditorPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E2E8F0] pt-4">
+          <div className="draft-actions flex flex-wrap items-center justify-end gap-2">
+            {draftChanges.dirty && <span role="status" className="draft-note mr-auto">Chưa lưu</span>}
             {hasUploading && (
               <span className="mr-auto text-xs font-medium text-[#D97706]">
                 Đang tải tệp lên, vui lòng đợi hoàn tất trước khi giao bài.
@@ -453,7 +463,7 @@ export function SimpleAssignmentEditorPage() {
               Giao bài
             </Button>
           </div>
-        </div>
+        </fieldset>
       )}
     </div>
   );

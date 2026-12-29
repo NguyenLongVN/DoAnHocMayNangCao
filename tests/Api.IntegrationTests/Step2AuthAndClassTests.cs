@@ -4,7 +4,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using Modules.Classroom.Infrastructure;
 using Modules.Classroom.Infrastructure.Configurations;
 
 namespace Api.IntegrationTests;
@@ -157,6 +160,144 @@ public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
 
         var lockedLogin = await studentClient.PostAsJsonAsync("/api/v1/auth/dev-login", new { email = $"s_{tag}@gmail.com" });
         Assert.Equal(HttpStatusCode.Forbidden, lockedLogin.StatusCode);
+    }
+
+    [Fact]
+    public async Task RotateJoinCode_AlwaysGeneratesUniqueRandomCode_RejectsStudentAndArchivedClass()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"rot_t_{tag}@gmail.com", "TEACHER");
+        var (studentClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"rot_s_{tag}@gmail.com");
+
+        var resA = await teacherClient.PostAsJsonAsync("/api/v1/classes", new
+        {
+            subjectId = SubjectConfiguration.CsSubjectId,
+            name = $"Tin 11A1 {tag}"
+        });
+        resA.EnsureSuccessStatusCode();
+        var clsA = await resA.Content.ReadFromJsonAsync<JsonElement>();
+        var classAId = clsA.GetProperty("id").GetGuid();
+        var initialCodeA = clsA.GetProperty("joinCode").GetString()!;
+
+        var resB = await teacherClient.PostAsJsonAsync("/api/v1/classes", new
+        {
+            subjectId = SubjectConfiguration.CsSubjectId,
+            name = $"Tin 11A2 {tag}"
+        });
+        resB.EnsureSuccessStatusCode();
+        var clsB = await resB.Content.ReadFromJsonAsync<JsonElement>();
+        var codeB = clsB.GetProperty("joinCode").GetString()!;
+
+        Assert.Matches("^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$", initialCodeA);
+        Assert.NotEqual(initialCodeA, codeB);
+
+        // 1. Student cannot rotate join code -> 403 Forbidden
+        var studentRotate = await studentClient.PostAsync($"/api/v1/classes/{classAId}/join-code/rotate", null);
+        Assert.Equal(HttpStatusCode.Forbidden, studentRotate.StatusCode);
+
+        // 2. Empty body generates a new unique random code
+        var rotate1 = await teacherClient.PostAsync($"/api/v1/classes/{classAId}/join-code/rotate", null);
+        rotate1.EnsureSuccessStatusCode();
+        var rotate1Json = await rotate1.Content.ReadFromJsonAsync<JsonElement>();
+        var code2 = rotate1Json.GetProperty("joinCode").GetString()!;
+        Assert.Matches("^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$", code2);
+        Assert.NotEqual(initialCodeA, code2);
+        Assert.NotEqual(codeB, code2);
+
+        // 3. Passing any custom payload is ignored; server still generates an independent unique random code
+        var rotate2 = await teacherClient.PostAsJsonAsync($"/api/v1/classes/{classAId}/join-code/rotate", new { newCode = "CUSTOM99" });
+        rotate2.EnsureSuccessStatusCode();
+        var rotate2Json = await rotate2.Content.ReadFromJsonAsync<JsonElement>();
+        var code3 = rotate2Json.GetProperty("joinCode").GetString()!;
+        Assert.Matches("^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$", code3);
+        Assert.NotEqual("CUSTOM99", code3);
+        Assert.NotEqual(code2, code3);
+        Assert.NotEqual(codeB, code3);
+
+        // 4. Old code is invalidated; student joins successfully with latest generated code
+        var oldJoin = await studentClient.PostAsJsonAsync("/api/v1/classes/join", new { joinCode = code2 });
+        Assert.Equal(HttpStatusCode.BadRequest, oldJoin.StatusCode);
+
+        var newJoin = await studentClient.PostAsJsonAsync("/api/v1/classes/join", new { joinCode = code3 });
+        newJoin.EnsureSuccessStatusCode();
+
+        // 5. Archived class blocks rotation
+        var latestClass = await teacherClient.GetFromJsonAsync<JsonElement>($"/api/v1/classes/{classAId}");
+        var archiveRes = await teacherClient.PatchAsJsonAsync($"/api/v1/classes/{classAId}", new
+        {
+            status = "ARCHIVED",
+            rowVersion = latestClass.GetProperty("rowVersion").GetInt32()
+        });
+        archiveRes.EnsureSuccessStatusCode();
+
+        var archivedRotate = await teacherClient.PostAsync($"/api/v1/classes/{classAId}/join-code/rotate", null);
+        Assert.Equal(HttpStatusCode.Conflict, archivedRotate.StatusCode);
+        Assert.Equal("CLASS_ARCHIVED", (await archivedRotate.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
+    }
+
+    [Fact]
+    public async Task JoinCode_OnlyExpiresWhenClassIsArchived_AndReactivatesOnRestore()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"life_t_{tag}@gmail.com", "TEACHER");
+        var (student1Client, _, _, _) = await factory.CreateAuthenticatedClientAsync($"life_s1_{tag}@gmail.com");
+        var (student2Client, _, _, _) = await factory.CreateAuthenticatedClientAsync($"life_s2_{tag}@gmail.com");
+
+        // 1. Newly created class sets joinCodeExpiresAt = null
+        var createRes = await teacherClient.PostAsJsonAsync("/api/v1/classes", new
+        {
+            subjectId = SubjectConfiguration.CsSubjectId,
+            name = $"Lifecycle {tag}"
+        });
+        createRes.EnsureSuccessStatusCode();
+        var cls = await createRes.Content.ReadFromJsonAsync<JsonElement>();
+        var classId = cls.GetProperty("id").GetGuid();
+        var joinCode = cls.GetProperty("joinCode").GetString()!;
+        Assert.True(
+            !cls.TryGetProperty("joinCodeExpiresAt", out var expProp) || expProp.ValueKind == JsonValueKind.Null,
+            "New class should not set an automatic clock expiration on join code.");
+
+        // 2. Legacy row with past join_code_expires_at still allows join while ACTIVE
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ClassroomDbContext>();
+            var entity = await db.Classes.SingleAsync(c => c.Id == classId);
+            entity.JoinCodeExpiresAt = DateTimeOffset.UtcNow.AddDays(-90);
+            await db.SaveChangesAsync();
+        }
+
+        var joinWithPastTimestamp = await student1Client.PostAsJsonAsync("/api/v1/classes/join", new { joinCode });
+        joinWithPastTimestamp.EnsureSuccessStatusCode();
+
+        // 3. Rotate generates a new server code and clears joinCodeExpiresAt back to null
+        var rotateRes = await teacherClient.PostAsync($"/api/v1/classes/{classId}/join-code/rotate", null);
+        rotateRes.EnsureSuccessStatusCode();
+        var rotatedJson = await rotateRes.Content.ReadFromJsonAsync<JsonElement>();
+        var rotatedCode = rotatedJson.GetProperty("joinCode").GetString()!;
+        Assert.NotEqual(joinCode, rotatedCode);
+        Assert.Equal(JsonValueKind.Null, rotatedJson.GetProperty("joinCodeExpiresAt").ValueKind);
+
+        // 4. Archiving class invalidates the code for new joins with 400 + clear Vietnamese message
+        var currentCls = await teacherClient.GetFromJsonAsync<JsonElement>($"/api/v1/classes/{classId}");
+        var archiveRes = await teacherClient.PatchAsJsonAsync($"/api/v1/classes/{classId}", new
+        {
+            status = "ARCHIVED",
+            rowVersion = currentCls.GetProperty("rowVersion").GetInt32()
+        });
+        archiveRes.EnsureSuccessStatusCode();
+
+        var joinWhileArchived = await student2Client.PostAsJsonAsync("/api/v1/classes/join", new { joinCode = rotatedCode });
+        Assert.Equal(HttpStatusCode.BadRequest, joinWhileArchived.StatusCode);
+        var archivedErr = await joinWhileArchived.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("CLASS_ARCHIVED", archivedErr.GetProperty("errorCode").GetString());
+        Assert.Equal("Mã lớp đã hết hạn vì lớp học đang ở trạng thái lưu trữ.", archivedErr.GetProperty("message").GetString());
+
+        // 5. Restoring class reactivates the same join code immediately
+        var restoreRes = await teacherClient.PostAsync($"/api/v1/classes/{classId}/restore", null);
+        restoreRes.EnsureSuccessStatusCode();
+
+        var joinAfterRestore = await student2Client.PostAsJsonAsync("/api/v1/classes/join", new { joinCode = rotatedCode });
+        joinAfterRestore.EnsureSuccessStatusCode();
     }
 
     private static string ExtractRefreshTokenValue(HttpResponseMessage response)

@@ -57,6 +57,9 @@ export function Modal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/50 p-4 overscroll-contain"
       ref={dialog}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -115,6 +118,9 @@ export function Drawer({
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-[#0F172A]/50 overscroll-contain"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}

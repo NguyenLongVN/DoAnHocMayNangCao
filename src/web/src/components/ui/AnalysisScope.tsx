@@ -1,6 +1,5 @@
 export function AnalysisScope() {
-  return <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
-    Hệ thống phân tích năng lực BKT và tạo lộ trình AI từ bài kiểm tra giám sát và bài luyện tập.
-    Điểm bài tập 4 bước chưa được tính vào phân tích này.
+  return <p className="text-xs leading-5 text-slate-500">
+    Lộ trình dựa trên bài thi giám sát và bài luyện tập. Điểm bài tập 4 bước chưa được tính.
   </p>;
 }

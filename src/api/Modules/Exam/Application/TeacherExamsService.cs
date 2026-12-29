@@ -40,7 +40,8 @@ public sealed record TeacherExamItemDto(
     DateTimeOffset? CloseAt,
     DateTimeOffset UpdatedAt,
     string EditUrl,
-    string MonitorUrl);
+    string MonitorUrl,
+    bool HasSupervision = false);
 
 public sealed record TeacherExamsResponseDto(
     TeacherExamsSummaryDto Summary,
@@ -53,6 +54,7 @@ internal sealed class TeacherExamsService(ExamDbContext db)
         Guid actorUserId,
         bool isAdmin,
         Guid? classId,
+        bool? hasSupervision,
         string? rawKind,
         string? rawStatus,
         string? searchQuery,
@@ -105,6 +107,8 @@ internal sealed class TeacherExamsService(ExamDbContext db)
                    s.name AS SubjectName,
                    q.status AS Status,
                    q.selection_mode AS SelectionMode,
+                   (q.require_fullscreen OR q.track_focus_loss OR q.block_clipboard
+                       OR q.detect_dev_tools OR q.track_resize_anomaly) AS HasSupervision,
                    q.matrix AS MatrixJson,
                    q.duration_minutes AS DurationMinutes,
                    q.max_score AS MaxScore,
@@ -165,6 +169,7 @@ internal sealed class TeacherExamsService(ExamDbContext db)
             allItems.Add(new TeacherExamItemDto(
                 Id: q.Id,
                 Kind: "PROCTORED",
+                HasSupervision: q.HasSupervision,
                 Title: q.Title,
                 ClassId: q.ClassId,
                 ClassName: q.ClassName,
@@ -222,6 +227,8 @@ internal sealed class TeacherExamsService(ExamDbContext db)
         IEnumerable<TeacherExamItemDto> filtered = allItems;
         if (classId.HasValue)
             filtered = filtered.Where(x => x.ClassId == classId.Value);
+        if (hasSupervision.HasValue)
+            filtered = filtered.Where(x => x.HasSupervision == hasSupervision.Value);
         if (kindFilter is not null)
             filtered = filtered.Where(x => string.Equals(x.Kind, kindFilter, StringComparison.OrdinalIgnoreCase));
         if (statusFilter is not null)
@@ -282,6 +289,7 @@ internal sealed class TeacherExamsService(ExamDbContext db)
         public DateTimeOffset? OpenAt { get; init; }
         public DateTimeOffset? CloseAt { get; init; }
         public DateTimeOffset UpdatedAt { get; init; }
+        public bool HasSupervision { get; init; }
         public int ManualQuestionCount { get; init; }
         public int AttemptCount { get; init; }
     }

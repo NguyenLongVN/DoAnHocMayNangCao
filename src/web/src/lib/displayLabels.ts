@@ -142,7 +142,9 @@ const errorPatterns: [RegExp, string][] = [
 ];
 
 const ERROR_CODE_MESSAGES: Record<string, string> = {
-  INVALID_JOIN_CODE: 'Mã lớp không đúng hoặc đã hết hạn. Hãy hỏi giáo viên để lấy mã mới.',
+  INVALID_JOIN_CODE: 'Mã lớp không đúng. Hãy kiểm tra lại hoặc hỏi giáo viên để lấy mã mới.',
+  SAME_JOIN_CODE: 'Mã lớp mới phải khác mã hiện tại.',
+  JOIN_CODE_ALREADY_EXISTS: 'Mã lớp này đã tồn tại, vui lòng chọn mã khác.',
   CLASS_ARCHIVED: 'Lớp đã lưu trữ. Bạn chỉ có thể xem nội dung.',
   MAX_ACTIVE_CLASSES_REACHED: 'Bạn đã đạt giới hạn 5 lớp đang hoạt động.',
   QUIZ_LOCKED_BY_ATTEMPTS: 'Đã có học sinh làm bài. Bạn không thể thay đổi cấu trúc đề.',
@@ -254,7 +256,14 @@ export function formatUserFriendlyError(
   const match = errorPatterns.find(([pattern]) => pattern.test(msg));
   if (match) return match[1];
   if (errorCode && Object.hasOwn(ERROR_CODE_MESSAGES, errorCode)) {
-    if ((errorCode === 'INVALID_FILE_FORMAT' || errorCode === 'FILE_REQUIRED') && msg && /[À-ỹ]/u.test(msg)) {
+    if (
+      (errorCode === 'INVALID_FILE_FORMAT' ||
+        errorCode === 'FILE_REQUIRED' ||
+        errorCode === 'INVALID_JOIN_CODE' ||
+        errorCode === 'CLASS_ARCHIVED') &&
+      msg &&
+      /[À-ỹ]/u.test(msg)
+    ) {
       return msg;
     }
     return ERROR_CODE_MESSAGES[errorCode];

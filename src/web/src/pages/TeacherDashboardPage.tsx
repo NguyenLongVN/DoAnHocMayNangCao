@@ -121,6 +121,13 @@ export function TeacherDashboardPage() {
   const [reopenExtraMin, setReopenExtraMin] = useState(10);
   const [reopenReason, setReopenReason] = useState('');
 
+  const classroom = useQuery({
+    queryKey: ['class', classId],
+    enabled: Boolean(classId),
+    queryFn: () => apiFetch<{ status: string }>(`/api/v1/classes/${classId}`),
+  });
+  const archived = classroom.data?.status === 'ARCHIVED';
+
   const overviewQuery = useQuery({
     queryKey: ['dashboard-overview', classId, overviewQuizId],
     enabled: Boolean(classId),
@@ -293,6 +300,7 @@ export function TeacherDashboardPage() {
         </div>
       </div>
 
+      {archived && <p role="status">Lớp đã lưu trữ. Bạn chỉ có thể xem kết quả.</p>}
       {activeTab === 'overview' ? (
         <div className="space-y-6">
           <AnalysisScope />
@@ -347,11 +355,11 @@ export function TeacherDashboardPage() {
               </div>
             </section>}
 
-            <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6 space-y-4">
+            <section className="rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-semibold text-[#0F172A]">Mức độ thành thạo theo chủ đề</h2>
-                  <p className="text-xs text-[#64748B]">Nhấn vào một chủ đề để xem chi tiết tỷ lệ học sinh cần củng cố</p>
+                  <p className="text-xs text-[#64748B]">Chỉ tính chủ đề lá có dữ liệu với độ tin cậy từ 30%. Chọn chủ đề để xem chi tiết.</p>
                 </div>
                 <Link
                   to={`/classes/${classId}/learning-paths`}
@@ -433,6 +441,7 @@ export function TeacherDashboardPage() {
                   },
                   {
                     key: 'gap',
+                    align: 'right',
                     header: 'Số chủ đề cần củng cố',
                     render: (s) => (
                       <Badge tone={s.gap_count >= 2 ? 'danger' : 'neutral'}>
@@ -461,9 +470,9 @@ export function TeacherDashboardPage() {
       ) : (
         <section className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-[#E2E8F0] bg-white p-5">
-            <div className="flex flex-col gap-1.5 min-w-[260px]">
+            <div className="flex flex-col gap-1.5 min-w-0 max-w-full">
               <label htmlFor="violation-quiz-select" className="text-sm font-medium text-[#0F172A]">
-                Chọn bài kiểm tra cần kiểm tra vi phạm
+                Bài kiểm tra cần xem
               </label>
               <select
                 id="violation-quiz-select"
@@ -514,6 +523,7 @@ export function TeacherDashboardPage() {
                 },
                 {
                   key: 'score',
+                  align: 'right',
                   header: 'Điểm vi phạm',
                   render: (r) => (
                     <Badge tone={r.flagged ? 'danger' : 'warning'}>
@@ -541,6 +551,7 @@ export function TeacherDashboardPage() {
                 },
                 {
                   key: 'action',
+                  sticky: true,
                   header: 'Thao tác',
                   render: (r) => (
                     <Button size="sm" variant="secondary" onClick={() => setReviewAttempt(r)}>
@@ -645,7 +656,7 @@ export function TeacherDashboardPage() {
                   size="sm"
                   variant="secondary"
                   loading={decisionMut.isPending}
-                  disabled={reviewAttempt.decision === 'VALID'}
+                  disabled={archived || reviewAttempt.decision === 'VALID'}
                   onClick={() =>
                     decisionMut.mutate({ attemptId: reviewAttempt.attempt_id, decision: 'VALID' })
                   }
@@ -657,7 +668,7 @@ export function TeacherDashboardPage() {
                   size="sm"
                   variant="danger"
                   loading={decisionMut.isPending}
-                  disabled={reviewAttempt.decision === 'VOID'}
+                  disabled={archived || reviewAttempt.decision === 'VOID'}
                   onClick={() => { setReason(''); setVoidOpen(true); }}
                 >
                   <XCircle className="h-4 w-4" aria-hidden="true" />
@@ -702,7 +713,7 @@ export function TeacherDashboardPage() {
                         </p>
                       </div>
 
-                      {!log.dismissed && (
+                      {!archived && !log.dismissed && (
                         <Button
                           size="sm"
                           variant="secondary"
@@ -719,7 +730,7 @@ export function TeacherDashboardPage() {
             </div>
 
             {/* UC-06 Reopen with Extra Minutes */}
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#EFF6FF]/60 p-4 space-y-3">
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#EFF6FF] p-4 space-y-3">
               <h3 className="flex items-center gap-1.5 text-sm font-semibold text-[#0F172A]">
                 <RotateCcw className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
                 Mở lại bài thi và bù giờ
@@ -744,7 +755,7 @@ export function TeacherDashboardPage() {
                 </div>
                 <Button
                   loading={reopenMut.isPending}
-                  disabled={!Number.isInteger(reopenExtraMin) || reopenExtraMin < 1 || reopenExtraMin > 120}
+                  disabled={archived || !Number.isInteger(reopenExtraMin) || reopenExtraMin < 1 || reopenExtraMin > 120}
                   onClick={() => setConfirmReopen(true)}
                 >
                   Mở lại và bù giờ

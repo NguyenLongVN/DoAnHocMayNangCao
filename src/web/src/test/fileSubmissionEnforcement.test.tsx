@@ -121,6 +121,13 @@ describe('Required File Submission & Format Enforcement', () => {
     expect(uploadSpy).not.toHaveBeenCalled();
     expect(submitBtn).toBeDisabled();
 
+    fireEvent.change(fileInput, {
+      target: { files: [new File(['test 123'], 'fake.pdf', { type: 'application/pdf' })] },
+    });
+    expect(await screen.findByText(/Nội dung tệp không đúng định dạng PDF/)).toBeInTheDocument();
+    expect(submitBtn).toBeDisabled();
+    expect(uploadSpy).not.toHaveBeenCalled();
+
     // 3. Selecting valid .pdf enables Nộp bài, shows valid file card, and submits cleanly
     fireEvent.change(fileInput, {
       target: { files: [new File(['%PDF-1.4 ok'], 'bao-cao.pdf', { type: 'application/pdf' })] },

@@ -1,5 +1,8 @@
+import { SubjectMark, subjectKind } from '../components/class/SubjectMark';
+import { ClassBrief } from '../components/class/ClassBrief';
 import { QueryError } from '../components/ui/QueryError';
-import React, { useState } from 'react';
+import { ExamRules, type Supervision } from '../components/exam/Supervision';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -17,6 +20,7 @@ import type { ClassItemDto } from '../components/layout/AppShell';
 import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../components/ui/Primitives';
 import { DataTable } from '../components/ui/DataTable';
 import { ConfirmDialog, Modal } from '../components/ui/Modal';
+import { ChangeClassCodeModal } from '../components/class/ChangeClassCodeModal';
 import { MaterialsTab } from '../components/class/MaterialsTab';
 
 import type { AssignmentRecordDto } from '../types/assignment';
@@ -40,7 +44,8 @@ interface TopicDto {
   name: string;
 }
 
-interface QuizSummaryDto {
+interface QuizSummaryDto extends Supervision {
+  hasSupervision: boolean;
   id: string;
   title: string;
   status: string;
@@ -54,6 +59,39 @@ interface QuizSummaryDto {
   rowVersion: number;
   latestAttempt?: { id: string; attemptNumber: number; submittedAt: string } | null;
   activeAttemptId?: string | null;
+}
+
+function ClassTabIndicator({ activeTab }: { activeTab: string }) {
+  const indicator = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const line = indicator.current;
+    const nav = line?.parentElement;
+    if (!line || !nav) return;
+    const current = nav.querySelector<HTMLElement>('[aria-current="page"]');
+    line.hidden = !current;
+    if (!current) return;
+
+    // Tabs wrap on narrow screens. Measure both axes after layout and font changes.
+    let position = '';
+    const align = (slide = false) => {
+      const y = current.offsetTop + current.offsetHeight - line.offsetHeight;
+      const next = `translate(${current.offsetLeft}px, ${y}px) scaleX(${current.offsetWidth})`;
+      if (next === position) return;
+      // Initial placement and reflow are instant. Only a tab change should slide.
+      line.classList.toggle('slide', slide);
+      position = next;
+      line.style.transform = next;
+    };
+    align(Boolean(line.style.transform));
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => align());
+    observer.observe(nav);
+    nav.querySelectorAll('button, a').forEach(tab => observer.observe(tab));
+    return () => observer.disconnect();
+  }, [activeTab]);
+
+  return <span ref={indicator} className="class-tab-line" aria-hidden="true" />;
 }
 
 export function ClassDetailPage() {
@@ -72,28 +110,22 @@ export function ClassDetailPage() {
   });
 
   const [rotateOpen, setRotateOpen] = useState(false);
-  const rotateCode = useMutation({
-    mutationFn: () => apiFetch<Pick<ClassItemDto, 'joinCode' | 'joinCodeExpiresAt'>>(
-      '/api/v1/classes/' + classId + '/join-code/rotate', { method: 'POST' }),
-    onSuccess: (code) => {
-      setRotateOpen(false);
-      qc.setQueryData<ClassItemDto>(['class', classId], previous => previous && { ...previous, ...code });
-      void qc.invalidateQueries({ queryKey: ['class', classId] });
-      void qc.invalidateQueries({ queryKey: ['classes'] });
-      pushToast({ tone: 'success', title: 'Đã đổi mã lớp', description: code.joinCode });
-    },
-    onError: () => pushToast({ tone: 'error', title: 'Không thể đổi mã lớp. Vui lòng thử lại.' }),
-  });
 
   const cls = classQuery.data;
   const isTeacher = cls?.ownerTeacherId === user?.id;
+  const subjects = useQuery({
+    queryKey: ['subjects'],
+    queryFn: () => apiFetch<{ id: string; code: string; name: string }[]>('/api/v1/subjects'),
+    enabled: !!isTeacher,
+  });
+  const subject = subjects.data?.find(item => item.id === cls?.subjectId);
   const isArchived = cls?.status === 'ARCHIVED';
 
   const setTab = (t: string) => setSearchParams({ tab: t });
 
   if (classQuery.isError) return <QueryError query={classQuery} label="lớp học" />;
   if (classQuery.isLoading) {
-    return <Skeleton className="h-64 w-full" />;
+    return <Skeleton className={user?.sysRole === 'TEACHER' ? 'h-64 w-full animate-none' : 'h-64 w-full'} />;
   }
 
   if (!cls) {
@@ -133,46 +165,75 @@ export function ClassDetailPage() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-[#E2E8F0] bg-white p-5">
+    <div className={isTeacher ? "lesson-page teacher-room" : "mx-auto max-w-6xl space-y-4"} data-subject={subjectKind(subject?.code)}>
+      <div className={isTeacher ? "class-cover" : "page-heading flex flex-wrap items-start justify-between gap-4"}>
+        {isTeacher && <SubjectMark code={subject?.code}/>}
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={isTeacher ? 'info' : 'neutral'}>{isTeacher ? 'Giáo viên' : 'Học sinh'}</Badge>
-            <Badge tone={isArchived ? 'neutral' : 'success'}>{isArchived ? 'Đã lưu trữ · Chỉ xem' : 'Đang hoạt động'}</Badge>
-            {isTeacher && (
-              <span className="rounded-md bg-[#F1F5F9] px-2 py-0.5 font-mono-num text-xs font-semibold text-[#0F172A]">
-                Mã: {cls.joinCode}
-              </span>
+            {isTeacher ? (
+              <span className="lesson-kicker">{subject?.name ?? 'Lớp học'} · {isArchived ? 'Đã lưu trữ · Chỉ xem' : 'Giáo viên'}</span>
+            ) : (
+              <>
+                <Badge tone="neutral">Học sinh</Badge>
+                <Badge tone={isArchived ? 'neutral' : 'success'}>{isArchived ? 'Đã lưu trữ · Chỉ xem' : 'Đang hoạt động'}</Badge>
+              </>
             )}
           </div>
           <h1 className="mt-2 text-2xl font-bold text-[#0F172A]">{cls.name}</h1>
           {cls.description && <p className="mt-1 text-sm text-[#475569]">{cls.description}</p>}
         </div>
 
-        {isTeacher && !isArchived && (
-          <div className="space-y-2">
-            <p className="text-xs text-slate-600">Mã hết hạn lúc {formatDateTimeVi(cls.joinCodeExpiresAt)}</p>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(cls.joinCode);
-                  pushToast({ tone: 'success', title: 'Đã sao chép mã lớp' });
-                } catch {
-                  pushToast({ tone: 'warning', title: 'Hãy chọn mã lớp và sao chép thủ công.' });
-                }
-              }}>Sao chép mã lớp</Button>
-              <Button variant="secondary" size="sm" onClick={() => setRotateOpen(true)}>
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Đổi mã lớp
-              </Button>
-            </div>
-            <ConfirmDialog open={rotateOpen} title="Đổi mã lớp?" danger confirmLabel="Tạo mã mới"
-              description={<>Mã hiện tại của lớp {cls.name} sẽ hết hiệu lực ngay. Bạn cần gửi mã mới cho học sinh chưa tham gia.</>}
-              loading={rotateCode.isPending} onClose={() => setRotateOpen(false)} onConfirm={() => rotateCode.mutate()} />
+        {isTeacher && (
+          <div className="class-code">
+            <span className={isArchived ? 'line-through' : ''} translate="no">Mã: {cls.joinCode}</span>
+            {isArchived && <Badge tone="warning">Mã đã hết hạn (Lớp đã lưu trữ)</Badge>}
+            {isArchived ? (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled
+                    title="Khôi phục lớp để kích hoạt lại mã lớp"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Đổi mã lớp
+                  </Button>
+                </div>
+                <p className="text-xs text-amber-700 dark:text-amber-300">
+                  Khôi phục lớp để kích hoạt lại mã lớp
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => setRotateOpen(true)}>
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Đổi mã lớp
+                  </Button>
+                </div>
+                <ChangeClassCodeModal
+                  open={rotateOpen}
+                  classId={cls.id}
+                  className={cls.name}
+                  currentCode={cls.joinCode}
+                  onClose={() => setRotateOpen(false)}
+                  onRotated={(code) => {
+                    qc.setQueryData<ClassItemDto>(['class', classId], previous => previous && {
+                      ...previous,
+                      joinCode: code.joinCode,
+                      joinCodeExpiresAt: code.joinCodeExpiresAt ?? null,
+                    });
+                    void qc.invalidateQueries({ queryKey: ['class', classId] });
+                    void qc.invalidateQueries({ queryKey: ['classes'] });
+                  }}
+                />
+              </>
+            )}
           </div>
         )}
       </div>
 
-      <nav aria-label="Phân mục lớp học" className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3">
+      <nav aria-label="Phân mục lớp học" className={isTeacher ? "class-tabs" : "flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3"}>
+        {isTeacher && <ClassTabIndicator activeTab={activeTab} />}
         {tabs.map((t) =>
           t.to ? (
             <Link
@@ -186,9 +247,10 @@ export function ClassDetailPage() {
             <button
               key={t.key}
               type="button"
+              aria-current={activeTab === t.key ? "page" : undefined}
               onClick={() => setTab(t.key)}
               className={`rounded-lg px-3.5 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
-                activeTab === t.key
+                isTeacher ? '' : activeTab === t.key
                   ? 'bg-[#1D4ED8] text-white'
                   : 'border border-[#E2E8F0] bg-white text-[#334155] hover:bg-[#F8FAFC]'
               }`}
@@ -199,7 +261,10 @@ export function ClassDetailPage() {
         )}
       </nav>
 
-      {activeTab === 'materials' && <MaterialsTab materialId={searchParams.get('materialId')} classId={classId} subjectId={cls.subjectId} isTeacher={isTeacher} readOnly={isArchived} />}
+      {activeTab === 'materials' && <div className={isTeacher && !isArchived ? 'class-desk' : undefined}>
+        {isTeacher && !isArchived && <ClassBrief classId={classId} />}
+        <MaterialsTab materialId={searchParams.get('materialId')} classId={classId} subjectId={cls.subjectId} isTeacher={isTeacher} readOnly={isArchived} />
+      </div>}
       {activeTab === 'assignments' && <AssignmentsTab classId={classId} subjectId={cls.subjectId} isTeacher={isTeacher} readOnly={isArchived} />}
       {activeTab === 'quizzes' && <QuizzesTab classId={classId} subjectId={cls.subjectId} isTeacher={isTeacher} readOnly={isArchived} />}
       {activeTab === 'members' && <MembersTab className={cls.name} classId={classId} isTeacher={isTeacher} readOnly={isArchived} currentUserId={user?.id ?? ''} />}
@@ -235,7 +300,7 @@ function AssignmentsTab({ classId, isTeacher, readOnly }: { classId: string; sub
   });
 
   const items = (listQuery.data ?? []).filter((a) => {
-    const isHomework = a.assignmentType ? a.assignmentType === 'HOMEWORK' : (a.questionCount ?? 0) === 0;
+    const isHomework = (a.assignmentType ?? 'HOMEWORK') === 'HOMEWORK';
     if (!isHomework) return false;
     if (!isTeacher && a.status === 'DRAFT') return false;
     return true;
@@ -365,7 +430,7 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
 
   const items = (quizzesQuery.data ?? []).filter((q) => isTeacher || q.status !== 'DRAFT');
   const questionExams = (examsQuery.data ?? []).filter((a) => {
-    const isExam = a.assignmentType ? a.assignmentType === 'EXAM' : (a.questionCount ?? 0) > 0;
+    const isExam = a.assignmentType === 'EXAM';
     if (!isExam) return false;
     if (!isTeacher && a.status === 'DRAFT') return false;
     return true;
@@ -398,34 +463,20 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
         </div>
       </div>
       {isTeacher && !readOnly && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Link to={'/classes/' + classId + '/exams/new'}
-            className="rounded-xl border border-blue-200 bg-blue-50 p-4 hover:border-blue-600 focus-visible:ring-2">
-            <strong className="block text-blue-800">Kiểm tra thông thường (4 bước)</strong>
-            <span className="text-sm text-slate-700">Tạo bài có ảnh, câu tự luận dài hoặc yêu cầu học sinh nộp tệp.</span>
-          </Link>
-          <Link to={'/classes/' + classId + '/quizzes/new?subjectId=' + subjectId}
-            className="rounded-xl border border-slate-300 bg-white p-4 hover:border-blue-600 focus-visible:ring-2">
-            <strong className="block text-blue-800">Thi có giám sát</strong>
-            <span className="text-sm text-slate-700">Đếm ngược, thi toàn màn hình, tạo đề theo ma trận, chấm điểm và phân tích năng lực bằng AI.</span>
-          </Link>
-        </div>
+        <Link className="lesson-primary" to={'/classes/' + classId + '/quizzes/new'}>Tạo đề thi mới</Link>
       )}
-
-      {/* Question-based Exams (4-step builder) */}
       {rules && <ConfirmDialog open={!readOnly} title="Quy định trước khi thi"
         onClose={() => !starting && setRules(null)} loading={starting}
         confirmLabel="Xác nhận bắt đầu" onConfirm={() => void startAttempt(rules.id)}
         description={<div className="space-y-2">
           <strong>{rules.title}</strong>
           <p>Thời lượng {rules.durationMinutes} phút · Tối đa {rules.maxAttempts} lượt thi</p>
-          <p>Giới hạn {rules.maxViolations} điểm vi phạm. {rules.autoSubmitOnLimit ? 'Tự nộp khi chạm ngưỡng.' : 'Ghi nhận để giáo viên xem xét.'}</p>
+          <ExamRules policy={rules} />
           <p>{rules.showResultPolicy === 'NEVER' ? 'Không công bố kết quả.' : rules.showResultPolicy === 'AFTER_CLOSE' ? 'Xem kết quả sau khi đóng đề.' : 'Xem kết quả ngay sau khi nộp.'}</p>
-          <p>Thi toàn màn hình. Không chuyển tab hoặc sao chép nội dung. Đồng hồ bắt đầu chạy khi bạn xác nhận.</p>
+          <p>Đồng hồ bắt đầu chạy khi bạn xác nhận.</p>
         </div>} />}
       {questionExams.length > 0 && (
         <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-[#334155]">Kiểm tra thông thường ({questionExams.length})</h3>
           <div className="grid gap-3">
             {questionExams.map((a) => (
               <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
@@ -487,6 +538,7 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
                 <div className="flex items-center gap-2">
                   <Badge tone={q.status === 'PUBLISHED' ? 'success' : q.status === 'CLOSED' ? 'danger' : 'neutral'}>{formatStatusLabel(q.status)}</Badge>
                   <span className="font-semibold text-[#0F172A]">{q.title}</span>
+                  {q.hasSupervision && <Badge tone="info">Có giám sát</Badge>}
                 </div>
                 <p className="mt-1 text-xs text-[#64748B]">
                   Thời lượng: <span className="font-mono-num">{q.durationMinutes}</span> phút • Thang điểm: <span className="font-mono-num">{q.maxScore}</span> • Chế độ: {q.selectionMode === 'MATRIX' ? 'Ma trận ngẫu nhiên' : 'Chọn thủ công'}
@@ -684,7 +736,7 @@ export function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsed
     >
       <Input label="Tên lớp" value={name} onChange={(e) => setName(e.target.value)} required />
       <Textarea label="Mô tả" value={desc} onChange={(e) => setDesc(e.target.value)} />
-      <div className="space-y-2 pt-2 text-sm">
+      <div className="class-settings space-y-2 pt-2 text-sm">
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={requireApproval} onChange={(e) => setRequireApproval(e.target.checked)} />
           Duyệt thành viên thủ công
@@ -702,8 +754,10 @@ export function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsed
         </label>
       </div>
       <Input label="Số lượt phân tích AI mỗi ngày" type="number" value={aiDailyQuota} onChange={(e) => setAiDailyQuota(Number(e.target.value))} />
-      <Button type="submit" loading={saveMut.isPending}>Lưu thay đổi</Button>
-      <Button variant="danger" type="button" onClick={() => setArchiveOpen(true)}>Lưu trữ lớp</Button>
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" loading={saveMut.isPending}>Lưu thay đổi</Button>
+        <Button variant="danger" type="button" onClick={() => setArchiveOpen(true)}>Lưu trữ lớp</Button>
+      </div>
       <ConfirmDialog open={archiveOpen} onClose={() => setArchiveOpen(false)} danger loading={saveMut.isPending}
         title={`Lưu trữ lớp ${cls.name}?`} confirmLabel="Lưu trữ lớp"
         description="Giáo viên và học sinh chỉ có thể xem dữ liệu. Học sinh sẽ không thể làm hoặc nộp bài."

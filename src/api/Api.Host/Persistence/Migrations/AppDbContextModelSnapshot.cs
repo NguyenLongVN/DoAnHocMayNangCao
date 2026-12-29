@@ -794,7 +794,7 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("join_code");
 
-                    b.Property<DateTimeOffset>("JoinCodeExpiresAt")
+                    b.Property<DateTimeOffset?>("JoinCodeExpiresAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("join_code_expires_at");
 
@@ -1636,6 +1636,10 @@ namespace Api.Host.Persistence.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("auto_submit_on_limit");
 
+                    b.Property<bool>("BlockClipboard")
+                        .HasColumnType("boolean")
+                        .HasColumnName("block_clipboard");
+
                     b.Property<Guid>("ClassId")
                         .HasColumnType("uuid")
                         .HasColumnName("class_id");
@@ -1658,9 +1662,21 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("description");
 
+                    b.Property<bool>("DetectDevTools")
+                        .HasColumnType("boolean")
+                        .HasColumnName("detect_dev_tools");
+
+                    b.Property<string>("DraftContent")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("draft_content");
+
                     b.Property<int>("DurationMinutes")
                         .HasColumnType("integer")
                         .HasColumnName("duration_minutes");
+
+                    b.Property<bool>("LegacySupervision")
+                        .HasColumnType("boolean")
+                        .HasColumnName("legacy_supervision");
 
                     b.Property<string>("Matrix")
                         .HasColumnType("jsonb")
@@ -1688,6 +1704,10 @@ namespace Api.Host.Persistence.Migrations
                     b.Property<DateTimeOffset?>("OpenAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("open_at");
+
+                    b.Property<bool>("RequireFullscreen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("require_fullscreen");
 
                     b.Property<int>("RowVersion")
                         .IsConcurrencyToken()
@@ -1749,6 +1769,14 @@ namespace Api.Host.Persistence.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
                         .HasColumnName("title");
+
+                    b.Property<bool>("TrackFocusLoss")
+                        .HasColumnType("boolean")
+                        .HasColumnName("track_focus_loss");
+
+                    b.Property<bool>("TrackResizeAnomaly")
+                        .HasColumnType("boolean")
+                        .HasColumnName("track_resize_anomaly");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .ValueGeneratedOnAdd()
@@ -1883,6 +1911,10 @@ namespace Api.Host.Persistence.Migrations
                     b.Property<DateTimeOffset?>("SubmittedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("submitted_at");
+
+                    b.Property<string>("SupervisionSnapshot")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("supervision_snapshot");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .ValueGeneratedOnAdd()

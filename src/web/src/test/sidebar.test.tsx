@@ -174,7 +174,7 @@ describe('AppShell Sidebar role-aware class list', () => {
     expect(mainWrapper?.className).toContain('lg:pl-64');
   });
 
-  it('displays user fullName on topbar pill with email tooltip, and falls back to email when fullName is empty', async () => {
+  it('shows the full account name once in the sidebar and falls back to email', async () => {
     useAuthStore.setState({
       user: {
         id: 'teacher-1',
@@ -189,12 +189,10 @@ describe('AppShell Sidebar role-aware class list', () => {
     const { rerender } = renderShell();
 
     const header = screen.getByRole('banner');
-    const pill = header.querySelector('[title="teacher@gmail.com"]');
-    expect(pill).not.toBeNull();
-    expect(pill?.textContent).toBe('Thầy Nguyễn Minh Tuấn');
-    const nameSpan = pill?.querySelector('span.truncate');
-    expect(nameSpan?.className).toContain('max-w-[160px]');
-    expect(nameSpan?.className).toContain('sm:max-w-[260px]');
+    expect(header).not.toHaveTextContent('Thầy Nguyễn Minh Tuấn');
+    const name = screen.getByText('Thầy Nguyễn Minh Tuấn');
+    expect(name.closest('a')).toHaveAttribute('href', '/profile');
+    expect(name).not.toHaveClass('truncate');
 
     // Fallback to email when fullName is blank
     useAuthStore.setState({
@@ -216,7 +214,6 @@ describe('AppShell Sidebar role-aware class list', () => {
       </QueryClientProvider>,
     );
 
-    const updatedPill = screen.getByRole('banner').querySelector('[title="teacher@gmail.com"]');
-    expect(updatedPill?.textContent).toBe('teacher@gmail.com');
+    expect(screen.getByText('teacher@gmail.com').closest('a')).toHaveAttribute('href', '/profile');
   });
 });

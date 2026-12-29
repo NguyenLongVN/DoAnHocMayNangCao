@@ -1,15 +1,13 @@
+import { SubjectMark, subjectKind } from '../components/class/SubjectMark';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle,
   ArrowRight,
   BookOpen,
   CheckCircle2,
-  Clock,
   Compass,
   Play,
-  Sparkles,
 } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
 import {
@@ -19,6 +17,7 @@ import {
 } from '../lib/displayLabels';
 import { formatDateTimeVi, formatPercent } from '../lib/pkce';
 import { useToastStore } from '../stores/toastStore';
+import { useRowFeedback } from '../hooks/useRowFeedback';
 import { Badge, Button, EmptyState, Skeleton } from '../components/ui/Primitives';
 import { MasteryBadge, type MasteryStatus } from '../components/ui/MasteryBadge';
 
@@ -129,6 +128,7 @@ export function StudentLearningPathsHubPage() {
   const [subjectId, setSubjectId] = useState('');
   const [classId, setClassId] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [recentItem, markCompleted] = useRowFeedback();
 
   const [knownSubjects, setKnownSubjects] = useState<Array<{ subjectId: string; subjectName: string }>>([]);
   const [knownClasses, setKnownClasses] = useState<Array<{ classId: string; className: string; subjectId: string }>>([]);
@@ -175,9 +175,11 @@ export function StudentLearningPathsHubPage() {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       }),
-    onSuccess: () => {
+    onSuccess: (_, { itemId, status }) => {
       pushToast({ tone: 'success', title: 'Đã cập nhật tiến độ mục học tập' });
-      void qc.invalidateQueries({ queryKey: ['student-hub-overview'] });
+      void qc.invalidateQueries({ queryKey: ['student-hub-overview'] }).then(() => {
+        if (status === 'COMPLETED') markCompleted(itemId);
+      });
       void qc.invalidateQueries({ queryKey: ['student-schedule'] });
       void qc.invalidateQueries({ queryKey: ['my-learning-path'] });
     },
@@ -221,83 +223,26 @@ export function StudentLearningPathsHubPage() {
     [knownClasses, subjectId],
   );
 
-  return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-[#0F172A]">Lộ trình học tập tổng hợp</h1>
-          <p className="mt-1 text-sm text-[#475569]">
-            Theo dõi toàn bộ lộ trình đã được giáo viên duyệt xuyên suốt các môn học và lớp học của bạn.
-          </p>
-        </div>
+  const filtered = Boolean(subjectId || classId || statusFilter);
+  const showFilters = filtered || !!summary?.totalPublishedPaths;
+  const reset = () => {
+    setSubjectId('');
+    setClassId('');
+    setStatusFilter('');
+  };
 
-        <Link
-          to="/my-schedule"
-          className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-4 text-sm font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
-        >
-          <span>Xem lịch học & kiểm tra</span>
-          <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </Link>
+  return (
+    <div className="lesson-page study-plan">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1>Lộ trình học tập</h1>
+        <Link to="/my-schedule" className="lesson-link">Xem lịch học <ArrowRight size={16} /></Link>
       </div>
 
-      {/* KPI Summary Cards */}
-      {overviewQuery.isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[1, 2, 3, 4].map((k) => (
-            <Skeleton key={k} className="h-24 w-full rounded-xl" />
-          ))}
-        </div>
-      ) : summary ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <p className="text-xs font-medium text-[#64748B]">Lớp có lộ trình</p>
-            <p className="mt-1.5 text-2xl font-bold text-[#0F172A] tabular-nums">
-              {summary.totalPublishedPaths} / {summary.totalActiveClasses} lớp đang học
-            </p>
-            <p className="mt-1 text-xs text-[#475569]">
-              {summary.totalSubjects} môn học
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <p className="text-xs font-medium text-[#64748B]">Tỉ lệ hoàn thành lộ trình</p>
-            <p className="mt-1.5 text-2xl font-bold text-[#1D4ED8] tabular-nums">
-              {summary.completionRate}%
-            </p>
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
-              <div
-                className="h-full rounded-full bg-[#1D4ED8] transition-all"
-                style={{ width: `${Math.min(100, Math.max(0, summary.completionRate))}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <p className="text-xs font-medium text-[#64748B]">Chủ đề cần củng cố</p>
-            <p className="mt-1.5 text-2xl font-bold text-[#B91C1C] tabular-nums">
-              {summary.gapTopicsCount} chủ đề
-            </p>
-            <p className="mt-1 text-xs text-[#475569]">
-              Chưa vững: {summary.shakyTopicsCount} • Thành thạo: {summary.strongTopicsCount}
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
-            <p className="text-xs font-medium text-[#64748B]">Thời lượng ôn tập còn lại</p>
-            <p className="mt-1.5 flex items-center gap-1.5 text-2xl font-bold text-[#0F172A] tabular-nums">
-              <Clock className="h-5 w-5 text-[#1D4ED8]" aria-hidden="true" />
-              <span>{summary.totalEstimatedMinutesRemaining} phút</span>
-            </p>
-            <p className="mt-1 text-xs text-[#475569]">
-              {summary.completedItems}/{summary.totalItems} mục đã hoàn thành
-            </p>
-          </div>
-        </div>
-      ) : null}
-
+      {showFilters && <details className="plan-tools" open={filtered || undefined}>
+        <summary>Lọc theo môn, lớp và trạng thái</summary>
       {/* Quick Filters */}
-      <div className="grid gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:grid-cols-3">
-        <div className="flex flex-col gap-1">
+      <div className="path-filters">
+        <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor="hub-subject-filter" className="text-xs font-semibold text-[#475569]">
             Môn học
           </label>
@@ -319,7 +264,7 @@ export function StudentLearningPathsHubPage() {
           </select>
         </div>
 
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor="hub-class-filter" className="text-xs font-semibold text-[#475569]">
             Lớp học
           </label>
@@ -338,7 +283,7 @@ export function StudentLearningPathsHubPage() {
           </select>
         </div>
 
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor="hub-status-filter" className="text-xs font-semibold text-[#475569]">
             Trạng thái mục học tập
           </label>
@@ -356,12 +301,19 @@ export function StudentLearningPathsHubPage() {
         </div>
       </div>
 
+        {filtered && !!summary?.totalPublishedPaths && <button className="lesson-link" onClick={reset}>Xóa bộ lọc</button>}
+      </details>}
       {overviewQuery.isError ? (
         <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-sm text-[#B91C1C]">
-          Không thể tải lộ trình học tập tổng hợp. Vui lòng thử lại sau.
+          Không thể tải lộ trình. <button className="lesson-link" onClick={() => void overviewQuery.refetch()}>Thử lại</button>
         </div>
       ) : overviewQuery.isLoading ? (
         <Skeleton className="h-64 w-full rounded-xl" />
+      ) : filtered && !data?.summary.totalPublishedPaths ? (
+        <div className="lesson-empty">
+          <h2>Không có lộ trình phù hợp</h2>
+          <Button variant="secondary" onClick={reset}>Xóa bộ lọc</Button>
+        </div>
       ) : !data || data.summary.totalActiveClasses === 0 ? (
         <EmptyState
           icon={<Compass className="h-7 w-7 text-[#64748B]" aria-hidden="true" />}
@@ -377,92 +329,70 @@ export function StudentLearningPathsHubPage() {
           }
         />
       ) : data.summary.totalPublishedPaths === 0 ? (
-        <EmptyState
-          icon={<Compass className="h-7 w-7 text-[#64748B]" aria-hidden="true" />}
-          title="Chưa có lộ trình học tập được duyệt"
-          description="Các lớp bạn đang học hiện chưa có lộ trình được giáo viên xuất bản, hoặc bạn có thể tham gia thêm lớp mới bằng mã lớp."
-          action={
-            <Link
-              to="/classes"
-              className="inline-flex h-10 items-center rounded-lg bg-[#1D4ED8] px-4 text-sm font-medium text-white hover:bg-[#1E40AF]"
-            >
-              Tham gia lớp bằng mã lớp
-            </Link>
-          }
-        />
+        <section className="waiting-plan">
+          <div>
+            <p className="lesson-kicker">Lộ trình cá nhân</p>
+            <h2>Chưa có lộ trình được duyệt</h2>
+            <p className="lesson-caption">Khi giáo viên duyệt, các chủ đề cần ôn sẽ hiện ở đây. Trong lúc chờ, bạn có thể học từ tài liệu của lớp.</p>
+          </div>
+          <div>
+            <h3 className="lesson-section">Học liệu theo lớp</h3>
+            {data.classes.map(c => (
+              <Link key={c.classId} to={'/classes/' + c.classId + '?tab=materials'} data-subject={subjectKind(c.subjectCode)}>
+                <SubjectMark code={c.subjectCode}/>
+                <div><strong>{c.className}</strong><p className="lesson-caption">{c.teacherName}</p></div>
+                <ArrowRight size={18} aria-hidden="true"/>
+              </Link>
+            ))}
+          </div>
+        </section>
       ) : (
-        <div className="space-y-8">
-          {/* Priority Queue */}
+        <div className="space-y-6">
           {data.priorityQueue.length > 0 && (
-            <section className="space-y-3">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5 text-[#B45309]" aria-hidden="true" />
-                <h2 className="text-lg font-bold text-[#0F172A]">Ưu tiên học ngay</h2>
-              </div>
-              <div className="grid gap-3 md:grid-cols-2">
-                {data.priorityQueue.map((item) => (
-                  <div
-                    key={item.itemId}
-                    className="flex flex-col justify-between gap-3 rounded-xl border border-[#FDE68A] bg-[#FFFBEB]/50 p-4"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Badge tone="info">{item.subjectName}</Badge>
-                          <Badge tone="neutral">{item.className}</Badge>
-                        </div>
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-[#475569]">
-                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                          {item.estimatedMinutes} phút
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-[#0F172A]">{item.topicName}</h3>
-                        <MasteryBadge
-                          status={item.masteryStatus}
-                          score={item.masteryScore ?? undefined}
-                        />
-                      </div>
-
-                      {item.reason && (
-                        <p className="text-xs leading-relaxed text-[#475569]">{item.reason}</p>
-                      )}
+            <section className="path-lead" data-subject={subjectKind(data.priorityQueue[0].subjectCode)}>
+              <div>
+                <h2 className="lesson-kicker">Ưu tiên học ngay</h2>
+                {data.priorityQueue.slice(0, 1).map(item => (
+                  <div key={item.itemId}>
+                    <h3>{item.topicName}</h3>
+                    <p className="lesson-caption">{item.className}{item.estimatedMinutes > 0 && ' · ' + item.estimatedMinutes + ' phút'}</p>
+                    <div className="plan-reason mt-3 flex flex-wrap items-center gap-2">
+                      <MasteryBadge status={item.masteryStatus} score={item.masteryScore ?? undefined}/>
+                      {item.reason && <p className="text-sm">{item.reason}</p>}
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <Link
-                        to={
-                          item.materialIds.length > 0
-                            ? `/classes/${item.classId}?tab=materials&materialId=${encodeURIComponent(item.materialIds[0])}`
-                            : `/classes/${item.classId}/my-learning-path`
-                        }
-                        className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#1D4ED8] px-3 text-xs font-medium text-white hover:bg-[#1E40AF]"
-                      >
-                        <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                        Vào học
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Link className="lesson-primary" to={item.materialIds.length
+                        ? '/classes/' + item.classId + '?tab=materials&materialId=' + encodeURIComponent(item.materialIds[0])
+                        : '/classes/' + item.classId + '/my-learning-path'}>
+                        {item.materialIds.length ? 'Mở học liệu' : 'Vào học'} <ArrowRight size={16}/>
                       </Link>
-                      {item.hasPractice && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          loading={practiceMut.isPending}
-                          onClick={() => practiceMut.mutate(item.itemId)}
-                        >
-                          <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                          Luyện tập
-                        </Button>
-                      )}
+                      {item.hasPractice && <Button variant="secondary" loading={practiceMut.isPending} onClick={() => practiceMut.mutate(item.itemId)}>Luyện tập</Button>}
                     </div>
                   </div>
                 ))}
               </div>
+              <div className="path-upcoming">
+                <h3 className="font-semibold">{data.priorityQueue.length > 1 ? 'Ôn tiếp theo' : 'Tiến độ học tập'}</h3>
+                {data.priorityQueue.slice(1).map(item => (
+                  <Link key={item.itemId} to={'/classes/' + item.classId + '/my-learning-path'}>
+                    <strong>{item.topicName}</strong>
+                    <span className="lesson-caption">{item.className}{item.estimatedMinutes > 0 && ' · ' + item.estimatedMinutes + ' phút'}</span>
+                  </Link>
+                ))}
+                {summary && summary.totalItems > 0 && <p className="lesson-caption">
+                  {summary.completedItems > 0 && <>Đã học {summary.completedItems}/{summary.totalItems} mục · <span>{summary.completionRate}%</span></>}
+                  {summary.totalEstimatedMinutesRemaining > 0 && <>{summary.completedItems > 0 && ' · '}Còn <span>{summary.totalEstimatedMinutesRemaining} phút</span> ôn tập</>}
+                </p>}
+              </div>
             </section>
           )}
 
+          {!data.priorityQueue.length && summary && summary.totalItems > 0 && (
+            <p className="lesson-caption">Đã học {summary.completedItems}/{summary.totalItems} mục · {summary.completionRate}%</p>
+          )}
           {/* Grouped by Subject -> Class */}
           <section className="space-y-6">
-            {data.subjects.map((subj) => {
+            {data.subjects.slice().sort((a, b) => Number(b.classes.some(c => c.publishedPath)) - Number(a.classes.some(c => c.publishedPath))).map((subj) => {
               const subjectTotal = subj.classes.reduce(
                 (acc, c) => acc + (c.publishedPath?.totalItems ?? 0),
                 0,
@@ -477,38 +407,40 @@ export function StudentLearningPathsHubPage() {
               return (
                 <div
                   key={subj.subjectId}
-                  className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs space-y-5"
+                  className="plan-subject space-y-4" data-subject={subjectKind(subj.subjectCode)}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E8F0] pb-4">
                     <div>
                       <div className="flex items-center gap-2">
-                        <Sparkles className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
                         <h2 className="text-lg font-bold text-[#0F172A]">{subj.subjectName}</h2>
-                        <Badge tone="neutral">{subj.classCount} lớp</Badge>
+                        <span className="lesson-caption">{subj.classCount} lớp</span>
                       </div>
                       <p className="mt-1 text-xs text-[#475569]">
-                        Điểm nắm vững trung bình:{' '}
+                        Mức nắm vững trung bình{' '}
                         <strong className="text-[#0F172A]">
                           {formatPercent(subj.avgMastery)}
                         </strong>{' '}
-                        • Còn {subj.remainingItemsCount} mục chưa hoàn thành
+                        {subj.remainingItemsCount > 0 && <>· Còn {subj.remainingItemsCount} mục chưa hoàn thành</>}
                       </p>
                     </div>
 
-                    <div className="w-full sm:w-56">
+                    {subjectTotal > 0 && <div className="w-full sm:w-56">
                       <div className="flex items-center justify-between text-xs font-medium text-[#475569]">
                         <span>Tiến độ môn</span>
                         <span className="tabular-nums text-[#0F172A]">
                           {subjectCompleted}/{subjectTotal} ({subjectPct}%)
                         </span>
                       </div>
-                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]">
+                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#E2E8F0]"
+                        role="progressbar" aria-label={`Tiến độ môn ${subj.subjectName}`}
+                        aria-valuemin={0} aria-valuemax={subjectTotal} aria-valuenow={subjectCompleted}
+                        aria-valuetext={`${subjectCompleted}/${subjectTotal} mục (${subjectPct}%)`}>
                         <div
-                          className="h-full rounded-full bg-[#047857] transition-all"
-                          style={{ width: `${subjectPct}%` }}
+                          className="plan-progress h-full rounded-full bg-[#047857]"
+                          style={{ transform: `scaleX(${subjectCompleted / subjectTotal})` }}
                         />
                       </div>
-                    </div>
+                    </div>}
                   </div>
 
                   <div className="space-y-4">
@@ -518,14 +450,14 @@ export function StudentLearningPathsHubPage() {
                       return (
                         <div
                           key={cls.classId}
-                          className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-4"
+                          className="space-y-3 border-b border-slate-100 pb-4 last:border-0 last:pb-0"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
                               <h3 className="text-base font-bold text-[#0F172A]">{cls.className}</h3>
                               <p className="text-xs text-[#475569]">
                                 Giáo viên: {cls.teacherName}
-                                {lp?.publishedAt ? ` • Duyệt lúc ${formatDateTimeVi(lp.publishedAt)}` : ''}
+                                {lp?.publishedAt && <span className="block sm:inline"> · Duyệt lúc {formatDateTimeVi(lp.publishedAt)}</span>}
                               </p>
                             </div>
 
@@ -536,10 +468,10 @@ export function StudentLearningPathsHubPage() {
                                 </Badge>
                               )}
                               <Link
-                                to={`/classes/${cls.classId}/my-learning-path`}
+                                to={lp ? `/classes/${cls.classId}/my-learning-path` : `/classes/${cls.classId}?tab=materials`}
                                 className="inline-flex h-8 items-center gap-1 rounded-md border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#1D4ED8] hover:bg-[#EFF6FF]"
                               >
-                                <span>Xem chi tiết lộ trình lớp</span>
+                                <span>{lp ? 'Chi tiết lộ trình' : 'Xem học liệu'}</span>
                                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                               </Link>
                             </div>
@@ -552,7 +484,7 @@ export function StudentLearningPathsHubPage() {
                           ) : (
                             <>
                               {summaryText && (
-                                <p className="rounded-lg border border-[#E2E8F0] bg-white p-3 text-sm text-[#334155]">
+                                <p className="lesson-caption">
                                   {summaryText}
                                 </p>
                               )}
@@ -566,7 +498,8 @@ export function StudentLearningPathsHubPage() {
                                   {lp.items.map((item) => (
                                     <div
                                       key={item.itemId}
-                                      className="flex flex-col gap-3 rounded-lg border border-[#E2E8F0] bg-white p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                                      className="plan-step"
+                                      data-recent={(recentItem === item.itemId && item.status === 'DONE') || undefined}
                                     >
                                       <div className="min-w-0 space-y-1">
                                         <div className="flex flex-wrap items-center gap-2">
@@ -587,9 +520,7 @@ export function StudentLearningPathsHubPage() {
                                           >
                                             {formatLearningItemStatusLabel(item.status)}
                                           </Badge>
-                                          <Badge tone="neutral">
-                                            {formatPathItemTypeLabel(item.itemType)}
-                                          </Badge>
+                                          <span className="lesson-caption">{formatPathItemTypeLabel(item.itemType)}</span>
                                           <span className="text-xs text-[#64748B]">
                                             ~{item.estimatedMinutes} phút
                                           </span>
@@ -599,7 +530,7 @@ export function StudentLearningPathsHubPage() {
                                         )}
                                       </div>
 
-                                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                                      <div className="flex flex-wrap items-center gap-2">
                                         {item.materialIds.length > 0 && (
                                           <Link
                                             to={`/classes/${cls.classId}?tab=materials&materialId=${encodeURIComponent(item.materialIds[0])}`}
@@ -641,6 +572,7 @@ export function StudentLearningPathsHubPage() {
                                         {item.status !== 'DONE' && item.status !== 'SKIPPED' && (
                                           <Button
                                             size="sm"
+                                            variant="ghost"
                                             loading={statusMut.isPending}
                                             onClick={() =>
                                               statusMut.mutate({

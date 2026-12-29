@@ -1,3 +1,4 @@
+import { useDraftChanges } from '../hooks/useDraftChanges';
 import { toDatetimeLocalValue, vietnamInputToIso } from '../lib/vietnamTime';
 import { AnalysisScope } from '../components/ui/AnalysisScope';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -158,6 +159,11 @@ export function AssignmentBuilderPage() {
   const [activeSectionId, setActiveSectionId] = useState('sec-1');
   const [drafts, setDrafts] = useState<BuilderQuestionDraft[]>([]);
   const [hydrated, setHydrated] = useState(false);
+  const draftChanges = useDraftChanges([
+    title, description, instructions, topicId, maxScore, openAt, dueAt, closeAt, allowLate,
+    shuffleQuestions, shuffleOptions, publishGradesPolicy, showCorrectAnswers, sections, drafts,
+  ], !isEditMode || hydrated);
+
 
   const [docImportOpen, setDocImportOpen] = useState(false);
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
@@ -294,6 +300,7 @@ export function AssignmentBuilderPage() {
   }, [title, maxScore, orderedDrafts, instructions, totalQuestionPoints, openAt, dueAt, closeAt]);
 
   const saveMutation = useMutation({
+    onMutate: draftChanges.capture,
     mutationFn: async (targetStatus: 'DRAFT' | 'PUBLISHED') => {
       setSaveErrorMsg(null);
       setIsConflictError(false);
@@ -388,7 +395,8 @@ export function AssignmentBuilderPage() {
 
       return { id: updated.id, targetStatus };
     },
-    onSuccess: ({ id, targetStatus }) => {
+    onSuccess: ({ id, targetStatus }, _variables, snapshot) => {
+      draftChanges.markSaved(snapshot);
       setSaveErrorMsg(null);
       pushToast({
         tone: 'success',
@@ -579,7 +587,7 @@ export function AssignmentBuilderPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 pb-12">
       {/* Sticky Top Action Bar */}
-      <div className="sticky top-14 z-20 rounded-2xl border border-slate-200/80 bg-white/95 px-4 py-3.5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] backdrop-blur-md sm:px-5">
+      <div className="builder-bar sticky top-14 z-20">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-3">
             <Link
@@ -594,6 +602,7 @@ export function AssignmentBuilderPage() {
                 <h1 className="truncate text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
                   {isEditMode ? title || 'Soạn đề kiểm tra tổng hợp' : 'Soạn đề kiểm tra tổng hợp'}
                 </h1>
+                {draftChanges.dirty && <span role="status" className="draft-note">Chưa lưu</span>}
                 <AnalysisScope />
                 <span
                   className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -684,6 +693,7 @@ export function AssignmentBuilderPage() {
         <AssignmentGradingPanel assignmentId={assignmentId} readOnly={isArchived} />
       ) : (
         <fieldset className="min-w-0 space-y-6" disabled={isArchived}>
+          {isArchived && <p role="status">Lớp đã lưu trữ. Bạn chỉ có thể xem đề.</p>}
           {saveErrorMsg && (
             <div
               role="alert"
@@ -748,17 +758,17 @@ export function AssignmentBuilderPage() {
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-xs font-bold text-white">
                     1
                   </span>
-                  <h2 className="text-sm font-bold uppercase tracking-wide text-slate-900">
-                    1. THÔNG TIN CHUNG ĐỀ THI
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Thông tin chung
                   </h2>
                 </div>
                 <span className="rounded-full bg-slate-100 px-3 py-1 font-mono-num text-xs font-medium text-slate-600">
-                  Tổng số câu: <strong className="text-slate-900">{orderedDrafts.length} câu</strong> • Tổng điểm:{' '}
+                  Tổng số câu: <strong className="text-slate-900">{orderedDrafts.length} câu</strong> ·{' '}
                   <strong className="text-indigo-700">{totalQuestionPoints} / {maxScore} điểm</strong>
                 </span>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <Input
                     label="Tiêu đề bài tập"
@@ -795,7 +805,7 @@ export function AssignmentBuilderPage() {
                     id="ab-topic"
                     value={topicId}
                     onChange={(e) => setTopicId(e.target.value)}
-                    className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                   >
                     <option value="">Không gắn chủ đề</option>
                     {(topicsQuery.data ?? []).map((t) => (
@@ -891,8 +901,8 @@ export function AssignmentBuilderPage() {
                     2
                   </span>
                   <div>
-                    <h2 className="text-sm font-bold uppercase tracking-wide text-slate-900">
-                      2. CẤU HÌNH PHẦN THI &amp; CÂU HỎI ({orderedDrafts.length} câu • Tổng {totalQuestionPoints}đ)
+                    <h2 className="text-base font-semibold text-slate-900">
+                      Phần thi và câu hỏi ({orderedDrafts.length} câu • Tổng {totalQuestionPoints}đ)
                     </h2>
                     <p className="text-xs text-slate-500">
                       Soạn trực tiếp theo từng phần thi hoặc chèn từ Ngân hàng câu hỏi.
@@ -938,10 +948,10 @@ export function AssignmentBuilderPage() {
               />
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-700">
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-700">
                   <FileText className="h-4 w-4 text-indigo-600" aria-hidden="true" />
                   <span>
-                    DANH SÁCH CÂU HỎI: {activeSection.title} ({activeSectionDrafts.length} CÂU)
+                    Danh sách câu hỏi: {activeSection.title} ({activeSectionDrafts.length} câu)
                   </span>
                 </div>
                 {!hasSubmissions && (
@@ -957,12 +967,10 @@ export function AssignmentBuilderPage() {
               </div>
 
               {activeSectionDrafts.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-6">
-                  <EmptyState
-                    title={`Chưa có câu hỏi trong ${activeSection.title}`}
-                    description="Chọn một trong 3 nút bên dưới để thêm câu hỏi mới hoặc nhập từ file Word/PDF."
-                  />
-                </div>
+                <EmptyState
+                  title={`Chưa có câu hỏi trong ${activeSection.title}`}
+                  description="Soạn câu hỏi, chọn từ ngân hàng hoặc nhập tệp Word, PDF."
+                />
               ) : (
                 <div className="space-y-4">
                   {activeSectionDrafts.map((q, idx) => {
@@ -990,30 +998,30 @@ export function AssignmentBuilderPage() {
               )}
 
               {!hasSubmissions && (
-                <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-slate-200/90 bg-slate-50/35 px-4 py-5">
+                <div className="grid gap-2 sm:flex sm:flex-wrap sm:justify-center">
                   <button
                     type="button"
                     onClick={() => addInlineQuestion('ESSAY')}
-                    className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-sm font-medium text-amber-800 transition hover:bg-amber-100/80"
+                    className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" />
-                    <span>+ Thêm câu tự luận / nộp tệp</span>
+                    <span><span className="sr-only">+ </span>Thêm câu tự luận / nộp tệp</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => addInlineQuestion('SINGLE')}
-                    className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50/90 px-4 py-2.5 text-sm font-medium text-indigo-700 transition hover:bg-indigo-100/80"
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-indigo-700"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" />
-                    <span>+ Thêm câu hỏi</span>
+                    <span><span className="sr-only">+ </span>Thêm câu hỏi</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setDocImportOpen(true)}
-                    className="inline-flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-2.5 text-sm font-medium text-sky-700 transition hover:bg-sky-100/80"
+                    className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
                   >
                     <FileUp className="h-4 w-4" aria-hidden="true" />
-                    <span>+ Nhập từ Word / PDF</span>
+                    <span><span className="sr-only">+ </span>Nhập từ Word / PDF</span>
                   </button>
                 </div>
               )}
@@ -1034,8 +1042,8 @@ export function AssignmentBuilderPage() {
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-xs font-bold text-white">
                   3
                 </span>
-                <h2 className="text-sm font-bold uppercase tracking-wide text-slate-900">
-                  Bước 3: Cấu hình chấm điểm &amp; Công bố kết quả
+                <h2 className="text-base font-semibold text-slate-900">
+                  Chấm điểm và công bố kết quả
                 </h2>
               </div>
 
@@ -1056,7 +1064,7 @@ export function AssignmentBuilderPage() {
                 )}
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="ab-policy" className="text-sm font-medium text-slate-900">
                     Chính sách công bố điểm

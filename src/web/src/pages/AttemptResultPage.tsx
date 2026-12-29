@@ -38,6 +38,7 @@ interface ResultItemDto {
 
 interface AttemptResultDto {
   attemptId: string;
+  classId?: string;
   status: string;
   attemptMode?: string;
   decision?: string;
@@ -51,12 +52,27 @@ interface AttemptResultDto {
   items?: ResultItemDto[];
 }
 
-function describeChoices(item: ResultItemDto, ids?: string[] | null) {
+function renderChoices(item: ResultItemDto, ids: string[] | null | undefined, classId: string) {
   const options = (item.optionsSnapshot ?? [])
     .map((o, idx) => ({ ...o, displayLabel: String.fromCharCode(65 + idx) }))
     .filter((o) => ids?.includes(o.id));
-  return options.map((o) => `${o.displayLabel}. ${o.content}`).join(' · ') ||
-    (ids?.length ? 'Không còn nội dung phương án' : '(Bỏ trống)');
+  if (options.length === 0) {
+    return <span>{ids?.length ? 'Không còn nội dung phương án' : '(Bỏ trống)'}</span>;
+  }
+  const hasRichOption = options.some((o) => o.content.trim().startsWith('{"__rich":1,'));
+  if (!hasRichOption) {
+    return <span>{options.map((o) => `${o.displayLabel}. ${o.content}`).join(' · ')}</span>;
+  }
+  return (
+    <span className="inline-flex flex-wrap items-start gap-2 align-top">
+      {options.map((o) => (
+        <span key={o.id} className="inline-flex items-start gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1">
+          <strong>{o.displayLabel}.</strong>
+          <RichContentRenderer content={o.content} classId={classId} compact />
+        </span>
+      ))}
+    </span>
+  );
 }
 
 export function AttemptResultPage() {
@@ -199,7 +215,7 @@ export function AttemptResultPage() {
                   </div>
 
                   {interactionType !== 'FILL_BLANK' && (
-                    <RichContentRenderer content={item.contentSnapshot} classId="" />
+                    <RichContentRenderer content={item.contentSnapshot} classId={r.classId ?? ''} />
                   )}
 
                   {isInteractive ? (
@@ -212,16 +228,23 @@ export function AttemptResultPage() {
                       structuredAnswer={item.structuredAnswer ?? null}
                       textAnswer={item.textAnswer ?? ''}
                       showAnswer={Boolean(item.correctInteractionAnswer)}
-                      classId=""
+                      classId={r.classId ?? ''}
                     />
                   ) : item.type === 'SHORT' ? (
-                    <p className="rounded-lg bg-[#F8FAFC] p-2.5 text-sm text-[#334155]">
-                      <strong>Câu trả lời của bạn:</strong> {item.textAnswer || '(Bỏ trống)'}
-                    </p>
+                    <div className="rounded-lg bg-[#F8FAFC] p-2.5 text-sm text-[#334155]">
+                      <strong>Câu trả lời của bạn:</strong>{' '}
+                      {item.textAnswer?.trim() ? (
+                        <RichContentRenderer content={item.textAnswer} classId={r.classId ?? ''} compact />
+                      ) : (
+                        '(Bỏ trống)'
+                      )}
+                    </div>
                   ) : (
                     <div className="space-y-1 text-sm">
-                      <p>Bạn chọn · {describeChoices(item, item.selectedOptionIds)}</p>
-                      {!!item.correctOptionIds?.length && <p>Đáp án đúng · {describeChoices(item, item.correctOptionIds)}</p>}
+                      <p>Bạn chọn · {renderChoices(item, item.selectedOptionIds, r.classId ?? '')}</p>
+                      {!!item.correctOptionIds?.length && (
+                        <p>Đáp án đúng · {renderChoices(item, item.correctOptionIds, r.classId ?? '')}</p>
+                      )}
                     </div>
                   )}
 

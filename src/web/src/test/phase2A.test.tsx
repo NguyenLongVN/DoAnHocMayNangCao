@@ -43,7 +43,7 @@ it('separates pending requests from enrolled classes and cancels only the select
     path.endsWith('/classes') ? [{ ...cls, membershipStatus: 'PENDING', requestedAt: '2026-01-01T00:00:00Z' }] : []);
   show('/c', <ClassesPage />);
   expect(await screen.findByText('Đang chờ giáo viên duyệt')).toBeInTheDocument();
-  expect(screen.getByText('Lớp tôi đang học (0)')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: /Lớp tôi đang học/ })).toBeNull();
   expect(screen.queryByRole('link', { name: /Toán 11/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Hủy yêu cầu' }));
   await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/classes/c/join-request', { method: 'DELETE' }));
@@ -198,7 +198,9 @@ it.each([
   if (publishing) {
     const points = screen.getByDisplayValue('2.5');
     fireEvent.change(points, { target: { value: '2.49' } });
-    expect(screen.getByRole('button', { name: 'Xuất bản ngay' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Xuất bản ngay' }));
+    expect(await screen.findByText(/Tổng điểm các câu \(9[.,]96\) phải bằng thang điểm/)).toBeInTheDocument();
+    expect(fetch.mock.calls.some(([p]) => String(p).endsWith('/publish'))).toBe(false);
     fireEvent.change(points, { target: { value: '2.5' } });
   }
   fireEvent.click(screen.getByRole('button', { name: publishing ? 'Xuất bản ngay' : 'Lưu thay đổi đề thi' }));

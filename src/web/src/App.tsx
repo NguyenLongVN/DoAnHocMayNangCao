@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect } from 'react';
-import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, useLocation, useParams, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { refreshAccessToken } from './lib/api-client';
 import { useAuthStore } from './stores/authStore';
@@ -111,15 +111,26 @@ function AdminGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function LegacyExamCreateRedirect() {
+  const { classId } = useParams();
+  const { search } = useLocation();
+  return <Navigate replace to={`/classes/${classId}/quizzes/new${search}`} />;
+}
+
 function TeacherOrAdminGuard({ children }: { children: React.ReactNode }) {
+  const { pathname } = useLocation();
+  const area = pathname.startsWith('/question-bank') ? 'Ngân hàng câu hỏi'
+    : pathname.endsWith('/dashboard') ? 'Phân tích lớp'
+    : pathname.endsWith('/learning-paths') ? 'Duyệt lộ trình'
+    : pathname.includes('/assignments/') ? 'Quản lý bài tập' : 'Đề thi & Kiểm tra';
   const user = useAuthStore((s) => s.user);
   if (user?.sysRole !== 'ADMIN' && user?.sysRole !== 'TEACHER') {
     return (
       <div className="mx-auto max-w-lg rounded-2xl border border-[#FECACA] bg-white p-8 text-center shadow-xs">
         <p className="font-mono-num text-sm font-bold text-[#B91C1C]">Truy cập bị hạn chế</p>
-        <h1 className="mt-2 text-xl font-bold text-[#0F172A]">Không có quyền truy cập Ngân hàng câu hỏi</h1>
+        <h1 className="mt-2 text-xl font-bold text-[#0F172A]">Không có quyền truy cập {area}</h1>
         <p className="mt-2 text-sm text-[#475569]">
-          Chỉ quản trị viên hoặc giáo viên mới có quyền truy cập Ngân hàng câu hỏi.
+          Chỉ quản trị viên hoặc giáo viên mới có quyền truy cập {area}.
         </p>
         <Link
           to="/classes"
@@ -176,21 +187,21 @@ export function App() {
             <Route path="/" element={<Navigate to="/classes" replace />} />
             <Route path="/classes" element={<ClassesPage />} />
             <Route path="/classes/:classId" element={<ClassDetailPage />} />
-            <Route path="/classes/:classId/quizzes/new" element={<QuizBuilderPage />} />
-            <Route path="/quizzes/:quizId/manage" element={<QuizBuilderPage />} />
-            <Route path="/classes/:classId/exams/new" element={<AssignmentBuilderPage />} />
-            <Route path="/exams/:assignmentId/manage" element={<AssignmentBuilderPage />} />
+            <Route path="/classes/:classId/quizzes/new" element={<TeacherOrAdminGuard><QuizBuilderPage /></TeacherOrAdminGuard>} />
+            <Route path="/quizzes/:quizId/manage" element={<TeacherOrAdminGuard><QuizBuilderPage /></TeacherOrAdminGuard>} />
+            <Route path="/classes/:classId/exams/new" element={<TeacherOrAdminGuard><LegacyExamCreateRedirect /></TeacherOrAdminGuard>} />
+            <Route path="/exams/:assignmentId/manage" element={<TeacherOrAdminGuard><AssignmentBuilderPage /></TeacherOrAdminGuard>} />
             <Route path="/exams/:assignmentId/work" element={<AssignmentWorkPage />} />
-            <Route path="/classes/:classId/assignments/new" element={<SimpleAssignmentEditorPage />} />
-            <Route path="/assignments/:assignmentId/manage" element={<SimpleAssignmentEditorPage />} />
+            <Route path="/classes/:classId/assignments/new" element={<TeacherOrAdminGuard><SimpleAssignmentEditorPage /></TeacherOrAdminGuard>} />
+            <Route path="/assignments/:assignmentId/manage" element={<TeacherOrAdminGuard><SimpleAssignmentEditorPage /></TeacherOrAdminGuard>} />
             <Route path="/assignments/:assignmentId/work" element={<AssignmentWorkPage />} />
             <Route path="/attempts/:attemptId/result" element={<AttemptResultPage />} />
             <Route path="/classes/:classId/my-learning-path" element={<StudentLearningPathPage />} />
             <Route path="/classes/:classId/my-progress" element={<StudentLearningPathPage />} />
             <Route path="/my-learning-paths" element={<StudentLearningPathsHubPage />} />
             <Route path="/my-schedule" element={<StudentSchedulePage />} />
-            <Route path="/classes/:classId/learning-paths" element={<TeacherLearningPathsPage />} />
-            <Route path="/classes/:classId/dashboard" element={<TeacherDashboardPage />} />
+            <Route path="/classes/:classId/learning-paths" element={<TeacherOrAdminGuard><TeacherLearningPathsPage /></TeacherOrAdminGuard>} />
+            <Route path="/classes/:classId/dashboard" element={<TeacherOrAdminGuard><TeacherDashboardPage /></TeacherOrAdminGuard>} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route
               path="/exams"

@@ -27,6 +27,7 @@ import {
 } from '../../types/interaction';
 import { parseRichContent } from '../../lib/richContent';
 import { RichContentRenderer } from '../assignment/RichContentRenderer';
+import { RichContentEditor } from '../assignment/RichContentEditor';
 
 export interface QuestionInteractionViewProps {
   interactionType: InteractionType;
@@ -579,14 +580,27 @@ export function QuestionInteractionView({
               {cfg.maxWords ? `tối đa ${cfg.maxWords} từ` : ''}
             </p>
           )}
-          <textarea
-            rows={6}
-            aria-label="Bài làm tự luận"
-            value={textAnswer ?? ''}
-            onChange={(e) => onChangeText?.(e.target.value)}
-            placeholder="Nhập bài làm tự luận chi tiết của bạn…"
-            className="min-h-[140px] w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
-          />
+          {classId ? (
+            <RichContentEditor
+              label="Bài làm tự luận"
+              classId={classId}
+              imagePurpose="SUBMISSION_IMAGE"
+              compact
+              rows={6}
+              value={textAnswer ?? ''}
+              onChange={(val) => onChangeText?.(val)}
+              placeholder="Nhập bài làm tự luận chi tiết của bạn, có thể chèn ảnh minh họa…"
+            />
+          ) : (
+            <textarea
+              rows={6}
+              aria-label="Bài làm tự luận"
+              value={textAnswer ?? ''}
+              onChange={(e) => onChangeText?.(e.target.value)}
+              placeholder="Nhập bài làm tự luận chi tiết của bạn…"
+              className="min-h-[140px] w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+            />
+          )}
           <p className="text-right font-mono-num text-xs text-slate-500">
             Số từ hiện tại: {words}
           </p>

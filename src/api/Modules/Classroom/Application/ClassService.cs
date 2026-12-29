@@ -74,8 +74,8 @@ internal sealed class ClassService(
         {
             SubjectId = req.SubjectId,
             OwnerTeacherId = teacherId,
-            JoinCode = GenerateJoinCode(),
-            JoinCodeExpiresAt = now.AddDays(30),
+            JoinCode = await GenerateUniqueJoinCodeAsync(null, ct),
+            JoinCodeExpiresAt = null,
             Name = req.Name.Trim(),
             Description = req.Description?.Trim(),
             Status = "ACTIVE",
@@ -94,7 +94,22 @@ internal sealed class ClassService(
         };
         db.ClassMembers.Add(teacherMember);
 
-        await db.SaveChangesAsync(ct);
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await tx.CreateSavepointAsync("before_insert_class", ct);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                await tx.ReleaseSavepointAsync("before_insert_class", ct);
+                break;
+            }
+            catch (DbUpdateException ex) when (attempt < 4 && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                await tx.RollbackToSavepointAsync("before_insert_class", ct);
+                cls.JoinCode = await GenerateUniqueJoinCodeAsync(cls.JoinCode, ct);
+            }
+        }
+
         await tx.CommitAsync(ct);
 
         return cls;
@@ -178,11 +193,25 @@ internal sealed class ClassService(
         var cls = await db.Classes.FirstOrDefaultAsync(c => c.Id == classId, ct)
                   ?? throw new NotFoundException("Class not found.");
 
-        cls.JoinCode = GenerateJoinCode();
-        cls.JoinCodeExpiresAt = DateTimeOffset.UtcNow.AddDays(30);
-        await db.SaveChangesAsync(ct);
+        var previousCode = cls.JoinCode;
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            cls.JoinCode = await GenerateUniqueJoinCodeAsync(previousCode, ct);
+            cls.JoinCodeExpiresAt = null;
+            cls.UpdatedAt = DateTimeOffset.UtcNow;
 
-        return new { cls.Id, cls.JoinCode, cls.JoinCodeExpiresAt };
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return new { cls.Id, cls.JoinCode, cls.JoinCodeExpiresAt };
+            }
+            catch (DbUpdateException ex) when (attempt < 4 && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                // Concurrent rotation hit the same random code; retry with a fresh candidate.
+            }
+        }
+
+        throw new ConflictException("Không thể tạo mã lớp duy nhất lúc này, vui lòng thử lại.", ErrorCode.ConcurrencyConflict);
     }
 
     public async Task<ClassMember> JoinByCodeAsync(Guid userId, string role, string rawCode, CancellationToken ct)
@@ -199,15 +228,19 @@ internal sealed class ClassService(
             .FirstOrDefaultAsync(c => c.JoinCode == code, ct);
 
         if (cls is not null && cls.Status == "ARCHIVED")
-            throw new ConflictException("Class is archived and read-only.", ErrorCode.ClassArchived);
+        {
+            throw new BadRequestException(
+                "Mã lớp đã hết hạn vì lớp học đang ở trạng thái lưu trữ.",
+                ErrorCode.ClassArchived);
+        }
 
-        if (cls is null || cls.Status != "ACTIVE" || cls.JoinCodeExpiresAt <= DateTimeOffset.UtcNow)
+        if (cls is null || cls.Status != "ACTIVE")
         {
             var fails = await cache.StringIncrementAsync(rateKey);
             if (fails == 1)
                 await cache.KeyExpireAsync(rateKey, TimeSpan.FromHours(1));
 
-            throw new BadRequestException("Invalid or expired join code.", ErrorCode.InvalidJoinCode);
+            throw new BadRequestException("Mã lớp không đúng.", ErrorCode.InvalidJoinCode);
         }
 
         if (cls.OwnerTeacherId == userId)
@@ -405,6 +438,22 @@ internal sealed class ClassService(
             ai_auto_approve = d.AiAutoApprove,
             ai_daily_quota = Math.Clamp(d.AiDailyQuota, 1, 1000)
         });
+    }
+
+    private async Task<string> GenerateUniqueJoinCodeAsync(string? currentCode, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt < 15; attempt++)
+        {
+            var candidate = GenerateJoinCode();
+            if (string.Equals(candidate, currentCode, StringComparison.Ordinal))
+                continue;
+
+            var exists = await db.Classes.AnyAsync(c => c.JoinCode == candidate, ct);
+            if (!exists)
+                return candidate;
+        }
+
+        return GenerateJoinCode();
     }
 
     private static string GenerateJoinCode()

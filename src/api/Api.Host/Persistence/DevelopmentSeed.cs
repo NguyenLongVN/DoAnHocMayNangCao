@@ -64,7 +64,8 @@ internal static class DevelopmentSeed
         var topicLinearFunc = mathTopics[4];   // Hàm số bậc nhất
 
         const string joinCode = "TOA11A1K";
-        var cls = await db.Classes.SingleOrDefaultAsync(c => c.JoinCode == joinCode);
+        var classId = SeedGuid("class:toan11a1");
+        var cls = await db.Classes.FirstOrDefaultAsync(c => c.Id == classId || c.JoinCode == joinCode);
         if (cls is null)
         {
             cls = WithId(new ClassroomClass
@@ -72,7 +73,7 @@ internal static class DevelopmentSeed
                 SubjectId = mathSubject.Id,
                 OwnerTeacherId = teacher.Id,
                 JoinCode = joinCode,
-                JoinCodeExpiresAt = now.AddDays(30),
+                JoinCodeExpiresAt = null,
                 Name = "Toán 11A1 - Học kỳ I",
                 Description = "Lớp học môn Toán 11: Đại số, Phương trình và Hàm số bậc nhất.",
                 Status = "ACTIVE",
@@ -84,9 +85,9 @@ internal static class DevelopmentSeed
             db.Classes.Add(cls);
             await db.SaveChangesAsync();
         }
-        else if (cls.JoinCodeExpiresAt < now.AddDays(15))
+        else if (cls.JoinCodeExpiresAt is not null)
         {
-            cls.JoinCodeExpiresAt = now.AddDays(30);
+            cls.JoinCodeExpiresAt = null;
             cls.UpdatedAt = now;
             await db.SaveChangesAsync();
         }

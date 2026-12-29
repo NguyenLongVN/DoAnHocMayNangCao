@@ -164,7 +164,7 @@ export function QuestionPreviewCard({
       <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {(question.subjectName || question.subjectCode) && (
-            <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+            <span className="text-xs font-semibold text-slate-700">
               {question.subjectName || question.subjectCode}
             </span>
           )}
@@ -172,21 +172,21 @@ export function QuestionPreviewCard({
             t.topicName ? (
               <span
                 key={t.topicId}
-                className="max-w-full truncate rounded-full border border-sky-200/80 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700"
+                className="max-w-full border-l border-slate-200 pl-2 text-xs text-slate-600"
               >
                 {t.topicName}
               </span>
             ) : null,
           )}
-          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+          <span className="border-l border-slate-200 pl-2 text-xs font-medium text-slate-600">
             {typeLabel}
           </span>
-          <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${diffBadge.className}`}>
+          <span className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${diffBadge.className}`}>
             {diffBadge.label}
           </span>
           {question.visibility && (
             <span
-              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+              className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
                 isShared
                   ? 'border-emerald-200/80 bg-emerald-50 text-emerald-700'
                   : 'border-indigo-200/80 bg-indigo-50 text-indigo-700'
