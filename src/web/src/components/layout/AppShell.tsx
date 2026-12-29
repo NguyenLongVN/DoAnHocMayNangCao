@@ -30,6 +30,7 @@ export interface ClassItemDto {
   description?: string | null;
   status: string;
   settings: string;
+  maxActiveClasses?: number;
   membershipStatus?: 'ACTIVE' | 'PENDING';
   requestedAt?: string | null;
   rowVersion: number;

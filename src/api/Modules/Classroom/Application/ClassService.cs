@@ -35,7 +35,7 @@ internal sealed class ClassService(
     IAuditLogger auditLogger)
 {
     private const string JoinCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // No 0/O/1/I
-    private const int MaxActiveClassesPerTeacher = 5;
+    public const int MaxActiveClassesPerTeacher = 30;
     private const int MaxJoinFailuresPerHour = 10;
 
     public async Task<ClassroomClass> CreateClassAsync(Guid teacherId, string role, CreateClassRequest req, CancellationToken ct)
@@ -51,7 +51,7 @@ internal sealed class ClassService(
         var defaults = await aiConfig.ReadAsync();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
-        // Advisory lock serialized per teacher user_id to prevent race > 5 active classes
+        // Advisory lock serialized per teacher user_id to prevent race > MaxActiveClassesPerTeacher active classes
         await db.Database.ExecuteSqlRawAsync(
             "SELECT pg_advisory_xact_lock(hashtext('create_class:' || {0}))",
             [teacherId.ToString()],
@@ -63,7 +63,7 @@ internal sealed class ClassService(
         if (activeCount >= MaxActiveClassesPerTeacher)
         {
             throw new ConflictException(
-                $"Maximum of {MaxActiveClassesPerTeacher} active classes reached.",
+                $"Bạn đã đạt giới hạn {MaxActiveClassesPerTeacher} lớp đang hoạt động. Hãy lưu trữ bớt lớp cũ trước khi tạo lớp mới.",
                 ErrorCode.MaxActiveClassesReached);
         }
 
@@ -128,6 +128,7 @@ internal sealed class ClassService(
                 c.RowVersion, joinCode = m.Status == "ACTIVE" ? c.JoinCode : null,
                 joinCodeExpiresAt = m.Status == "ACTIVE" ? (DateTimeOffset?)c.JoinCodeExpiresAt : null,
                 settings = m.Status == "ACTIVE" ? c.Settings : null,
+                maxActiveClasses = MaxActiveClassesPerTeacher,
                 membershipStatus = m.Status, requestedAt = m.Status == "PENDING" ? (DateTimeOffset?)m.UpdatedAt : null
             }
         ).ToListAsync(ct);
@@ -150,7 +151,9 @@ internal sealed class ClassService(
         if (cls.OwnerTeacherId != userId) throw new ForbiddenException();
         if (cls.Status != "ARCHIVED") throw new ConflictException("Lớp đang hoạt động.");
         if (await db.Classes.CountAsync(c => c.OwnerTeacherId == userId && c.Status == "ACTIVE", ct) >= MaxActiveClassesPerTeacher)
-            throw new ConflictException("Bạn đã có 5 lớp đang hoạt động.", ErrorCode.MaxActiveClassesReached);
+            throw new ConflictException(
+                $"Bạn đã đạt giới hạn {MaxActiveClassesPerTeacher} lớp đang hoạt động. Hãy lưu trữ bớt một lớp trước khi khôi phục.",
+                ErrorCode.MaxActiveClassesReached);
         cls.Status = "ACTIVE";
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

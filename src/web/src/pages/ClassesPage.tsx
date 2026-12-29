@@ -20,6 +20,8 @@ interface SubjectDto {
   name: string;
 }
 
+const DEFAULT_MAX_ACTIVE_CLASSES = 30;
+
 export function ClassesPage() {
   const user = useAuthStore((s) => s.user);
   const pushToast = useToastStore((s) => s.push);
@@ -57,6 +59,12 @@ export function ClassesPage() {
   };
   const teaching = allClasses.filter((c) => c.ownerTeacherId === user?.id);
   const activeOwnedCount = teaching.filter((c) => c.status === 'ACTIVE').length;
+  const archivedOwnedCount = teaching.filter((c) => c.status === 'ARCHIVED').length;
+  const maxActiveClasses =
+    teaching.find((c) => typeof c.maxActiveClasses === 'number')?.maxActiveClasses ??
+    DEFAULT_MAX_ACTIVE_CLASSES;
+  const isAtClassLimit = activeOwnedCount >= maxActiveClasses;
+  const isNearClassLimit = !isAtClassLimit && activeOwnedCount >= Math.max(0, maxActiveClasses - 5);
   const pending = allClasses.filter(c => c.membershipStatus === 'PENDING');
   const learning = allClasses.filter(c => c.ownerTeacherId !== user?.id && c.membershipStatus !== 'PENDING');
   const cancelRequest = useMutation({
@@ -157,17 +165,35 @@ export function ClassesPage() {
               </Button>
             )}
             {isTeacherAccount && (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setFormErr(null);
-                  setCreateOpen(true);
-                }}
-                disabled={activeOwnedCount >= 5}
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Tạo lớp mới
-              </Button>
+              <div className="flex flex-col items-start gap-1.5 sm:items-end">
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setFormErr(null);
+                    setCreateOpen(true);
+                  }}
+                  disabled={isAtClassLimit}
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Tạo lớp mới
+                </Button>
+                <p
+                  className={`text-xs font-medium ${
+                    isAtClassLimit
+                      ? 'text-rose-700 dark:text-rose-300'
+                      : isNearClassLimit
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  Đang dùng <span className="font-mono-num">{activeOwnedCount}/{maxActiveClasses}</span> lớp hoạt động
+                </p>
+                {isAtClassLimit && (
+                  <p role="status" className="max-w-xs text-xs text-rose-700 sm:text-right dark:text-rose-300">
+                    Bạn đã đạt giới hạn {maxActiveClasses} lớp đang hoạt động. Hãy lưu trữ bớt lớp cũ trước khi tạo lớp mới.
+                  </p>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -176,7 +202,7 @@ export function ClassesPage() {
       {classesQuery.data && isTeacherAccount && (
         <SummaryStrip label="Thống kê lớp học" items={[
           { label: 'Lớp đang dạy', value: activeOwnedCount },
-          { label: 'Hạn mức lớp', value: activeOwnedCount + ' / 5' },
+          { label: 'Lớp đã lưu trữ', value: archivedOwnedCount },
           { label: 'Tổng lớp phụ trách', value: teaching.length },
         ]} />
       )}

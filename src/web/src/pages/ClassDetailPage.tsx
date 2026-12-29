@@ -714,6 +714,14 @@ export function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsed
       void qc.invalidateQueries({ queryKey: ['classes', 'mine'] });
     },
     onError: (e) => {
+      if (isApiError(e) && e.errorCode === 'MAX_ACTIVE_CLASSES_REACHED') {
+        pushToast({
+          tone: 'error',
+          title: 'Không thể khôi phục lớp',
+          description: e.message,
+        });
+        return;
+      }
       pushToast({
         tone: 'error',
         title: isApiError(e) && e.errorCode === 'CONCURRENCY_CONFLICT' ? 'Dữ liệu đã thay đổi ở phiên khác' : 'Không thể lưu',
@@ -723,8 +731,8 @@ export function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsed
   });
 
   if (cls.status === 'ARCHIVED') return (
-    <div className="space-y-3">
-      <p>Lớp đã lưu trữ. Khôi phục lớp để tiếp tục chỉnh sửa.</p>
+    <div className="space-y-3 rounded-xl border border-[#E2E8F0] bg-white p-5 dark:border-[#282E36] dark:bg-[#131A24]">
+      <p className="text-sm text-[#334155] dark:text-[#CBD5E1]">Lớp đã lưu trữ. Khôi phục lớp để tiếp tục chỉnh sửa.</p>
       <Button loading={saveMut.isPending} onClick={() => saveMut.mutate('RESTORE')}>Khôi phục lớp</Button>
     </div>
   );
