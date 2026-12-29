@@ -96,8 +96,13 @@ export function ProfilePage() {
   const { theme, setTheme } = useThemeStore();
   const pushToast = useToastStore((s) => s.push);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const fullNameInputRef = useRef<HTMLInputElement | null>(null);
+  const currentPasswordRef = useRef<HTMLInputElement | null>(null);
+  const newPasswordRef = useRef<HTMLInputElement | null>(null);
+  const confirmPasswordRef = useRef<HTMLInputElement | null>(null);
 
   const [fullName, setFullName] = useState(user?.fullName ?? '');
+  const [fullNameError, setFullNameError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [removingAvatar, setRemovingAvatar] = useState(false);
@@ -111,6 +116,11 @@ export function ProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPwd, setChangingPwd] = useState(false);
   const [pwdError, setPwdError] = useState<string | null>(null);
+  const [pwdFieldErrors, setPwdFieldErrors] = useState<{
+    currentPassword?: string;
+    newPassword?: string;
+    confirmPassword?: string;
+  }>({});
 
   useEffect(() => {
     setFullName(user?.fullName ?? '');
@@ -225,10 +235,17 @@ export function ProfilePage() {
     e.preventDefault();
     setProfileError(null);
 
-    if (trimmedName.length < 2 || trimmedName.length > 100) {
-      setProfileError('Họ và tên cần từ 2 đến 100 ký tự.');
+    if (!trimmedName) {
+      setFullNameError('Vui lòng nhập họ và tên.');
+      fullNameInputRef.current?.focus();
       return;
     }
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
+      setFullNameError('Họ và tên cần từ 2 đến 100 ký tự.');
+      fullNameInputRef.current?.focus();
+      return;
+    }
+    setFullNameError(null);
 
     setSaving(true);
     try {
@@ -253,6 +270,7 @@ export function ProfilePage() {
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
+    setPwdFieldErrors({});
     setPwdError(null);
   };
 
@@ -261,23 +279,36 @@ export function ProfilePage() {
   const onChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPwdError(null);
+    const nextErrors: {
+      currentPassword?: string;
+      newPassword?: string;
+      confirmPassword?: string;
+    } = {};
 
     if (hasPassword && !currentPassword) {
-      setPwdError('Vui lòng nhập mật khẩu hiện tại.');
+      nextErrors.currentPassword = 'Vui lòng nhập mật khẩu hiện tại.';
+    }
+    if (!newPassword) {
+      nextErrors.newPassword = 'Vui lòng nhập mật khẩu mới.';
+    } else if (newPassword.length < 8) {
+      nextErrors.newPassword = `Mật khẩu mới cần có ít nhất 8 ký tự (hiện tại ${newPassword.length} ký tự).`;
+    } else if (hasPassword && newPassword === currentPassword) {
+      nextErrors.newPassword = 'Mật khẩu mới phải khác mật khẩu hiện tại.';
+    }
+    if (!confirmPassword) {
+      nextErrors.confirmPassword = 'Vui lòng xác nhận lại mật khẩu mới.';
+    } else if (newPassword !== confirmPassword) {
+      nextErrors.confirmPassword = 'Mật khẩu xác nhận không khớp.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setPwdFieldErrors(nextErrors);
+      if (nextErrors.currentPassword) currentPasswordRef.current?.focus();
+      else if (nextErrors.newPassword) newPasswordRef.current?.focus();
+      else if (nextErrors.confirmPassword) confirmPasswordRef.current?.focus();
       return;
     }
-    if (newPassword.length < 8) {
-      setPwdError('Mật khẩu mới cần ít nhất 8 ký tự.');
-      return;
-    }
-    if (hasPassword && newPassword === currentPassword) {
-      setPwdError('Mật khẩu mới phải khác mật khẩu hiện tại.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPwdError('Xác nhận mật khẩu mới không khớp.');
-      return;
-    }
+    setPwdFieldErrors({});
 
     setChangingPwd(true);
     try {
@@ -390,6 +421,7 @@ export function ProfilePage() {
       {/* 3.3 Card 2: Account Information */}
       <form
         onSubmit={onSaveProfile}
+        noValidate
         className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-[#282E36] dark:bg-[#131A24]"
       >
         <div className="mb-5 flex items-center gap-2.5 border-b border-slate-100 pb-4 dark:border-[#202733]">
@@ -464,17 +496,29 @@ export function ProfilePage() {
               TÊN HIỂN THỊ
             </label>
             <input
+              ref={fullNameInputRef}
               id="profile-fullName"
               name="fullName"
               autoComplete="name"
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              aria-invalid={Boolean(fullNameError)}
+              aria-describedby={fullNameError ? 'profile-fullName-err' : undefined}
+              onChange={(e) => {
+                setFullName(e.target.value);
+                if (fullNameError) setFullNameError(null);
+              }}
               placeholder="Nguyễn Văn A…"
-              required
-              minLength={2}
-              maxLength={100}
-              className="w-full rounded-xl border border-slate-200/70 bg-slate-50/70 px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 transition focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/15 dark:border-[#282E36] dark:bg-[#121822] dark:text-[#E2E8F0] dark:focus:border-[#6366F1] dark:focus:bg-[#121822]"
+              className={`w-full rounded-xl border bg-slate-50/70 px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 transition focus:bg-white focus:outline-none focus:ring-2 dark:bg-[#121822] dark:text-[#E2E8F0] dark:focus:bg-[#121822] ${
+                fullNameError
+                  ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20 dark:border-rose-500/80'
+                  : 'border-slate-200/70 focus:border-indigo-500 focus:ring-indigo-500/15 dark:border-[#282E36] dark:focus:border-[#6366F1]'
+              }`}
             />
+            {fullNameError && (
+              <p id="profile-fullName-err" role="alert" className="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">
+                {fullNameError}
+              </p>
+            )}
           </div>
 
           <div>
@@ -517,7 +561,7 @@ export function ProfilePage() {
           <Button
             type="submit"
             loading={saving}
-            disabled={!isDirty || !trimmedName}
+            disabled={!isDirty || saving}
           >
             Lưu thay đổi
           </Button>
@@ -581,29 +625,43 @@ export function ProfilePage() {
         title="Đổi mật khẩu"
         maxWidth="max-w-md"
       >
-        <form onSubmit={onChangePassword} className="space-y-4">
+        <form onSubmit={onChangePassword} noValidate className="space-y-4">
           {hasPassword && (
             <PasswordInput
+              ref={currentPasswordRef}
               label="Mật khẩu hiện tại"
               name="currentPassword"
               autoComplete="current-password"
               value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
+              error={pwdFieldErrors.currentPassword}
+              onChange={(e) => {
+                setCurrentPassword(e.target.value);
+                if (pwdFieldErrors.currentPassword) {
+                  setPwdFieldErrors((prev) => ({ ...prev, currentPassword: undefined }));
+                }
+              }}
               placeholder="Nhập mật khẩu hiện tại"
-              required
             />
           )}
 
           <div className="space-y-2">
             <PasswordInput
+              ref={newPasswordRef}
               label="Mật khẩu mới"
               name="newPassword"
               autoComplete="new-password"
               value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
+              error={pwdFieldErrors.newPassword}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                setNewPassword(nextVal);
+                setPwdFieldErrors((prev) => ({
+                  ...prev,
+                  newPassword: undefined,
+                  confirmPassword: prev.confirmPassword && nextVal === confirmPassword ? undefined : prev.confirmPassword,
+                }));
+              }}
               placeholder="Tối thiểu 8 ký tự"
-              required
-              minLength={8}
             />
 
             {newPassword && (
@@ -634,13 +692,19 @@ export function ProfilePage() {
           </div>
 
           <PasswordInput
+            ref={confirmPasswordRef}
             label="Xác nhận mật khẩu mới"
             name="confirmPassword"
             autoComplete="new-password"
             value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
+            error={pwdFieldErrors.confirmPassword}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value);
+              if (pwdFieldErrors.confirmPassword) {
+                setPwdFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }));
+              }
+            }}
             placeholder="Nhập lại mật khẩu mới"
-            required
           />
 
           {pwdError && (

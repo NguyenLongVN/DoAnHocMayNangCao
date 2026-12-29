@@ -60,10 +60,14 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   hint?: string;
 }
 
-export function Input({ label, error, hint, id, className = '', ...rest }: InputProps) {
+export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Input(
+  { label, error, hint, id, className = '', ...rest },
+  ref,
+) {
   const autoId = useId();
   const inputId = id ?? autoId;
   const errId = `${inputId}-err`;
+  const hintId = `${inputId}-hint`;
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -71,23 +75,26 @@ export function Input({ label, error, hint, id, className = '', ...rest }: Input
         {label}
       </label>
       <input
+        ref={ref}
         id={inputId}
         aria-invalid={Boolean(error)}
-        aria-describedby={error ? errId : undefined}
-        className={`h-10 w-full rounded-lg border bg-white dark:bg-[#121822] px-3 text-sm text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] ${
-          error ? 'border-[#B91C1C]' : 'border-[#CBD5E1] dark:border-[#282E36] hover:border-[#94A3B8]'
+        aria-describedby={error ? errId : hint ? hintId : rest['aria-describedby']}
+        className={`h-10 w-full rounded-lg border bg-white dark:bg-[#121822] px-3 text-sm text-[#0F172A] dark:text-slate-100 placeholder:text-[#94A3B8] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 ${
+          error
+            ? 'border-rose-500 dark:border-rose-500/80 focus-visible:ring-rose-500/25'
+            : 'border-[#CBD5E1] dark:border-[#282E36] hover:border-[#94A3B8] focus-visible:border-[#4F46E5] dark:focus-visible:border-[#6366F1] focus-visible:ring-[#4F46E5]/20 dark:focus-visible:ring-[#6366F1]/25'
         } ${className}`}
         {...rest}
       />
-      {hint && !error && <p className="text-xs text-[#64748B] dark:text-slate-400">{hint}</p>}
+      {hint && !error && <p id={hintId} className="text-xs text-[#64748B] dark:text-slate-400">{hint}</p>}
       {error && (
-        <p id={errId} className="text-xs font-medium text-[#B91C1C]" role="alert">
+        <p id={errId} className="text-xs font-medium text-rose-600 dark:text-rose-400" role="alert">
           {error}
         </p>
       )}
     </div>
   );
-}
+});
 
 interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
   label: string;

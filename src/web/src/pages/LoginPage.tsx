@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BookOpen, GraduationCap, ShieldAlert, Users } from 'lucide-react';
 import { apiFetch, devLogin, isApiError } from '../lib/api-client';
@@ -11,6 +11,14 @@ import { Button, Input } from '../components/ui/Primitives';
 const PKCE_EPHEMERAL_KEY = 'smartclass_pkce_txn';
 const OAUTH_REQUEST_TIMEOUT_MS = 15000;
 const GOOGLE_REDIRECT_FALLBACK_MS = 12000;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+interface AuthFieldErrors {
+  fullName?: string;
+  email?: string;
+  password?: string;
+  confirm?: string;
+}
 
 export const oauthBrowser = {
   redirect(url: string) {
@@ -25,27 +33,92 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: 'login' | '
 
   const [register, setRegister] = useState(initialMode === 'register');
   const [role, setRole] = useState<'TEACHER' | 'STUDENT'>('STUDENT');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
+
+  const fullNameRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
+
+  const resetCredentialFormErrors = () => {
+    setFieldErrors({});
+    setErrorMsg(null);
+  };
+
+  const switchAuthMode = (nextRegister: boolean) => {
+    setRegister(nextRegister);
+    resetCredentialFormErrors();
+  };
 
   useEffect(() => {
     setRegister(initialMode === 'register');
+    setFieldErrors({});
     setErrorMsg(null);
   }, [initialMode]);
 
   async function submitCredentials(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const email = String(data.get('email')).trim();
-    const password = String(data.get('password'));
-    const fullName = String(data.get('fullName') ?? '').trim();
-    if (register && fullName.length < 2) return setErrorMsg('Họ và tên cần ít nhất 2 ký tự.');
-    if (register && password !== data.get('confirm')) return setErrorMsg('Mật khẩu xác nhận không khớp.');
+    const trimmedEmail = email.trim();
+    const trimmedName = fullName.trim();
+    const nextErrors: AuthFieldErrors = {};
+
+    if (register) {
+      if (!trimmedName) {
+        nextErrors.fullName = 'Vui lòng nhập họ và tên.';
+      } else if (trimmedName.length < 2 || trimmedName.length > 100) {
+        nextErrors.fullName = 'Họ và tên cần từ 2 đến 100 ký tự.';
+      }
+    }
+
+    if (!trimmedEmail) {
+      nextErrors.email = 'Vui lòng nhập địa chỉ email.';
+    } else if (!EMAIL_PATTERN.test(trimmedEmail)) {
+      nextErrors.email = 'Địa chỉ email không đúng định dạng.';
+    }
+
+    if (!password) {
+      nextErrors.password = 'Vui lòng nhập mật khẩu.';
+    } else if (register && password.length < 8) {
+      nextErrors.password = `Mật khẩu cần có ít nhất 8 ký tự (hiện tại ${password.length} ký tự).`;
+    }
+
+    if (register) {
+      if (!confirm) {
+        nextErrors.confirm = 'Vui lòng xác nhận lại mật khẩu.';
+      } else if (confirm !== password) {
+        nextErrors.confirm = 'Mật khẩu xác nhận không khớp.';
+      }
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setErrorMsg(null);
+      if (nextErrors.fullName) fullNameRef.current?.focus();
+      else if (nextErrors.email) emailRef.current?.focus();
+      else if (nextErrors.password) passwordRef.current?.focus();
+      else if (nextErrors.confirm) confirmRef.current?.focus();
+      return;
+    }
+
+    setFieldErrors({});
     setLoading(true);
     setErrorMsg(null);
     try {
       const result = await apiFetch<{ accessToken: string; user: AuthUser }>(
         register ? '/api/v1/auth/register' : '/api/v1/auth/login',
-        { method: 'POST', skipAuthRefresh: true,
-          body: JSON.stringify(register ? { fullName, email, password, role } : { email, password }) },
+        {
+          method: 'POST',
+          skipAuthRefresh: true,
+          body: JSON.stringify(
+            register
+              ? { fullName: trimmedName, email: trimmedEmail, password, role }
+              : { email: trimmedEmail, password },
+          ),
+        },
       );
       useAuthStore.getState().setSession(result.accessToken, result.user);
       navigate('/classes', { replace: true });
@@ -57,6 +130,8 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: 'login' | '
   }
 
   const [devEmail, setDevEmail] = useState('teacher@gmail.com');
+  const [devEmailError, setDevEmailError] = useState<string | undefined>();
+  const devEmailRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -253,65 +328,129 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: 'login' | '
 
   const onDevFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const email = devEmail.trim().toLowerCase();
-    void handleDevLogin(email, email === 'admin@gmail.com' ? 'ADMIN' : email === 'teacher@gmail.com' ? 'TEACHER' : 'STUDENT');
+    const trimmed = devEmail.trim().toLowerCase();
+    if (!trimmed) {
+      setDevEmailError('Vui lòng nhập địa chỉ email.');
+      devEmailRef.current?.focus();
+      return;
+    }
+    if (!EMAIL_PATTERN.test(trimmed)) {
+      setDevEmailError('Địa chỉ email không đúng định dạng.');
+      devEmailRef.current?.focus();
+      return;
+    }
+    setDevEmailError(undefined);
+    void handleDevLogin(trimmed, trimmed === 'admin@gmail.com' ? 'ADMIN' : trimmed === 'teacher@gmail.com' ? 'TEACHER' : 'STUDENT');
   };
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-[#F7F9FC] px-4 py-10">
-      <div className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:p-8 shadow-sm">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-[#F8F9FC] px-4 py-10 text-[#0F172A] dark:bg-[#0B0F14] dark:text-[#F8FAFC]">
+      <div className="w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm sm:p-8 dark:border-[#282E36] dark:bg-[#131A24]">
         <Link
           to="/"
           title="Về trang giới thiệu SmartClass"
-          className="inline-flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2"
+          className="inline-flex items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] focus-visible:ring-offset-2 dark:focus-visible:ring-[#6366F1] dark:focus-visible:ring-offset-[#131A24]"
         >
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#4F46E5] text-white dark:bg-[#6366F1]">
             <GraduationCap className="h-6 w-6" aria-hidden="true" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-[#0F172A] text-balance">SmartClass</h1>
-            <p className="text-xs text-[#475569]">Lớp học trực tuyến & Lộ trình học cá nhân hóa</p>
+            <h1 className="text-xl font-bold text-[#0F172A] text-balance dark:text-[#F8FAFC]">SmartClass</h1>
+            <p className="text-xs text-[#475569] dark:text-[#94A3B8]">Lớp học trực tuyến &amp; Lộ trình học cá nhân hóa</p>
           </div>
         </Link>
 
-        <div className="mt-6 grid grid-cols-2 border-b border-slate-200">
+        <div className="mt-6 grid grid-cols-2 border-b border-slate-200 dark:border-[#282E36]">
           {[false, true].map((mode) => (
             <button type="button" key={String(mode)} disabled={isBusy} aria-pressed={mode === register}
-              className="border-b-2 border-transparent py-3 text-sm font-semibold text-slate-500 aria-pressed:border-blue-700 aria-pressed:text-blue-700"
-              onClick={() => { setRegister(mode); setErrorMsg(null); }}>
+              className="border-b-2 border-transparent py-3 text-sm font-semibold text-slate-500 transition-colors hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 aria-pressed:border-[#4F46E5] aria-pressed:text-[#4F46E5] dark:aria-pressed:border-[#6366F1] dark:aria-pressed:text-[#818CF8]"
+              onClick={() => switchAuthMode(mode)}>
               {mode ? 'Đăng ký' : 'Đăng nhập'}
             </button>
           ))}
         </div>
-        <form key={String(register)} className="mt-5 space-y-4" onSubmit={submitCredentials}>
+        <form key={String(register)} className="mt-5 space-y-4" onSubmit={submitCredentials} noValidate>
           {register && <>
             <fieldset>
-              <legend className="mb-2 text-sm font-semibold">Vai trò của bạn</legend>
+              <legend className="mb-2 text-sm font-semibold text-[#0F172A] dark:text-slate-100">Vai trò của bạn</legend>
               <div className="grid grid-cols-2 gap-3">
                 {(['TEACHER', 'STUDENT'] as const).map(value => (
-                  <label key={value} className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm font-medium has-checked:border-blue-700 has-checked:bg-blue-50">
-                    <input type="radio" name="role" value={value} checked={role === value} onChange={() => setRole(value)} />
+                  <label key={value} className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm font-medium text-[#0F172A] transition-colors dark:border-[#282E36] dark:bg-[#151C27] dark:text-slate-100 has-checked:border-[#4F46E5] has-checked:bg-[#EEF2FF] dark:has-checked:border-[#6366F1] dark:has-checked:bg-[#1D2738]">
+                    <input type="radio" name="role" value={value} checked={role === value} onChange={() => setRole(value)} className="accent-[#4F46E5] dark:accent-[#6366F1]" />
                     {value === 'TEACHER' ? 'Giáo viên' : 'Học sinh'}
                   </label>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-slate-600">Mỗi email chỉ đăng ký 1 vai trò Giáo viên hoặc Học sinh</p>
+              <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">Mỗi email chỉ đăng ký 1 vai trò Giáo viên hoặc Học sinh</p>
             </fieldset>
-            <Input label="Họ và tên" name="fullName" autoComplete="name" required minLength={2} maxLength={100} />
+            <Input
+              ref={fullNameRef}
+              label="Họ và tên"
+              name="fullName"
+              autoComplete="name"
+              value={fullName}
+              error={fieldErrors.fullName}
+              onChange={(e) => {
+                setFullName(e.target.value);
+                if (fieldErrors.fullName) setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+              }}
+            />
           </>}
-          <Input label="Email" name="email" type="email" autoComplete="email" required />
-          <PasswordInput label="Mật khẩu" name="password" required minLength={register ? 8 : undefined}
-            placeholder={register ? 'Ít nhất 8 ký tự' : undefined} autoComplete={register ? 'new-password' : 'current-password'} />
+          <Input
+            ref={emailRef}
+            label="Email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            value={email}
+            error={fieldErrors.email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
+            }}
+          />
+          <PasswordInput
+            ref={passwordRef}
+            label="Mật khẩu"
+            name="password"
+            value={password}
+            error={fieldErrors.password}
+            hint={register ? 'Tối thiểu 8 ký tự.' : undefined}
+            placeholder={register ? 'Ít nhất 8 ký tự' : undefined}
+            autoComplete={register ? 'new-password' : 'current-password'}
+            onChange={(e) => {
+              const nextVal = e.target.value;
+              setPassword(nextVal);
+              setFieldErrors((prev) => ({
+                ...prev,
+                password: undefined,
+                confirm: prev.confirm && nextVal === confirm ? undefined : prev.confirm,
+              }));
+            }}
+          />
           {!register && <div className="text-right">
-            <Link className="text-sm font-medium text-blue-700 hover:underline" to="/forgot-password">Quên mật khẩu?</Link>
+            <Link className="text-sm font-medium text-[#4F46E5] hover:underline dark:text-[#818CF8]" to="/forgot-password">Quên mật khẩu?</Link>
           </div>}
-          {register && <PasswordInput label="Xác nhận mật khẩu" name="confirm" required minLength={8} autoComplete="new-password" />}
+          {register && (
+            <PasswordInput
+              ref={confirmRef}
+              label="Xác nhận mật khẩu"
+              name="confirm"
+              value={confirm}
+              error={fieldErrors.confirm}
+              autoComplete="new-password"
+              onChange={(e) => {
+                setConfirm(e.target.value);
+                if (fieldErrors.confirm) setFieldErrors((prev) => ({ ...prev, confirm: undefined }));
+              }}
+            />
+          )}
           <Button type="submit" loading={loading} disabled={isBusy} className="w-full">{register ? 'Tạo tài khoản' : 'Đăng nhập'}</Button>
         </form>
         {errorMsg && (
           <div
             role="alert"
-            className="mt-4 flex items-start gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]"
+            className="mt-4 flex items-start gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B] dark:border-rose-500/40 dark:bg-rose-950/35 dark:text-rose-200"
           >
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{errorMsg}</span>
@@ -319,7 +458,7 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: 'login' | '
         )}
 
         <div className="mt-3">
-          <p className="mb-3 text-center text-xs text-slate-500">hoặc</p>
+          <p className="mb-3 text-center text-xs text-slate-500 dark:text-slate-400">hoặc</p>
           <Button
             variant="secondary"
             size="lg"
@@ -330,7 +469,7 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: 'login' | '
           >
             Tiếp tục với Google
           </Button>
-          <p className="mt-2 text-center text-[11px] text-[#64748B]">
+          <p className="mt-2 text-center text-[11px] text-[#64748B] dark:text-[#94A3B8]">
             Đăng nhập Google hỗ trợ địa chỉ @gmail.com và @googlemail.com.
           </p>
         </div>
@@ -338,9 +477,9 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: 'login' | '
         {!register && import.meta.env.DEV && (
           <section
             aria-label="Đăng nhập nhanh chế độ phát triển"
-            className="mt-6 border-t border-[#E2E8F0] pt-5"
+            className="mt-6 border-t border-[#E2E8F0] pt-5 dark:border-[#282E36]"
           >
-            <p className="text-xs font-semibold text-[#475569]">Đăng nhập nhanh (Dev Mode)</p>
+            <p className="text-xs font-semibold text-[#475569] dark:text-[#94A3B8]">Đăng nhập nhanh (Dev Mode)</p>
             <div className="mt-2.5 grid grid-cols-3 gap-2">
               <Button
                 variant="secondary"
@@ -368,18 +507,22 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: 'login' | '
               </Button>
             </div>
 
-            <form onSubmit={onDevFormSubmit} className="mt-3 flex items-end gap-2">
+            <form onSubmit={onDevFormSubmit} noValidate className="mt-3 flex items-end gap-2">
               <div className="flex-1">
                 <Input
+                  ref={devEmailRef}
                   label="Email thử nghiệm"
                   type="email"
                   name="devEmail"
                   spellCheck={false}
                   autoComplete="email"
                   value={devEmail}
-                  onChange={(e) => setDevEmail(e.target.value)}
+                  error={devEmailError}
+                  onChange={(e) => {
+                    setDevEmail(e.target.value);
+                    if (devEmailError) setDevEmailError(undefined);
+                  }}
                   placeholder="ten_ban@gmail.com…"
-                  required
                 />
               </div>
               <Button type="submit" variant="secondary" loading={loading} disabled={isBusy}>
@@ -570,47 +713,48 @@ export function GoogleCallbackPage() {
 
   if (pendingReg && !error) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-[#F7F9FC] px-4 py-10">
-        <div className="w-full max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:p-8 shadow-sm">
+      <main className="flex min-h-screen flex-col items-center justify-center bg-[#F8F9FC] px-4 py-10 text-[#0F172A] dark:bg-[#0B0F14] dark:text-[#F8FAFC]">
+        <div className="w-full max-w-lg rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm sm:p-8 dark:border-[#282E36] dark:bg-[#131A24]">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#1D4ED8] text-white">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#4F46E5] text-white dark:bg-[#6366F1]">
               <GraduationCap className="h-6 w-6" aria-hidden="true" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-[#0F172A]">Chọn vai trò của bạn</h1>
-              <p className="text-xs text-[#475569]">
+              <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#F8FAFC]">Chọn vai trò của bạn</h1>
+              <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
                 Hoàn tất đăng ký tài khoản SmartClass lần đầu với Google
               </p>
             </div>
           </div>
 
-          <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-sm">
-            <p className="font-semibold text-[#0F172A]">{pendingReg.fullName}</p>
-            <p className="text-xs text-[#475569]">{pendingReg.email}</p>
+          <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-sm dark:border-[#282E36] dark:bg-[#151C27]">
+            <p className="font-semibold text-[#0F172A] dark:text-slate-100">{pendingReg.fullName}</p>
+            <p className="text-xs text-[#475569] dark:text-[#94A3B8]">{pendingReg.email}</p>
           </div>
 
           <form className="mt-5 space-y-4" onSubmit={handleCompleteRole}>
             <fieldset disabled={completing}>
-              <legend className="mb-2.5 text-sm font-semibold text-[#0F172A]">
+              <legend className="mb-2.5 text-sm font-semibold text-[#0F172A] dark:text-slate-100">
                 Bạn sử dụng SmartClass với vai trò nào?
               </legend>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label
                   className={`flex cursor-pointer flex-col gap-2 rounded-xl border p-4 transition-colors ${
                     selectedRole === 'STUDENT'
-                      ? 'border-[#1D4ED8] bg-[#EFF6FF] ring-1 ring-[#1D4ED8]'
-                      : 'border-[#CBD5E1] bg-white hover:border-[#94A3B8]'
+                      ? 'border-[#4F46E5] bg-[#EEF2FF] ring-1 ring-[#4F46E5] dark:border-[#6366F1] dark:bg-[#1D2738] dark:ring-[#6366F1]'
+                      : 'border-[#CBD5E1] bg-white hover:border-[#94A3B8] dark:border-[#282E36] dark:bg-[#151C27] dark:hover:border-[#475569]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-                      <BookOpen className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F172A] dark:text-slate-100">
+                      <BookOpen className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" aria-hidden="true" />
                       Học sinh
                     </span>
                     <input
                       type="radio"
                       name="googleRole"
                       value="STUDENT"
+                      className="accent-[#4F46E5] dark:accent-[#6366F1]"
                       checked={selectedRole === 'STUDENT'}
                       onChange={() => {
                         setSelectedRole('STUDENT');
@@ -618,7 +762,7 @@ export function GoogleCallbackPage() {
                       }}
                     />
                   </div>
-                  <p className="text-xs text-[#475569]">
+                  <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
                     Tham gia lớp học, làm bài tập, kiểm tra.
                   </p>
                 </label>
@@ -626,19 +770,20 @@ export function GoogleCallbackPage() {
                 <label
                   className={`flex cursor-pointer flex-col gap-2 rounded-xl border p-4 transition-colors ${
                     selectedRole === 'TEACHER'
-                      ? 'border-[#1D4ED8] bg-[#EFF6FF] ring-1 ring-[#1D4ED8]'
-                      : 'border-[#CBD5E1] bg-white hover:border-[#94A3B8]'
+                      ? 'border-[#4F46E5] bg-[#EEF2FF] ring-1 ring-[#4F46E5] dark:border-[#6366F1] dark:bg-[#1D2738] dark:ring-[#6366F1]'
+                      : 'border-[#CBD5E1] bg-white hover:border-[#94A3B8] dark:border-[#282E36] dark:bg-[#151C27] dark:hover:border-[#475569]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
-                      <Users className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#0F172A] dark:text-slate-100">
+                      <Users className="h-4 w-4 text-[#4F46E5] dark:text-[#818CF8]" aria-hidden="true" />
                       Giáo viên
                     </span>
                     <input
                       type="radio"
                       name="googleRole"
                       value="TEACHER"
+                      className="accent-[#4F46E5] dark:accent-[#6366F1]"
                       checked={selectedRole === 'TEACHER'}
                       onChange={() => {
                         setSelectedRole('TEACHER');
@@ -646,12 +791,12 @@ export function GoogleCallbackPage() {
                       }}
                     />
                   </div>
-                  <p className="text-xs text-[#475569]">
+                  <p className="text-xs text-[#475569] dark:text-[#94A3B8]">
                     Tạo lớp học, quản lý học sinh, tạo bài tập và đề thi.
                   </p>
                 </label>
               </div>
-              <p className="mt-2 text-xs text-[#64748B]">
+              <p className="mt-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
                 Mỗi email chỉ gắn với 1 vai trò Học sinh hoặc Giáo viên.
               </p>
             </fieldset>
@@ -659,7 +804,7 @@ export function GoogleCallbackPage() {
             {roleError && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]"
+                className="flex items-start gap-2 rounded-lg border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B] dark:border-rose-500/40 dark:bg-rose-950/35 dark:text-rose-200"
               >
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{roleError}</span>
@@ -690,19 +835,19 @@ export function GoogleCallbackPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#F7F9FC] p-4">
-      <div className="w-full max-w-md rounded-xl border border-[#E2E8F0] bg-white p-6 text-center">
+    <main className="flex min-h-screen items-center justify-center bg-[#F8F9FC] p-4 text-[#0F172A] dark:bg-[#0B0F14] dark:text-[#F8FAFC]">
+      <div className="w-full max-w-md rounded-xl border border-[#E2E8F0] bg-white p-6 text-center dark:border-[#282E36] dark:bg-[#131A24]">
         {error ? (
           <>
-            <h1 className="text-lg font-semibold text-[#B91C1C]">Đăng nhập không thành công</h1>
-            <p role="alert" className="mt-2 text-sm text-[#475569]">{error}</p>
+            <h1 className="text-lg font-semibold text-[#B91C1C] dark:text-rose-400">Đăng nhập không thành công</h1>
+            <p role="alert" className="mt-2 text-sm text-[#475569] dark:text-[#CBD5E1]">{error}</p>
             <Button className="mt-4" onClick={() => navigate('/login', { replace: true })}>
               Quay lại trang đăng nhập
             </Button>
           </>
         ) : (
           <div className="space-y-4">
-            <p className="text-sm text-[#334155]">Đang xác thực tài khoản Google…</p>
+            <p className="text-sm text-[#334155] dark:text-[#CBD5E1]">Đang xác thực tài khoản Google…</p>
             <Button variant="secondary" size="sm" onClick={handleCancelCallback}>
               Hủy và quay lại trang đăng nhập
             </Button>
