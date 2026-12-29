@@ -262,7 +262,7 @@ export function StudentSchedulePage() {
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-[#0F172A]">Lịch học & Kiểm tra</h1>
           <p className="mt-1 text-sm text-[#475569]">
-            Theo dõi lịch kiểm tra, hạn nộp bài tập, kế hoạch ôn tập lộ trình và nhắc ôn chống quên.
+            Lịch kiểm tra, hạn nộp bài và các buổi ôn tập trong tuần.
           </p>
         </div>
 
@@ -299,7 +299,7 @@ export function StudentSchedulePage() {
 
       {/* Filters */}
       <div className="grid gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:grid-cols-3">
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor="sched-subject-filter" className="text-xs font-semibold text-[#475569]">
             Môn học
           </label>
@@ -321,7 +321,7 @@ export function StudentSchedulePage() {
           </select>
         </div>
 
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor="sched-class-filter" className="text-xs font-semibold text-[#475569]">
             Lớp học
           </label>
@@ -340,7 +340,7 @@ export function StudentSchedulePage() {
           </select>
         </div>
 
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor="sched-type-filter" className="text-xs font-semibold text-[#475569]">
             Loại sự kiện
           </label>
@@ -387,10 +387,21 @@ export function StudentSchedulePage() {
         <EmptyState
           icon={<CalendarDays className="h-7 w-7 text-[#64748B]" aria-hidden="true" />}
           title="Chưa có lịch học hoặc bài kiểm tra nào trong khoảng thời gian này"
-          description="Thử chuyển sang tuần khác hoặc bỏ bớt bộ lọc để xem toàn bộ lịch học tập của bạn."
+          description="Chọn tuần khác hoặc bỏ bớt bộ lọc để xem thêm sự kiện."
+          action={subjectId || classId || eventTypeFilter ? (
+            <Button variant="secondary" onClick={() => {
+              setSubjectId('');
+              setClassId('');
+              setEventTypeFilter('');
+            }}>Xóa bộ lọc</Button>
+          ) : (
+            <Button variant="secondary" onClick={() => setWeekOffset(weekOffset ? 0 : 1)}>
+              {weekOffset ? 'Về tuần này' : 'Xem tuần sau'}
+            </Button>
+          )}
         />
       ) : viewMode === 'week' ? (
-        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-7">
+        <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-7">
           {weekDays.map((day, idx) => {
             const key = vietnamDateKey(day);
             const isToday = key === todayKey;
@@ -399,7 +410,7 @@ export function StudentSchedulePage() {
             return (
               <div
                 key={key}
-                className={`flex min-w-0 min-h-[220px] flex-col rounded-xl border p-3 break-words ${
+                className={`flex min-w-0 xl:min-h-[220px] flex-col rounded-xl border p-3 xl:p-2 break-words ${
                   isToday ? 'border-[#1D4ED8] bg-[#EFF6FF]/40' : 'border-[#E2E8F0] bg-white'
                 }`}
               >
@@ -413,7 +424,7 @@ export function StudentSchedulePage() {
                 </div>
 
                 {dayEvents.length === 0 ? (
-                  <p className="text-xs text-[#94A3B8]">Trống</p>
+                  <p className="text-xs text-slate-500">Không có lịch</p>
                 ) : (
                   <div className="space-y-2">
                     {dayEvents.map((ev) => {
@@ -421,7 +432,7 @@ export function StudentSchedulePage() {
                       return (
                         <div
                           key={ev.id}
-                          className={`rounded-lg border p-2.5 text-xs space-y-1.5 ${style.card}`}
+                          className={`rounded-lg border p-3 xl:p-2 text-xs space-y-1.5 ${style.card}`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1">
                             <Badge tone={style.badgeTone}>
@@ -479,7 +490,7 @@ export function StudentSchedulePage() {
                         key={ev.id}
                         className={`flex flex-col justify-between gap-3 rounded-xl border p-4 sm:flex-row sm:items-center ${style.card}`}
                       >
-                        <div className="space-y-1">
+                        <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge tone={style.badgeTone}>
                               {formatScheduleEventTypeLabel(ev.eventType)}

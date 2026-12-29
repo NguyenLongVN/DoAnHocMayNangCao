@@ -118,7 +118,7 @@ export function QuestionDetailPage() {
   return (
     <div className="mx-auto min-w-0 max-w-5xl space-y-6 pb-12">
       {/* Top Action Bar */}
-      <div className="sticky top-14 z-20 rounded-2xl border border-slate-200/80 bg-white/95 px-4 py-3.5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] backdrop-blur-md sm:px-5">
+      <div className="lg:sticky lg:top-14 z-20 rounded-xl border border-slate-200/80 bg-white/95 px-4 py-3.5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] backdrop-blur-md sm:px-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -133,14 +133,14 @@ export function QuestionDetailPage() {
               <h1 className="truncate text-lg font-bold tracking-tight text-slate-900 sm:text-xl">
                 Chi tiết câu hỏi
               </h1>
-              <p className="truncate text-xs text-slate-500">
-                Kiểm tra nội dung hiển thị, đáp án đúng và lời giải trước khi đưa vào đề thi.
+              <p className="text-xs text-slate-500">
+                Kiểm tra đáp án và lời giải.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={() => navigate('/question-bank')}>
+            <Button size="sm" className="hidden lg:inline-flex" variant="secondary" onClick={() => navigate('/question-bank')}>
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               Quay lại Ngân hàng câu hỏi
             </Button>

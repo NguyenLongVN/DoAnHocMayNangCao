@@ -2,37 +2,19 @@ import { QueryError } from '../components/ui/QueryError';
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, Pencil, Plus, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { Eye, Pencil, Plus, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
 import { formatQuestionTypeLabel } from '../lib/displayLabels';
 import { getRichContentSummary } from '../lib/richContent';
 import { resolveInteractionType } from '../types/interaction';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
-import { Button, EmptyState, Input, Skeleton } from '../components/ui/Primitives';
+import { Button, EmptyState, Input, ListSkeleton, Skeleton } from '../components/ui/Primitives';
 import { ConfirmDialog, Modal } from '../components/ui/Modal';
 
 interface SubjectDto { id: string; code: string; name: string; }
 interface TopicDto { id: string; parentId?: string | null; name: string; slug: string; depth: number; isActive: boolean; }
 interface QuestionDto { id: string; type: string; interactionType?: string | null; content: string; difficulty: number; version: number; rowVersion: number; status: string; visibility?: string; createdBy?: string; }
-
-function getTypeBadgeStyle(normType: string): string {
-  switch (normType) {
-    case 'TRUE_FALSE_GROUP':
-      return 'border-indigo-200/80 bg-indigo-50 text-indigo-700';
-    case 'MATCHING':
-      return 'border-cyan-200/80 bg-cyan-50 text-cyan-700';
-    case 'FILL_BLANK':
-      return 'border-violet-200/80 bg-violet-50 text-violet-700';
-    case 'ORDERING':
-      return 'border-teal-200/80 bg-teal-50 text-teal-700';
-    case 'ESSAY':
-    case 'FILE_UPLOAD':
-      return 'border-emerald-200/80 bg-emerald-50 text-emerald-700';
-    default:
-      return 'border-slate-200/80 bg-slate-100 text-slate-700';
-  }
-}
 
 export function QuestionBankPage() {
   const user = useAuthStore((s) => s.user);
@@ -53,6 +35,7 @@ export function QuestionBankPage() {
 
   const [qFilterType, setQFilterType] = useState('ALL');
   const [qFilterDiff, setQFilterDiff] = useState<'ALL' | '1' | '2' | '3+'>('ALL');
+  const [visibility, setVisibility] = useState('ALL');
   const [qSearch, setQSearch] = useState('');
   const [activeTab, setActiveTab] = useState<'questions' | 'topics'>('questions');
 
@@ -138,6 +121,7 @@ export function QuestionBankPage() {
   if (!activeSubjectId) return <EmptyState title="Chưa có môn học" description="Hãy thêm môn học để quản lý câu hỏi." />;
   const activeSubject = availableSubjects.find((s) => s.id === activeSubjectId);
   const filteredQuestions = (questionsQuery.data ?? []).filter((q) => {
+    if (visibility !== 'ALL' && (q.visibility ?? 'PRIVATE') !== visibility) return false;
     const normType = resolveInteractionType(q.interactionType, q.type);
     if (qFilterType !== 'ALL') {
       if (qFilterType === 'SINGLE' || qFilterType === 'MULTI' || qFilterType === 'SHORT') {
@@ -154,26 +138,21 @@ export function QuestionBankPage() {
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Hero Banner */}
-      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] sm:p-7">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              Không gian biên tập nội dung SmartClass
-            </span>
+    <div className="mx-auto max-w-6xl space-y-4">
+      <section className="page-heading">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="shrink-0">
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[26px]">
-                Ngân hàng câu hỏi &amp; Sơ đồ kiến thức
+                Ngân hàng câu hỏi
               </h1>
               <p className="mt-1 text-sm text-slate-500">
-                Quản lý cây chủ đề, kiến thức cần học trước và câu hỏi trắc nghiệm / tự luận ngắn.
+                Soạn câu hỏi và quản lý chủ đề theo môn.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
             <select
               aria-label="Chọn môn học"
               value={activeSubjectId}
@@ -198,7 +177,7 @@ export function QuestionBankPage() {
           </div>
         </div>
 
-        <div className="mt-5 flex items-center gap-2.5 rounded-2xl border border-indigo-100/80 bg-indigo-50/60 px-4 py-2.5 text-xs text-indigo-900">
+        <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
           <ShieldCheck className="h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true" />
           <span>
             {isAdmin ? 'Bạn có thể quản lý câu hỏi của tất cả giáo viên.' : <>Bạn có thể sử dụng câu hỏi <strong>Riêng tư</strong> do mình tạo và câu hỏi <strong>Dùng chung</strong> do quản trị viên cung cấp.</>}
@@ -208,13 +187,13 @@ export function QuestionBankPage() {
 
       {/* Segmented Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Chế độ xem ngân hàng câu hỏi" className="inline-flex rounded-full border border-slate-200/80 bg-white p-1.5 shadow-2xs">
+        <div role="tablist" aria-label="Chế độ xem ngân hàng câu hỏi" className="inline-flex max-w-full rounded-xl border border-slate-200/80 bg-white p-1">
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'questions'}
             onClick={() => setActiveTab('questions')}
-            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-all ${
+            className={`rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition-all ${
               activeTab === 'questions'
                 ? 'bg-indigo-600 text-white shadow-xs'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
@@ -227,7 +206,7 @@ export function QuestionBankPage() {
             role="tab"
             aria-selected={activeTab === 'topics'}
             onClick={() => setActiveTab('topics')}
-            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-all ${
+            className={`rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold transition-all ${
               activeTab === 'topics'
                 ? 'bg-indigo-600 text-white shadow-xs'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
@@ -285,8 +264,8 @@ export function QuestionBankPage() {
       ) : (
         <section className="space-y-4">
           {/* Pill Filter Bar */}
-          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo độ khó">
+          <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-white p-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Lọc theo độ khó">
               {(
                 [
                   ['ALL', 'Tất cả độ khó'],
@@ -299,7 +278,7 @@ export function QuestionBankPage() {
                   key={val}
                   type="button"
                   onClick={() => setQFilterDiff(val)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all ${
+                  className={`rounded-lg px-2 py-2 text-xs font-semibold transition-all ${
                     qFilterDiff === val
                       ? 'bg-indigo-600 text-white shadow-xs'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200/75 hover:text-slate-900'
@@ -310,8 +289,8 @@ export function QuestionBankPage() {
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative min-w-[220px] flex-1 sm:flex-initial">
+            <div className="grid min-w-0 grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
+              <div className="relative col-span-2 min-w-0 sm:w-52">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
                 <input
                   type="text"
@@ -322,6 +301,16 @@ export function QuestionBankPage() {
                   className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </div>
+              <select
+                aria-label="Phạm vi câu hỏi"
+                value={visibility}
+                onChange={(event) => setVisibility(event.target.value)}
+                className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700"
+              >
+                <option value="ALL">Tất cả phạm vi</option>
+                <option value="SHARED">Dùng chung</option>
+                <option value="PRIVATE">Riêng tư</option>
+              </select>
               <select
                 id="q-filter-type"
                 aria-label="Loại câu hỏi"
@@ -345,44 +334,36 @@ export function QuestionBankPage() {
           </div>
 
           {questionsQuery.isError ? <QueryError query={questionsQuery} label="ngân hàng câu hỏi" /> : questionsQuery.isLoading ? (
-            <Skeleton className="h-40 w-full rounded-2xl" />
+            <ListSkeleton />
           ) : filteredQuestions.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-6">
-              <EmptyState title="Chưa có câu hỏi" description="Nhấn Thêm câu hỏi mới hoặc thay đổi bộ lọc để xem câu hỏi trong ngân hàng." />
-            </div>
+            questionsQuery.data?.length ? (
+              <EmptyState title="Không tìm thấy câu hỏi" description="Thử đổi từ khóa hoặc phạm vi tìm kiếm."
+                action={<Button variant="secondary" onClick={() => {
+                  setVisibility('ALL');
+                  setQFilterDiff('ALL');
+                  setQFilterType('ALL');
+                  setQSearch('');
+                }}>Xóa bộ lọc</Button>} />
+            ) : (
+              <EmptyState title="Chưa có câu hỏi" description="Thêm câu hỏi đầu tiên cho môn học này."
+                action={<Button onClick={() => navigate(`/question-bank/new?subjectId=${encodeURIComponent(activeSubjectId)}`)}>Tạo câu hỏi</Button>} />
+            )
           ) : (
-            <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+            <div className="record-list">
               {filteredQuestions.map((q) => (
-                <div key={q.id} className="flex flex-col justify-between gap-4 p-4 transition-colors hover:bg-slate-50/60 sm:flex-row sm:items-start sm:p-5">
+                <div key={q.id} className="flex flex-col justify-between gap-4 p-4 transition-colors hover:bg-slate-50/60 sm:flex-row sm:items-center">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {activeSubject && (
-                        <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                          {activeSubject.code}
-                        </span>
-                      )}
-                      {(() => {
-                        const normType = resolveInteractionType(q.interactionType, q.type);
-                        return (
-                          <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getTypeBadgeStyle(normType)}`}>
-                            {formatQuestionTypeLabel(normType)}
-                          </span>
-                        );
-                      })()}
-                      <span className="rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
-                        Độ khó {q.difficulty}
+                      <span className="text-xs font-medium text-slate-600">
+                        {formatQuestionTypeLabel(resolveInteractionType(q.interactionType, q.type))} · Độ khó {q.difficulty}
                       </span>
-                      <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                        q.visibility === 'SHARED'
-                          ? 'border-emerald-200/80 bg-emerald-50 text-emerald-700'
-                          : 'border-sky-200/80 bg-sky-50 text-sky-700'
-                      }`}>
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
                         {q.visibility === 'SHARED' ? 'Dùng chung' : 'Riêng tư'}
                       </span>
                     </div>
                     <Link
                       to={`/question-bank/${q.id}`}
-                      className="mt-2.5 block text-[15px] font-semibold leading-relaxed text-slate-900 transition-colors hover:text-indigo-700"
+                      className="mt-1 block text-[15px] font-medium leading-relaxed text-slate-900 transition-colors hover:text-indigo-700"
                     >
                       {getRichContentSummary(q.content)}
                     </Link>
@@ -391,7 +372,7 @@ export function QuestionBankPage() {
                     <Link
                       to={`/question-bank/${q.id}`}
                       aria-label="Xem chi tiết câu hỏi"
-                      className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200/80 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                     >
                       <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                       Xem
@@ -401,7 +382,7 @@ export function QuestionBankPage() {
                         <Link
                           to={`/question-bank/${q.id}/edit`}
                           aria-label="Chỉnh sửa câu hỏi"
-                          className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                         >
                           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                           Sửa
@@ -410,7 +391,7 @@ export function QuestionBankPage() {
                           type="button"
                           aria-label="Lưu trữ câu hỏi"
                           onClick={() => setArchiving(q)}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/80 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200/80 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Lưu trữ

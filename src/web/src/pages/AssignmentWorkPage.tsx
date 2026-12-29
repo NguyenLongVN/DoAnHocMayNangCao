@@ -14,6 +14,7 @@ import {
   getHomeworkProgressStatus,
 } from '../lib/homeworkProgress';
 import {
+  checkDocumentHeader,
   formatFileSizeDisplay,
   normalizeAllowedExtensions,
   presignAndUploadFile,
@@ -61,6 +62,7 @@ export function AssignmentWorkPage() {
 
   // Legacy fallback state (for old assignments without questions)
   const [legacyText, setLegacyText] = useState('');
+  const selectionVersion = React.useRef(0);
   const [legacyFile, setLegacyFile] = useState<File | null>(null);
   const [legacyFileErr, setLegacyFileErr] = useState<string | null>(null);
   const [questionFileErrors, setQuestionFileErrors] = useState<Record<string, string | null>>({});
@@ -657,7 +659,8 @@ export function AssignmentWorkPage() {
                 ? `.${legacyFile.name.split('.').pop()?.toLowerCase()}`
                 : '';
 
-              const handleLegacyFileSelect = (file: File | null) => {
+              const handleLegacyFileSelect = async (file: File | null) => {
+                const version = ++selectionVersion.current;
                 if (!file) {
                   setLegacyFile(null);
                   setLegacyFileErr(null);
@@ -670,6 +673,15 @@ export function AssignmentWorkPage() {
                   return;
                 }
                 setLegacyFileErr(null);
+                if (requireFileSubmission) {
+                  setLegacyFile(null);
+                  const headerError = await checkDocumentHeader(file);
+                  if (selectionVersion.current !== version) return;
+                  if (headerError) {
+                    setLegacyFileErr(headerError);
+                    return;
+                  }
+                }
                 setLegacyFile(file);
               };
 

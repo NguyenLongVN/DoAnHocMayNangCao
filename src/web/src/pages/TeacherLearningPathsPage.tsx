@@ -73,6 +73,7 @@ export function TeacherLearningPathsPage() {
     queryFn: () => apiFetch<ClassItemDto>(`/api/v1/classes/${classId}`),
   });
 
+  const archived = classQuery.data?.status === 'ARCHIVED';
   const subjectId = classQuery.data?.subjectId ?? '';
 
   const membersQuery = useQuery({
@@ -158,7 +159,7 @@ export function TeacherLearningPathsPage() {
       });
     },
     onSuccess: () => {
-      pushToast({ tone: 'success', title: 'Đã lưu chỉnh sửa lộ trình (TEACHER_EDITED)' });
+      pushToast({ tone: 'success', title: 'Đã lưu thay đổi lộ trình' });
       setEditingPath(null);
       void qc.invalidateQueries({ queryKey: ['class-learning-paths', classId] });
     },
@@ -231,6 +232,7 @@ export function TeacherLearningPathsPage() {
         description={<>Bản nháp “{rejecting?.title}” sẽ bị từ chối và không gửi cho học sinh.</>}
         loading={rejectMut.isPending} onConfirm={() => rejecting && rejectMut.mutate(rejecting.id)} />
 
+      {archived && <p role="status">Lớp đã lưu trữ. Bạn chỉ có thể xem lộ trình.</p>}
       {pathsQuery.isError ? <QueryError query={pathsQuery} label="lộ trình" /> : pathsQuery.isLoading ? (
         <Skeleton className="h-48 w-full" />
       ) : rows.length === 0 ? (
@@ -287,7 +289,7 @@ export function TeacherLearningPathsPage() {
                 </p>}
               </>}
               <div className="flex flex-wrap gap-2 pt-1">
-                {lp.status === 'DRAFT' && (
+                {!archived && lp.status === 'DRAFT' && (
                   <>
                     <Button
                       size="sm"
@@ -312,7 +314,7 @@ export function TeacherLearningPathsPage() {
                     </Button>
                   </>
                 )}
-                {lp.status === 'PUBLISHED' && (
+                {!archived && lp.status === 'PUBLISHED' && (
                   <Button variant="secondary" size="sm" onClick={() => openEditModal(lp)}>
                     <Edit3 className="h-4 w-4" aria-hidden="true" />
                     Chỉnh sửa nội dung

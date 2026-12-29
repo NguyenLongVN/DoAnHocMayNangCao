@@ -1,13 +1,16 @@
+import { StudentAgenda } from '../components/class/StudentAgenda';
+import { SubjectMark, subjectKind } from '../components/class/SubjectMark';
 import { QueryError } from '../components/ui/QueryError';
 import React, { useState } from 'react';
+import { useRowFeedback } from '../hooks/useRowFeedback';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, BookOpen, GraduationCap, KeyRound, Layers, Plus, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, KeyRound, Plus } from 'lucide-react';
 import { apiFetch, isApiError, type Schemas } from '../lib/api-client';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import type { ClassItemDto } from '../components/layout/AppShell';
-import { Button, EmptyState, Input, Skeleton, Textarea } from '../components/ui/Primitives';
+import { Button, EmptyState, Input, Skeleton, SummaryStrip, Textarea } from '../components/ui/Primitives';
 import { Modal } from '../components/ui/Modal';
 import { formatDateTimeVi } from '../lib/pkce';
 
@@ -24,6 +27,7 @@ export function ClassesPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
+  const [recentClass, markJoined] = useRowFeedback();
 
   const [requireApproval, setRequireApproval] = useState(false);
   const [subjectId, setSubjectId] = useState('');
@@ -95,7 +99,7 @@ export function ClassesPage() {
       });
       setJoinOpen(false);
       setJoinCode('');
-      void qc.invalidateQueries({ queryKey: ['classes', 'mine'] });
+      void qc.invalidateQueries({ queryKey: ['classes', 'mine'] }).then(() => markJoined(res.classId));
     },
     onError: (err) => {
       setFormErr(isApiError(err) ? err.message : 'Không thể tham gia lớp.');
@@ -110,6 +114,11 @@ export function ClassesPage() {
       setFormErr('Vui lòng chọn môn học.');
       return;
     }
+    if (!className.trim()) {
+      setFormErr('Hãy nhập tên lớp học.');
+      return;
+    }
+    if (createMut.isPending) return;
     createMut.mutate({ requireApproval, subjectId: chosenSubj, name: className.trim(), description: classDesc.trim() || null });
   };
 
@@ -120,17 +129,12 @@ export function ClassesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Hero Banner */}
-      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] sm:p-7">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+    <div className={isTeacherAccount ? "mx-auto max-w-6xl space-y-4" : "lesson-page student-home"}>
+      <section className="page-heading">
+        <div className="flex flex-wrap gap-2 items-center justify-between">
           <div className="space-y-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-100 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-              <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
-              {isTeacherAccount ? 'Không gian giảng dạy SmartClass' : 'Không gian học tập SmartClass'}
-            </span>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[26px]">Lớp học của tôi</h1>
-            <p className="text-sm text-slate-500">
+            <p className={isTeacherAccount || !learning.length ? "text-sm text-slate-500" : "sr-only"}>
               {isTeacherAccount
                 ? 'Tạo lớp và quản lý các lớp bạn phụ trách.'
                 : 'Tham gia lớp học bằng mã lớp do giáo viên cung cấp.'}
@@ -140,14 +144,16 @@ export function ClassesPage() {
           <div className="flex flex-wrap gap-2.5">
             {!isTeacherAccount && (
               <Button
-                variant="soft"
+                variant="ghost"
+                aria-label="Tham gia bằng mã lớp"
                 onClick={() => {
                   setFormErr(null);
                   setJoinOpen(true);
                 }}
               >
                 <KeyRound className="h-4 w-4" aria-hidden="true" />
-                Tham gia bằng mã lớp
+                <span className="sm:hidden">Nhập mã</span>
+                <span className="hidden sm:inline">Tham gia bằng mã lớp</span>
               </Button>
             )}
             {isTeacherAccount && (
@@ -167,44 +173,12 @@ export function ClassesPage() {
         </div>
       </section>
 
-      {classesQuery.data && (
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="flex items-center gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-              <BookOpen className="h-6 w-6" aria-hidden="true" />
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-slate-500">{isTeacherAccount ? 'Lớp đang dạy' : 'Lớp đang học'}</dt>
-              <dd className="mt-0.5 font-mono-num text-2xl font-bold text-indigo-700">
-                {isTeacherAccount ? activeOwnedCount : learning.filter(c => c.status === 'ACTIVE').length}
-              </dd>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sky-50 text-sky-600">
-              <Layers className="h-6 w-6" aria-hidden="true" />
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-slate-500">{isTeacherAccount ? 'Hạn mức lớp' : 'Lớp lưu trữ'}</dt>
-              <dd className="mt-0.5 font-mono-num text-2xl font-bold text-slate-900">
-                {isTeacherAccount ? activeOwnedCount + ' / 5' : learning.filter(c => c.status === 'ARCHIVED').length}
-              </dd>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] sm:col-span-2 lg:col-span-1">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-              <Users className="h-6 w-6" aria-hidden="true" />
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-slate-500">{isTeacherAccount ? 'Tổng lớp phụ trách' : 'Yêu cầu chờ duyệt'}</dt>
-              <dd className="mt-0.5 font-mono-num text-2xl font-bold text-slate-900">
-                {isTeacherAccount ? teaching.length : pending.length}
-              </dd>
-            </div>
-          </div>
-        </dl>
+      {classesQuery.data && isTeacherAccount && (
+        <SummaryStrip label="Thống kê lớp học" items={[
+          { label: 'Lớp đang dạy', value: activeOwnedCount },
+          { label: 'Hạn mức lớp', value: activeOwnedCount + ' / 5' },
+          { label: 'Tổng lớp phụ trách', value: teaching.length },
+        ]} />
       )}
       {classesQuery.isError ? <QueryError query={classesQuery} label="danh sách lớp" /> : classesQuery.isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -224,6 +198,7 @@ export function ClassesPage() {
                   <EmptyState
                     icon={<BookOpen className="h-5 w-5" aria-hidden="true" />}
                     title="Bạn chưa tạo lớp nào"
+                    action={<Button onClick={() => { setFormErr(null); setCreateOpen(true); }}>Tạo lớp đầu tiên</Button>}
                     description="Tạo lớp học đầu tiên để đăng học liệu, giao bài tập và tổ chức kiểm tra."
                   />
                 </div>
@@ -235,18 +210,15 @@ export function ClassesPage() {
                       <Link
                         key={c.id}
                         to={`/classes/${c.id}`}
-                        className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] transition-all duration-150 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                        className="group flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200/80 bg-white transition-colors duration-150 hover:border-indigo-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                       >
-                        <div className={`h-1.5 w-full bg-gradient-to-r ${getSubjectAccent(subj?.code)}`} />
+                        <div className={`h-1 w-full bg-gradient-to-r ${getSubjectAccent(subj?.code)}`} />
                         <div className="flex flex-1 flex-col justify-between p-5">
                           <div>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-1.5">
-                                <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
-                                  Giáo viên
-                                </span>
                                 {subj && (
-                                  <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
+                                  <span className="text-xs font-semibold text-slate-600">
                                     {subj.name}
                                   </span>
                                 )}
@@ -266,11 +238,22 @@ export function ClassesPage() {
                               {c.description || 'Không có mô tả.'}
                             </p>
                           </div>
-                          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+                          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
                             <span>Mã lớp:</span>
-                            <span translate="no" className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono-num font-semibold text-slate-900">
-                              {c.joinCode}
-                            </span>
+                            {c.status === 'ARCHIVED' ? (
+                              <span className="inline-flex items-center gap-1.5">
+                                <span translate="no" className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono-num text-slate-400 line-through">
+                                  {c.joinCode}
+                                </span>
+                                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 border border-amber-200/80">
+                                  Mã đã hết hạn (Lớp đã lưu trữ)
+                                </span>
+                              </span>
+                            ) : (
+                              <span translate="no" className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono-num font-semibold text-slate-900">
+                                {c.joinCode}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </Link>
@@ -285,7 +268,7 @@ export function ClassesPage() {
             <section aria-labelledby="pending-heading" className="space-y-3">
               <h2 id="pending-heading" className="text-base font-bold text-slate-900">Đang chờ giáo viên duyệt</h2>
               {pending.map(c => (
-                <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/90 p-4 shadow-2xs">
+                <div key={c.id} data-recent={recentClass === c.id || undefined} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/90 p-4 shadow-2xs">
                   <div>
                     <strong className="text-slate-900">{c.name}</strong>
                     <p className="text-xs text-amber-800">Đã gửi lúc {formatDateTimeVi(c.requestedAt)}</p>
@@ -296,74 +279,35 @@ export function ClassesPage() {
               ))}
             </section>
           )}
-          {!isTeacherAccount && <section aria-labelledby="learning-heading" className="space-y-4">
-            <h2 id="learning-heading" className="text-base font-bold text-slate-900">
-              Lớp tôi đang học ({learning.length})
-            </h2>
-            {learning.length === 0 ? (
-              pending.length > 0 ? (
-                <p className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 text-sm text-slate-500">
-                  Bạn có thể nhập thêm mã lớp khác trong lúc chờ giáo viên duyệt.
-                </p>
-              ) : (
-                <div className="rounded-2xl border border-slate-200/80 bg-white p-6">
-                  <EmptyState
-                    icon={<Users className="h-5 w-5" aria-hidden="true" />}
-                    title="Bạn chưa tham gia lớp học nào"
-                    description="Nhập mã lớp 8 ký tự do giáo viên cung cấp để vào lớp."
-                  />
-                </div>
-              )
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {learning.map((c) => {
-                  const subj = subjectMap.get(c.subjectId);
+          {!isTeacherAccount && learning.some(c => c.status === 'ACTIVE') && <StudentAgenda />}
+          {!isTeacherAccount && learning.length > 0 && (
+            <section aria-labelledby="learning-heading">
+              <h2 id="learning-heading" className="lesson-section">Lớp tôi đang học ({learning.length})</h2>
+              <div className="course-shelf">
+                {learning.map(c => {
+                  const subject = subjectMap.get(c.subjectId);
                   return (
-                    <Link
-                      key={c.id}
-                      to={`/classes/${c.id}`}
-                      className="group flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] transition-all duration-150 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                    >
-                      <div className={`h-1.5 w-full bg-gradient-to-r ${getSubjectAccent(subj?.code)}`} />
-                      <div className="flex flex-1 flex-col justify-between p-5">
-                        <div>
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5">
-                              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                                Học sinh
-                              </span>
-                              {subj && (
-                                <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700">
-                                  {subj.name}
-                                </span>
-                              )}
-                            </div>
-                            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                              c.status === 'ACTIVE'
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}>
-                              {c.status === 'ACTIVE' ? 'Đang mở' : 'Lưu trữ'}
-                            </span>
-                          </div>
-                          <h3 className="mt-3 text-base font-bold text-slate-900 group-hover:text-indigo-700 line-clamp-1">
-                            {c.name}
-                          </h3>
-                          <p className="mt-1 text-xs text-slate-500 line-clamp-2">
-                            {c.description || 'Không có mô tả.'}
-                          </p>
-                        </div>
-                        <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-semibold text-indigo-600">
-                          <span>Mở lớp học</span>
-                          <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                        </div>
+                    <Link key={c.id} to={'/classes/' + c.id} className="course-book" data-subject={subjectKind(subject?.code)}
+                      data-recent={recentClass === c.id || undefined}>
+                      <div className="course-cover"><SubjectMark code={subject?.code}/></div>
+                      <div className="min-w-0">
+                        <p className="lesson-kicker">{subject?.name}{c.status === 'ARCHIVED' && ' · Đã lưu trữ'}</p>
+                        <h3>{c.name}</h3>
+                        {c.description && <p className="lesson-caption line-clamp-2">{c.description}</p>}
                       </div>
+                      <ArrowRight size={18} aria-hidden="true"/>
                     </Link>
                   );
                 })}
               </div>
-            )}
-          </section>}
+            </section>
+          )}
+          {!isTeacherAccount && learning.length === 0 && pending.length === 0 && (
+            <div className="lesson-empty">
+              <h2>Bạn chưa tham gia lớp học nào</h2>
+              <p>Xin mã lớp từ giáo viên rồi chọn “Tham gia bằng mã lớp”.</p>
+            </div>
+          )}
         </>
       )}
 

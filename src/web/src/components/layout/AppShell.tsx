@@ -25,7 +25,7 @@ export interface ClassItemDto {
   subjectId: string;
   ownerTeacherId: string;
   joinCode: string;
-  joinCodeExpiresAt: string;
+  joinCodeExpiresAt?: string | null;
   name: string;
   description?: string | null;
   status: string;
@@ -45,6 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
   const location = useLocation();
+  const menuTrigger = React.useRef<HTMLButtonElement>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -53,6 +54,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setAvatarFailed(false);
   }, [resolvedAvatarUrl]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileNavOpen(false);
+        menuTrigger.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [mobileNavOpen]);
 
   const isExamsAreaActive =
     location.pathname === '/exams' ||
@@ -86,13 +99,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           title="SmartClass"
           className={`flex items-center gap-2.5 rounded-xl px-1.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${compact ? 'justify-center' : ''}`}
         >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white shadow-xs">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
             <GraduationCap className="h-5 w-5" aria-hidden="true" />
           </div>
           {!compact && (
             <div className="min-w-0">
               <span className="block text-base font-bold tracking-tight text-slate-900 dark:text-white">SmartClass</span>
-              <span className="block text-[11px] font-medium text-slate-400">Học tập thông minh</span>
             </div>
           )}
         </Link>
@@ -106,7 +118,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               title={user?.sysRole === 'STUDENT' ? 'Lớp học của tôi' : 'Tất cả lớp học'}
               onClick={() => setMobileNavOpen(false)}
               className={({ isActive }) =>
-                `flex items-center ${compact ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2'} rounded-xl text-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                `flex items-center ${compact ? 'justify-center px-2 py-2.5' : 'gap-2 px-2 py-2'} rounded-xl text-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                   isActive
                     ? 'bg-indigo-50/90 text-indigo-700 font-semibold shadow-2xs border border-indigo-100 dark:bg-[#151C27] dark:text-indigo-300 dark:border-indigo-500/45'
                     : 'text-slate-600 border border-transparent hover:bg-slate-50 hover:text-slate-900 font-medium dark:text-slate-300 dark:hover:bg-[#151C27] dark:hover:text-white'
@@ -116,7 +128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {({ isActive }) => (
                 <>
                   <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {!compact && <span className="truncate">{user?.sysRole === 'STUDENT' ? 'Lớp học của tôi' : 'Tất cả lớp học'}</span>}
+                  {!compact && <span className="min-w-0 [overflow-wrap:anywhere]">{user?.sysRole === 'STUDENT' ? 'Lớp học của tôi' : 'Tất cả lớp học'}</span>}
                   {!compact && isActive && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-600" aria-hidden="true" />}
                 </>
               )}
@@ -129,7 +141,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   title="Lộ trình học tập"
                   onClick={() => setMobileNavOpen(false)}
                   className={({ isActive }) =>
-                    `flex items-center ${compact ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2'} rounded-xl text-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    `flex items-center ${compact ? 'justify-center px-2 py-2.5' : 'gap-2 px-2 py-2'} rounded-xl text-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                       isActive
                         ? 'bg-indigo-50/90 text-indigo-700 font-semibold shadow-2xs border border-indigo-100 dark:bg-[#151C27] dark:text-indigo-300 dark:border-indigo-500/45'
                         : 'text-slate-600 border border-transparent hover:bg-slate-50 hover:text-slate-900 font-medium dark:text-slate-300 dark:hover:bg-[#151C27] dark:hover:text-white'
@@ -139,7 +151,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {({ isActive }) => (
                     <>
                       <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      {!compact && <span className="truncate">Lộ trình học tập</span>}
+                      {!compact && <span className="min-w-0 [overflow-wrap:anywhere]">Lộ trình học tập</span>}
                       {!compact && isActive && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-600" aria-hidden="true" />}
                     </>
                   )}
@@ -150,7 +162,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   title="Lịch học & Kiểm tra"
                   onClick={() => setMobileNavOpen(false)}
                   className={({ isActive }) =>
-                    `flex items-center ${compact ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2'} rounded-xl text-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    `flex items-center ${compact ? 'justify-center px-2 py-2.5' : 'gap-2 px-2 py-2'} rounded-xl text-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                       isActive
                         ? 'bg-indigo-50/90 text-indigo-700 font-semibold shadow-2xs border border-indigo-100 dark:bg-[#151C27] dark:text-indigo-300 dark:border-indigo-500/45'
                         : 'text-slate-600 border border-transparent hover:bg-slate-50 hover:text-slate-900 font-medium dark:text-slate-300 dark:hover:bg-[#151C27] dark:hover:text-white'
@@ -160,7 +172,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {({ isActive }) => (
                     <>
                       <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      {!compact && <span className="truncate">Lịch học & Kiểm tra</span>}
+                      {!compact && <span className="min-w-0 [overflow-wrap:anywhere]">Lịch học & Kiểm tra</span>}
                       {!compact && isActive && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-600" aria-hidden="true" />}
                     </>
                   )}
@@ -175,7 +187,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   title="Ngân hàng câu hỏi"
                   onClick={() => setMobileNavOpen(false)}
                   className={({ isActive }) =>
-                    `flex items-center ${compact ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2'} rounded-xl text-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    `flex items-center ${compact ? 'justify-center px-2 py-2.5' : 'gap-2 px-2 py-2'} rounded-xl text-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                       isActive
                         ? 'bg-indigo-50/90 text-indigo-700 font-semibold shadow-2xs border border-indigo-100 dark:bg-[#151C27] dark:text-indigo-300 dark:border-indigo-500/45'
                         : 'text-slate-600 border border-transparent hover:bg-slate-50 hover:text-slate-900 font-medium dark:text-slate-300 dark:hover:bg-[#151C27] dark:hover:text-white'
@@ -185,7 +197,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {({ isActive }) => (
                     <>
                       <Database className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      {!compact && <span className="truncate">Ngân hàng câu hỏi</span>}
+                      {!compact && <span className="min-w-0 [overflow-wrap:anywhere]">Ngân hàng câu hỏi</span>}
                       {!compact && isActive && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-600" aria-hidden="true" />}
                     </>
                   )}
@@ -196,7 +208,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   title="Đề thi & Kiểm tra"
                   onClick={() => setMobileNavOpen(false)}
                   className={() =>
-                    `flex items-center ${compact ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2'} rounded-xl text-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    `flex items-center ${compact ? 'justify-center px-2 py-2.5' : 'gap-2 px-2 py-2'} rounded-xl text-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                       isExamsAreaActive
                         ? 'bg-indigo-50/90 text-indigo-700 font-semibold shadow-2xs border border-indigo-100 dark:bg-[#151C27] dark:text-indigo-300 dark:border-indigo-500/45'
                         : 'text-slate-600 border border-transparent hover:bg-slate-50 hover:text-slate-900 font-medium dark:text-slate-300 dark:hover:bg-[#151C27] dark:hover:text-white'
@@ -206,7 +218,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {() => (
                     <>
                       <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      {!compact && <span className="truncate">Đề thi &amp; Kiểm tra</span>}
+                      {!compact && <span className="min-w-0 [overflow-wrap:anywhere]">Đề thi &amp; Kiểm tra</span>}
                       {!compact && isExamsAreaActive && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-600" aria-hidden="true" />}
                     </>
                   )}
@@ -220,7 +232,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 title="Quản trị hệ thống"
                 onClick={() => setMobileNavOpen(false)}
                 className={({ isActive }) =>
-                  `flex items-center ${compact ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2'} rounded-xl text-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  `flex items-center ${compact ? 'justify-center px-2 py-2.5' : 'gap-2 px-2 py-2'} rounded-xl text-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                     isActive
                       ? 'bg-indigo-50/90 text-indigo-700 font-semibold shadow-2xs border border-indigo-100 dark:bg-[#151C27] dark:text-indigo-300 dark:border-indigo-500/45'
                       : 'text-slate-600 border border-transparent hover:bg-slate-50 hover:text-slate-900 font-medium dark:text-slate-300 dark:hover:bg-[#151C27] dark:hover:text-white'
@@ -230,7 +242,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {({ isActive }) => (
                   <>
                     <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {!compact && <span className="truncate">Quản trị hệ thống</span>}
+                    {!compact && <span className="min-w-0 [overflow-wrap:anywhere]">Quản trị hệ thống</span>}
                     {!compact && isActive && <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-600" aria-hidden="true" />}
                   </>
                 )}
@@ -240,7 +252,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {!compact && (canAccessQuestionBank ? (
               <div>
-                <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Lớp tôi dạy ({teachingClasses.length})</p>
+                <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Lớp tôi dạy ({teachingClasses.length})</p>
                 <div className="mt-1.5 space-y-1">
                   {teachingClasses.map((c) => (
                     <NavLink
@@ -258,7 +270,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {({ isActive }) => (
                         <>
                           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${isActive ? 'bg-indigo-600' : 'bg-slate-300'}`} aria-hidden="true" />
-                          <span className="truncate">{c.name}</span>
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span>
                         </>
                       )}
                     </NavLink>
@@ -267,7 +279,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             ) : (
               <div>
-                <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Lớp tôi đang học ({learningClasses.length})</p>
+                <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Lớp tôi đang học ({learningClasses.length})</p>
                 <div className="mt-1.5 space-y-1">
                   {learningClasses.length === 0 ? (
                     <p className="px-3 py-1 text-xs text-slate-500">Chưa tham gia lớp nào</p>
@@ -288,7 +300,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         {({ isActive }) => (
                           <>
                             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${isActive ? 'bg-indigo-600' : 'bg-slate-300'}`} aria-hidden="true" />
-                            <span className="truncate">{c.name}</span>
+                            <span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span>
                           </>
                         )}
                       </NavLink>
@@ -299,7 +311,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ))}
         </nav>
 
-      <div className={`mt-3 shrink-0 rounded-xl border border-slate-200/80 dark:border-[#283344] bg-slate-50/75 dark:bg-[#192332] p-2 flex ${compact ? 'flex-col items-center gap-1.5' : 'items-center gap-2'}`}>
+      <div className={`mt-3 shrink-0 border-t border-slate-200 dark:border-[#282E36] pt-3 flex ${compact ? 'flex-col items-center gap-1.5' : 'items-center gap-2'}`}>
         <NavLink
           to="/profile"
           title="Hồ sơ cá nhân"
@@ -318,14 +330,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="h-8 w-8 shrink-0 rounded-full object-cover ring-2 ring-white dark:ring-slate-700"
             />
           ) : (
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-blue-600 text-xs font-bold text-white shadow-2xs">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white shadow-2xs">
               {getAvatarInitials(user?.fullName, user?.email)}
             </div>
           )}
           {!compact && (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">{user?.fullName ?? 'Hồ sơ'}</p>
-              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{getRoleLabel(user?.sysRole)}</p>
+              <p className="text-xs font-semibold leading-5 [overflow-wrap:anywhere] text-slate-900 dark:text-slate-100">{user?.fullName?.trim() || user?.email || 'Hồ sơ'}</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400">{getRoleLabel(user?.sysRole)}</p>
             </div>
           )}
         </NavLink>
@@ -352,8 +364,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         Bỏ qua tới nội dung chính
       </a>
 
-      <aside className={`hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:h-dvh ${collapsed ? 'lg:w-20' : 'lg:w-64'} lg:flex-col lg:p-3 transition-all duration-200`}>
-        <div className="relative flex min-h-0 flex-1 flex-col rounded-2xl border border-slate-200/80 dark:border-[#242B35] bg-white dark:bg-[#0F141D] shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+      <aside className={`hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:h-dvh ${collapsed ? 'lg:w-20' : 'lg:w-64'} lg:flex-col transition-all duration-200`}>
+        <div className="relative flex min-h-0 flex-1 flex-col border-r border-slate-200 dark:border-[#282E36] bg-white dark:bg-[#0F141D]">
           <button
             type="button"
             onClick={() => setCollapsed((v) => !v)}
@@ -368,7 +380,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden overscroll-contain" role="dialog" aria-modal="true" aria-label="Menu điều hướng">
-          <div className="fixed inset-0 bg-slate-900/40 dark:bg-black/70 backdrop-blur-xs" onClick={() => setMobileNavOpen(false)} />
+          <div className="fixed inset-0 bg-slate-900/40 dark:bg-black/70" onClick={() => setMobileNavOpen(false)} />
           <aside className="relative z-10 flex h-dvh w-72 flex-col p-3">
             <div className="flex min-h-0 flex-1 flex-col rounded-2xl border border-slate-200 dark:border-[#242B35] bg-white dark:bg-[#0F141D] shadow-xl">
               <div className="flex shrink-0 justify-end px-3 pt-3">
@@ -388,25 +400,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <div className={`flex min-w-0 flex-1 flex-col overflow-x-clip transition-all duration-200 ${collapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-[#F8F9FC]/85 dark:bg-[#0B0F14]/80 px-4 backdrop-blur-md sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-[#F8F9FC] dark:bg-[#0B0F14] px-4 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
+              ref={menuTrigger}
+              aria-expanded={mobileNavOpen}
               aria-label="Mở menu điều hướng"
               className="rounded-xl border border-slate-200/80 dark:border-[#282E36] bg-white dark:bg-[#141A25] p-2 text-slate-600 dark:text-slate-200 shadow-2xs hover:bg-slate-50 dark:hover:bg-[#1D2738] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
-            <div
-              title={user?.email ?? undefined}
-              className="hidden sm:flex items-center gap-2 rounded-full border border-slate-200/80 dark:border-[#282E36] bg-white/90 dark:bg-[#141A25] px-3 py-1 text-xs font-medium text-slate-600 dark:text-slate-200 shadow-2xs"
-            >
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
-              <span className="truncate max-w-[160px] sm:max-w-[260px]">
-                {user?.fullName?.trim() || user?.email}
-              </span>
-            </div>
+            <span className="text-sm font-medium text-slate-600 dark:text-slate-300 lg:hidden">SmartClass</span>
           </div>
           <NotificationBell />
         </header>

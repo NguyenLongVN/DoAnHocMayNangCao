@@ -214,6 +214,27 @@ export function validateSubmissionFileAgainstRules(
   return null;
 }
 
+/** Reject renamed documents before requesting an upload URL. The server still checks the uploaded object. */
+export async function checkDocumentHeader(file: File): Promise<string | null> {
+  const ext = file.name.split('.').pop()?.toLowerCase();
+  if (ext !== 'pdf' && ext !== 'docx') return null;
+
+  const signature = ext === 'pdf' ? [0x25, 0x50, 0x44, 0x46, 0x2d] : [0x50, 0x4b, 0x03, 0x04];
+  try {
+    const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+      reader.onerror = reader.onabort = () => reject(reader.error);
+      reader.readAsArrayBuffer(file.slice(0, signature.length));
+    });
+    return signature.every((byte, i) => bytes[i] === byte)
+      ? null
+      : `Nội dung tệp không đúng định dạng ${ext.toUpperCase()}. Hãy xuất lại tệp gốc thay vì đổi đuôi.`;
+  } catch {
+    return 'Không đọc được tệp. Hãy chọn lại tệp trên thiết bị.';
+  }
+}
+
 export async function presignAndUploadFile(
   classId: string,
   purpose: 'MATERIAL' | 'SUBMISSION',
@@ -231,6 +252,10 @@ export async function presignAndUploadFile(
       ? validateSubmissionFileAgainstRules(file, options.allowedExtensions, options.maxFileSizeMb)
       : validateUploadFile(file, purpose);
   if (validationErr) throw new Error(validationErr);
+  if (purpose === 'SUBMISSION') {
+    const error = await checkDocumentHeader(file);
+    if (error) throw new Error(error);
+  }
 
   const req = {
     classId,

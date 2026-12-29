@@ -9,6 +9,7 @@ import { presignAndUploadFile, validateUploadFile } from '../../lib/upload';
 import { useToastStore } from '../../stores/toastStore';
 import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../ui/Primitives';
 import { Modal } from '../ui/Modal';
+import { useRowFeedback } from '../../hooks/useRowFeedback';
 
 export interface MaterialDto {
   id: string;
@@ -56,6 +57,7 @@ export function MaterialsTab({
   const pushToast = useToastStore((s) => s.push);
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [recentMaterial, markPosted] = useRowFeedback();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [matType, setMatType] = useState<'PDF' | 'LINK' | 'VIDEO'>('PDF');
@@ -170,7 +172,7 @@ export function MaterialsTab({
         body: JSON.stringify(body),
       });
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
       pushToast({ tone: 'success', title: 'Đã đăng học liệu' });
       setOpen(false);
       setTitle('');
@@ -180,7 +182,7 @@ export function MaterialsTab({
       setProgress(0);
       setSelectedTopicIds([]);
       setAiResult(null);
-      void qc.invalidateQueries({ queryKey: ['materials', classId] });
+      void qc.invalidateQueries({ queryKey: ['materials', classId] }).then(() => markPosted(created.id));
     },
     onError: (e) => {
       setErr(isApiError(e) ? e.message : e instanceof Error ? e.message : 'Không thể đăng học liệu.');
@@ -199,8 +201,8 @@ export function MaterialsTab({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className={isTeacher ? "class-resources" : "space-y-4"}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-[#0F172A]">Học liệu lớp học</h2>
         {isTeacher && !readOnly && (
           <Button onClick={() => { setErr(null); setAiResult(null); setOpen(true); }}>
@@ -222,14 +224,25 @@ export function MaterialsTab({
           description="Giáo viên có thể tải lên PDF, DOCX, PPTX, MP4 (≤ 50 MB) hoặc gắn link YouTube/Vimeo."
         />
       ) : (
-        <div className="grid gap-3">
+        <div className={isTeacher ? "class-library" : "grid gap-3"}>
           {(query.data ?? []).map((m) => (
             <div key={m.id} ref={materialId === m.id ? target : null}
+              data-recent={recentMaterial === m.id || undefined}
               tabIndex={materialId === m.id ? -1 : undefined}
               aria-current={materialId === m.id || undefined}
               className={'flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 ' +
                 (materialId === m.id ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-300' : 'border-slate-200 bg-white')}>
-              <div className="min-w-0">
+              {isTeacher ? (
+                <div className="min-w-0 flex-1">
+                  <p className="lesson-caption">
+                    {formatMaterialTypeLabel(m.materialType)} · {formatDateTimeVi(m.createdAt)}
+                    {m.scanStatus !== 'CLEAN' && <strong> · {m.scanStatus === 'PENDING' ? 'Đang kiểm tra an toàn' : formatStatusLabel(m.scanStatus)}</strong>}
+                    {materialId === m.id && ' · Học liệu trong lộ trình'}
+                  </p>
+                  <h3 className="mt-1 font-semibold">{m.title}</h3>
+                  {m.description && <p className="lesson-caption mt-1 line-clamp-2">{m.description}</p>}
+                </div>
+              ) : <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   {materialId === m.id && <Badge tone="info">Học liệu trong lộ trình</Badge>}
                   <Badge tone="info">{formatMaterialTypeLabel(m.materialType)}</Badge>
@@ -239,10 +252,10 @@ export function MaterialsTab({
                   <span className="font-semibold text-[#0F172A]">{m.title}</span>
                 </div>
                 <p className="mt-1 text-xs text-[#64748B]">{formatDateTimeVi(m.createdAt)}</p>
-              </div>
-              <Button variant="secondary" size="sm" onClick={() => void handleDownload(m)} disabled={m.scanStatus !== 'CLEAN'}>
+              </div>}
+              <Button variant={isTeacher ? "ghost" : "secondary"} size="sm" onClick={() => void handleDownload(m)} disabled={m.scanStatus !== 'CLEAN'}>
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Mở / Tải xuống
+                {isTeacher && m.materialType === 'LINK' ? 'Mở liên kết' : 'Mở / Tải xuống'}
               </Button>
             </div>
           ))}

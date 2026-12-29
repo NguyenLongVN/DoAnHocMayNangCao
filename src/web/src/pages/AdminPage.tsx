@@ -8,7 +8,7 @@ import { MASTERY } from '../components/ui/MasteryBadge';
 import { useAuthStore, type AuthUser } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import { DataTable } from '../components/ui/DataTable';
-import { Badge, Button, EmptyState, Input, Skeleton } from '../components/ui/Primitives';
+import { Badge, Button, EmptyState, Input, ListSkeleton, Skeleton } from '../components/ui/Primitives';
 import { ConfirmDialog } from '../components/ui/Modal';
 
 interface AiConfigDto {
@@ -248,18 +248,30 @@ export function AdminPage() {
       )}
       {tab === 'users' && (
         usersQuery.isError ? <QueryError query={usersQuery} label="danh sách người dùng" /> : usersQuery.isLoading ? (
-          <Skeleton className="h-48 w-full" />
+          <ListSkeleton rows={6} />
         ) : (
           <DataTable
             rows={usersQuery.data?.items ?? []}
             rowKey={(u) => u.id}
             empty={<EmptyState title="Chưa có người dùng" description="Danh sách người dùng trống." />}
             columns={[
-              { key: 'name', header: 'Họ tên', render: (u) => <span className="font-medium">{u.fullName}</span> },
-              { key: 'email', header: 'Email', render: (u) => <span className="text-[#475569]">{u.email}</span> },
-              { key: 'role', header: 'Quyền', render: (u) => <Badge tone={u.sysRole === 'ADMIN' ? 'info' : 'neutral'}>{formatRoleLabel(u.sysRole)}</Badge> },
+              {
+                key: 'name',
+                header: 'Họ tên và email',
+                render: (u) => (
+                  <div className="max-w-xs [overflow-wrap:anywhere] sm:min-w-44">
+                    <span className="font-medium">{u.fullName}</span>
+                    <p className="mt-0.5 text-xs text-slate-600">{u.email}</p>
+                    <p className="mt-1 text-xs text-slate-600 sm:hidden">
+                      {formatRoleLabel(u.sysRole)} · {u.status === 'ACTIVE' ? 'Đang hoạt động' : 'Đã khóa'}
+                    </p>
+                  </div>
+                ),
+              },
+              { key: 'role', header: 'Quyền', hideOnMobile: true, render: (u) => <Badge tone={u.sysRole === 'ADMIN' ? 'info' : 'neutral'}>{formatRoleLabel(u.sysRole)}</Badge> },
               {
                 key: 'status',
+                hideOnMobile: true,
                 header: 'Trạng thái',
                 render: (u) => (
                   <Badge tone={u.status === 'ACTIVE' ? 'success' : 'danger'}>
@@ -269,6 +281,7 @@ export function AdminPage() {
               },
               {
                 key: 'actions',
+                sticky: true,
                 header: 'Hành động',
                 align: 'right',
                 render: (u) =>
@@ -355,7 +368,7 @@ export function AdminPage() {
 
       {tab === 'audit' && (
         auditQuery.isError ? <QueryError query={auditQuery} label="nhật ký kiểm toán" /> : auditQuery.isLoading ? (
-          <Skeleton className="h-48 w-full" />
+          <ListSkeleton rows={6} />
         ) : (
           <div className="space-y-3">
             <DataTable

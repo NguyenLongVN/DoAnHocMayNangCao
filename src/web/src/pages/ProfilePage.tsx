@@ -313,7 +313,7 @@ export function ProfilePage() {
       </header>
 
       {/* 3.2 Card 1: Display Theme */}
-      <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-[#282E36] dark:bg-[#131A24]">
+      <section className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-[#282E36] dark:bg-[#131A24]">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600 dark:bg-[#FDE68A]/15 dark:text-[#F2CB89]">
             <Sun className="h-5 w-5" aria-hidden="true" />
@@ -390,7 +390,7 @@ export function ProfilePage() {
       {/* 3.3 Card 2: Account Information */}
       <form
         onSubmit={onSaveProfile}
-        className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-[#282E36] dark:bg-[#131A24]"
+        className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5 dark:border-[#282E36] dark:bg-[#131A24]"
       >
         <div className="mb-5 flex items-center gap-2.5 border-b border-slate-100 pb-4 dark:border-[#202733]">
           <User className="h-5 w-5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
@@ -400,7 +400,7 @@ export function ProfilePage() {
         </div>
 
         {/* Avatar upload block */}
-        <div className="flex items-center gap-5 rounded-2xl border border-slate-100 bg-slate-50/60 px-5 py-4 dark:border-[#2D333D] dark:bg-[#151C27]">
+        <div className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-100 bg-slate-50/60 px-5 py-4 dark:border-[#2D333D] dark:bg-[#151C27]">
           <AvatarDisplay
             src={user.avatarUrl}
             name={fullName || user.fullName}
@@ -525,7 +525,7 @@ export function ProfilePage() {
       </form>
 
       {/* 3.4 Card 3: Account Security (1-row summary; password form opens in Modal on demand) */}
-      <section className="flex flex-col gap-4 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-[#282E36] dark:bg-[#131A24]">
+      <section className="flex flex-col gap-4 rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5 sm:flex-row sm:items-center sm:justify-between dark:border-[#282E36] dark:bg-[#131A24]">
         {hasPassword ? (
           <>
             <div className="flex items-start gap-3">

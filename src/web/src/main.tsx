@@ -4,6 +4,7 @@ import App from './App';
 import { initTheme } from './stores/themeStore';
 import 'katex/dist/katex.min.css';
 import './index.css';
+import './lesson.css';
 
 initTheme();
 

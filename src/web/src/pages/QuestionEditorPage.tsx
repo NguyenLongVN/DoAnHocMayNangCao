@@ -1,3 +1,4 @@
+import { useUnsavedWarning } from '../hooks/useDraftChanges';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -186,6 +187,7 @@ export function QuestionEditorPage() {
 
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
+  useUnsavedWarning(isDirty);
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -667,7 +669,7 @@ export function QuestionEditorPage() {
               <p className="truncate text-xs text-slate-500">
                 {isEditMode
                   ? 'Cập nhật nội dung, đáp án và lời giải cho câu hỏi trong ngân hàng.'
-                  : 'Soạn câu hỏi trên thẻ liền mạch từ trên xuống dưới và xem trước góc nhìn học sinh.'}
+                  : 'Chọn chủ đề, nhập câu hỏi và kiểm tra đáp án.'}
               </p>
             </div>
           </div>
@@ -680,7 +682,7 @@ export function QuestionEditorPage() {
       </div>
 
       {/* Seamless Hanzi4U Card */}
-      <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/85 bg-white p-4 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] sm:p-6 space-y-5">
+      <section className="min-w-0 rounded-xl border border-slate-200/85 bg-white p-4 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] sm:p-6 space-y-5">
         {/* Layer 1: Subject, Topic, Difficulty & Visibility */}
         <div className="flex min-w-0 flex-wrap items-center gap-2.5 border-b border-slate-100 pb-4">
           <span className="inline-flex h-9 shrink-0 items-center rounded-xl bg-slate-900 px-3 font-mono-num text-xs font-bold text-white">
@@ -1360,18 +1362,19 @@ export function QuestionEditorPage() {
         {/* Bottom Action Bar */}
         <div
           data-testid="question-editor-bottom-actions"
-          className="mt-6 flex flex-col-reverse gap-3 border-t border-slate-200/80 pt-5 sm:flex-row sm:items-center sm:justify-between"
+          className="draft-actions mt-6 flex flex-wrap items-center justify-between gap-2"
         >
           <Button
             size="md"
             variant="secondary"
             onClick={handleBack}
-            className="h-auto w-full rounded-xl px-4 py-2.5 sm:w-auto"
+            className="h-auto rounded-lg px-3 py-2 sm:w-auto"
           >
             Hủy / Quay lại
           </Button>
 
-          <div className="flex flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
+          <div className="flex flex-wrap items-center gap-2">
+            {isDirty && <span className="draft-note" role="status">Chưa lưu</span>}
             {!isEditMode && (
               <Button
                 size="md"
@@ -1379,7 +1382,7 @@ export function QuestionEditorPage() {
                 loading={saveMut.isPending && saveMut.variables === 'next'}
                 disabled={saveMut.isPending}
                 onClick={() => handleTriggerSave('next')}
-                className="h-auto w-full rounded-xl px-4 py-2.5 font-medium sm:w-auto"
+                className="h-auto rounded-lg px-3 py-2 font-medium sm:w-auto"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 Lưu &amp; tạo câu tiếp
@@ -1392,7 +1395,7 @@ export function QuestionEditorPage() {
               loading={saveMut.isPending && saveMut.variables === 'exit'}
               disabled={saveMut.isPending}
               onClick={() => handleTriggerSave('exit')}
-              className="h-auto w-full rounded-xl px-5 py-2.5 font-semibold shadow-sm sm:w-auto"
+              className="h-auto rounded-lg px-3 py-2 font-semibold shadow-sm sm:w-auto"
             >
               <Save className="h-4 w-4" aria-hidden="true" />
               {isEditMode ? 'Cập nhật câu hỏi' : 'Lưu câu hỏi'}

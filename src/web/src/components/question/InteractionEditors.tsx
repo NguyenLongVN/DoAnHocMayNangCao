@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   ArrowDown,
   ArrowLeftRight,
@@ -392,8 +392,6 @@ export function FillBlankEditor({
   showAddButton = true,
 }: FillBlankEditorProps) {
   const blanks = value.blanks ?? [];
-  const [chipInputs, setChipInputs] = useState<Record<string, string>>({});
-
   const addBlank = () => {
     const nextIdx = blanks.reduce((max, b) => Math.max(max, b.index), 0) + 1;
     const token = `{{${nextIdx}}}`;
@@ -405,20 +403,6 @@ export function FillBlankEditor({
     };
     onChange({ blanks: [...blanks, newBlank] });
     onInsertPlaceholder?.(token);
-  };
-
-  const commitChip = (blankId: string) => {
-    const raw = (chipInputs[blankId] ?? '').trim();
-    if (!raw) return;
-    onChange({
-      blanks: blanks.map((b) => {
-        if (b.id !== blankId) return b;
-        const cleaned = b.acceptedAnswers.filter((a) => a.trim().length > 0);
-        if (cleaned.includes(raw)) return b;
-        return { ...b, acceptedAnswers: [...cleaned, raw] };
-      }),
-    });
-    setChipInputs((prev) => ({ ...prev, [blankId]: '' }));
   };
 
   return (
@@ -442,7 +426,10 @@ export function FillBlankEditor({
 
       <div className="space-y-2.5">
         {blanks.map((blank) => {
-          const nonEmptyChips = blank.acceptedAnswers.filter((a) => a.trim().length > 0);
+          const answers = blank.acceptedAnswers.length ? blank.acceptedAnswers : [''];
+          const updateAnswers = (acceptedAnswers: string[]) => onChange({
+            blanks: blanks.map((b) => b.id === blank.id ? { ...b, acceptedAnswers } : b),
+          });
           return (
             <div
               key={blank.id}
@@ -485,75 +472,36 @@ export function FillBlankEditor({
                 )}
               </div>
 
-              {nonEmptyChips.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {nonEmptyChips.map((chip, cIdx) => (
-                    <span
-                      key={`${chip}-${cIdx}`}
-                      className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"
-                    >
-                      <span>{chip}</span>
-                      {!disabled && (
-                        <button
-                          type="button"
-                          aria-label={`Xóa đáp án ${chip}`}
-                          onClick={() =>
-                            onChange({
-                              blanks: blanks.map((b) => {
-                                if (b.id !== blank.id) return b;
-                                const remaining = b.acceptedAnswers.filter((_, idx) => idx !== cIdx);
-                                return { ...b, acceptedAnswers: remaining.length > 0 ? remaining : [''] };
-                              }),
-                            })
-                          }
-                          className="rounded-full p-0.5 text-emerald-600 hover:bg-emerald-100"
-                        >
-                          <X className="h-3 w-3" aria-hidden="true" />
-                        </button>
-                      )}
-                    </span>
-                  ))}
+              {answers.map((answer, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    disabled={disabled}
+                    aria-label={`Đáp án ô #${blank.index} ${idPrefix}${index ? ' · biến thể ' + index : ''}`}
+                    value={answer}
+                    onChange={(event) => updateAnswers(answers.map((a, i) => i === index ? event.target.value : a))}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.preventDefault();
+                    }}
+                    placeholder="Nhập đáp án được chấp nhận…"
+                    className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 px-3 text-sm"
+                  />
+                  {!disabled && answers.length > 1 && (
+                    <button type="button" aria-label={`Xóa đáp án ${index + 1}`}
+                      className="p-2 text-slate-500 hover:text-rose-600"
+                      onClick={() => updateAnswers(answers.filter((_, i) => i !== index))}>
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
+              ))}
+              {!disabled && (
+                <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 disabled:opacity-50"
+                  disabled={answers.some((answer) => !answer.trim())}
+                  onClick={() => updateAnswers([...answers, ''])}>
+                  <Plus className="h-4 w-4" aria-hidden="true" /> Thêm biến thể
+                </button>
               )}
-
-              <div className="flex min-w-0 items-center gap-2">
-                <input
-                  type="text"
-                  disabled={disabled}
-                  aria-label={`Đáp án ô #${blank.index} ${idPrefix}`}
-                  value={chipInputs[blank.id] ?? (nonEmptyChips.length === 0 ? blank.acceptedAnswers[0] ?? '' : '')}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (nonEmptyChips.length === 0) {
-                      onChange({
-                        blanks: blanks.map((b) =>
-                          b.id === blank.id ? { ...b, acceptedAnswers: [val] } : b,
-                        ),
-                      });
-                    } else {
-                      setChipInputs((prev) => ({ ...prev, [blank.id]: val }));
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      commitChip(blank.id);
-                    }
-                  }}
-                  placeholder={`Nhập đáp án đúng cho {{${blank.index}}} rồi nhấn Enter hoặc + Thêm…`}
-                  className="h-9 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50/40 px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
-                />
-                {!disabled && nonEmptyChips.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => commitChip(blank.id)}
-                    className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    Thêm biến thể
-                  </button>
-                )}
-              </div>
             </div>
           );
         })}
