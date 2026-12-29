@@ -39,7 +39,7 @@ public sealed class ClassroomClassConfiguration : IEntityTypeConfiguration<Class
 
         builder.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(x => x.JoinCode).HasMaxLength(16).IsRequired();
-        builder.Property(x => x.JoinCodeExpiresAt).HasColumnType("timestamptz").IsRequired();
+        builder.Property(x => x.JoinCodeExpiresAt).HasColumnType("timestamptz").IsRequired(false);
         builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Status).HasMaxLength(20).HasDefaultValue("ACTIVE").IsRequired();
         builder.Property(x => x.Settings)
