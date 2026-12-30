@@ -19,6 +19,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
+import { useBackNavigation } from '../lib/navigation';
 import { formatStatusLabel } from '../lib/displayLabels';
 import { formatDateTimeVi, formatPercent } from '../lib/pkce';
 import { useToastStore } from '../stores/toastStore';
@@ -74,6 +75,7 @@ interface PracticeResponse {
 
 export function StudentLearningPathPage() {
   const { classId = '' } = useParams();
+  const backNav = useBackNavigation(classId ? `/classes/${classId}` : '/classes');
   const location = useLocation();
   const navigate = useNavigate();
   const pushToast = useToastStore((s) => s.push);
@@ -216,7 +218,8 @@ export function StudentLearningPathPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link
-            to={`/classes/${classId}`}
+            to={backNav.to}
+            onClick={backNav.onClick}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1D4ED8] hover:underline"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
