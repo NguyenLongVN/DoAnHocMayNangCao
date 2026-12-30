@@ -1,10 +1,11 @@
 import { formatVietnamDate, formatVietnamTime as formatTimeHm, vietnamDateKey } from '../lib/vietnamTime';
 import { QueryError } from '../components/ui/QueryError';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -88,6 +89,45 @@ function getEventCardStyle(ev: StudentScheduleEventDto): {
   };
 }
 
+type ScheduleSessionKey = 'MORNING' | 'AFTERNOON' | 'EVENING' | 'UNKNOWN';
+
+const SCHEDULE_SESSIONS: Array<{
+  key: Exclude<ScheduleSessionKey, 'UNKNOWN'>;
+  label: string;
+  timeHint: string;
+  thClass: string;
+}> = [
+  {
+    key: 'MORNING',
+    label: 'Sáng',
+    timeHint: '05:00 – 11:59',
+    thClass: 'bg-[#FEFCE8] text-[#A16207]',
+  },
+  {
+    key: 'AFTERNOON',
+    label: 'Chiều',
+    timeHint: '12:00 – 17:59',
+    thClass: 'bg-[#EFF6FF] text-[#1D4ED8]',
+  },
+  {
+    key: 'EVENING',
+    label: 'Tối',
+    timeHint: '18:00 – 04:59',
+    thClass: 'bg-[#F5F3FF] text-[#6D28D9]',
+  },
+];
+
+function getScheduleSession(isoOrDate: string | Date): ScheduleSessionKey {
+  const hm = formatTimeHm(isoOrDate);
+  const match = /^(\d{1,2}):(\d{2})$/.exec(hm.trim());
+  if (!match) return 'UNKNOWN';
+  const hour = Number(match[1]);
+  if (!Number.isFinite(hour) || hour < 0 || hour > 23) return 'UNKNOWN';
+  if (hour >= 5 && hour <= 11) return 'MORNING';
+  if (hour >= 12 && hour <= 17) return 'AFTERNOON';
+  return 'EVENING';
+}
+
 function eventTime(ev: StudentScheduleEventDto) {
   return ev.eventType === 'QUIZ_WINDOW' ? ev.endAt ?? ev.dueAt ?? ev.startAt : ev.dueAt ?? ev.startAt;
 }
@@ -142,6 +182,11 @@ export function StudentSchedulePage() {
     return () => media.removeEventListener?.('change', update);
   }, []);
   const [weekOffset, setWeekOffset] = useState(0);
+  const [weekPickerOpen, setWeekPickerOpen] = useState(false);
+  const [pickerYear, setPickerYear] = useState(() => Number(vietnamDateKey(new Date()).slice(0, 4)));
+  const [pickerMonth, setPickerMonth] = useState(() => Number(vietnamDateKey(new Date()).slice(5, 7)) - 1);
+  const [selectedDayKey, setSelectedDayKey] = useState(() => vietnamDateKey(new Date()));
+  const weekPickerRef = useRef<HTMLDivElement>(null);
   const [subjectId, setSubjectId] = useState('');
   const [classId, setClassId] = useState('');
   const [eventTypeFilter, setEventTypeFilter] = useState('');
@@ -149,10 +194,75 @@ export function StudentSchedulePage() {
   const [knownSubjects, setKnownSubjects] = useState<Array<{ subjectId: string; subjectName: string }>>([]);
   const [knownClasses, setKnownClasses] = useState<Array<{ classId: string; className: string; subjectId: string }>>([]);
 
-  const weekStart = useMemo(() => {
-    const baseMonday = startOfMonday(new Date());
-    return addDays(baseMonday, weekOffset * 7);
-  }, [weekOffset]);
+  const baseMonday = useMemo(() => startOfMonday(new Date()), []);
+  const weekStart = useMemo(() => addDays(baseMonday, weekOffset * 7), [baseMonday, weekOffset]);
+
+  useEffect(() => {
+    if (!weekPickerOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (weekPickerRef.current && !weekPickerRef.current.contains(e.target as Node)) {
+        setWeekPickerOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setWeekPickerOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [weekPickerOpen]);
+
+  const pickerCalendarDays = useMemo(() => {
+    const firstOfMonth = new Date(
+      `${pickerYear}-${String(pickerMonth + 1).padStart(2, '0')}-01T00:00:00+07:00`,
+    );
+    const gridStart = startOfMonday(firstOfMonth);
+    return Array.from({ length: 42 }, (_, i) => {
+      const date = addDays(gridStart, i);
+      const key = vietnamDateKey(date);
+      const y = Number(key.slice(0, 4));
+      const m = Number(key.slice(5, 7)) - 1;
+      const d = Number(key.slice(8, 10));
+      return {
+        date,
+        key,
+        dayNum: d,
+        isCurrentMonth: y === pickerYear && m === pickerMonth,
+        colIndex: i % 7,
+      };
+    });
+  }, [pickerYear, pickerMonth]);
+
+  const pickerYearOptions = useMemo(() => {
+    const baseYear = Number(vietnamDateKey(new Date()).slice(0, 4));
+    const minY = Math.min(baseYear - 4, pickerYear - 2);
+    const maxY = Math.max(baseYear + 4, pickerYear + 2);
+    return Array.from({ length: maxY - minY + 1 }, (_, i) => minY + i);
+  }, [pickerYear]);
+
+  const shiftPickerMonth = (delta: number) => {
+    const next = new Date(Date.UTC(pickerYear, pickerMonth + delta, 1));
+    setPickerYear(next.getUTCFullYear());
+    setPickerMonth(next.getUTCMonth());
+  };
+
+  const handleSelectCalendarDate = (date: Date, dateKey: string) => {
+    const targetMonday = startOfMonday(date);
+    const diffWeeks = Math.round((targetMonday.getTime() - baseMonday.getTime()) / (7 * dayMs));
+    setWeekOffset(diffWeeks);
+    setSelectedDayKey(dateKey);
+    setWeekPickerOpen(false);
+  };
+
+  const openWeekPicker = () => {
+    const anchorKey = vietnamDateKey(weekStart);
+    setPickerYear(Number(anchorKey.slice(0, 4)));
+    setPickerMonth(Number(anchorKey.slice(5, 7)) - 1);
+    setWeekPickerOpen((prev) => !prev);
+  };
 
   const queryEnd = useMemo(() => addDays(weekStart, 14), [weekStart]);
   const weekDays = useMemo(
@@ -374,9 +484,154 @@ export function StudentSchedulePage() {
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
-        <span className="text-sm font-semibold text-[#0F172A]">
-          Tuần {formatDayShort(weekDays[0])} – {formatDayShort(weekDays[6])}
-        </span>
+        <div ref={weekPickerRef} className="relative">
+          <button
+            type="button"
+            aria-expanded={weekPickerOpen}
+            aria-haspopup="dialog"
+            aria-label="Chọn tuần"
+            onClick={openWeekPicker}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-transparent px-2.5 py-1.5 text-sm font-semibold text-[#0F172A] transition-colors hover:border-[#CBD5E1] hover:bg-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+          >
+            <span>
+              Tuần {formatDayShort(weekDays[0])} – {formatDayShort(weekDays[6])}
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 text-[#64748B] transition-transform duration-150 ${weekPickerOpen ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {weekPickerOpen && (
+            <div
+              role="dialog"
+              aria-label="Lịch chọn tuần"
+              className="absolute right-0 z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-xl sm:w-80"
+            >
+              {/* Month & Year Header */}
+              <div className="flex items-center justify-between gap-1.5 pb-3">
+                <button
+                  type="button"
+                  aria-label="Tháng trước"
+                  onClick={() => shiftPickerMonth(-1)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#475569] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                </button>
+
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Chọn tháng"
+                    value={pickerMonth}
+                    onChange={(e) => setPickerMonth(Number(e.target.value))}
+                    className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2 text-xs font-semibold text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                  >
+                    {Array.from({ length: 12 }, (_, m) => (
+                      <option key={m} value={m}>
+                        Tháng {m + 1}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Chọn năm"
+                    value={pickerYear}
+                    onChange={(e) => setPickerYear(Number(e.target.value))}
+                    className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2 text-xs font-semibold text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                  >
+                    {pickerYearOptions.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  aria-label="Tháng sau"
+                  onClick={() => shiftPickerMonth(1)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#475569] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                >
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Weekday Labels (Mon -> Sun) */}
+              <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-[#64748B]">
+                {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((lbl) => (
+                  <div key={lbl} className="py-1">
+                    {lbl}
+                  </div>
+                ))}
+              </div>
+
+              {/* 6-week Calendar Grid */}
+              <div className="mt-1 grid grid-cols-7 gap-y-0.5">
+                {pickerCalendarDays.map((cell) => {
+                  const activeStartKey = vietnamDateKey(weekDays[0]);
+                  const activeEndKey = vietnamDateKey(weekDays[6]);
+                  const inSelectedWeek = cell.key >= activeStartKey && cell.key <= activeEndKey;
+                  const isToday = cell.key === todayKey;
+                  const isSelectedDay = inSelectedWeek && cell.key === selectedDayKey;
+
+                  const weekBandClass = inSelectedWeek
+                    ? `bg-[#EFF6FF] ${cell.colIndex === 0 ? 'rounded-l-lg' : ''} ${
+                        cell.colIndex === 6 ? 'rounded-r-lg' : ''
+                      }`
+                    : '';
+
+                  return (
+                    <div key={cell.key} className={`flex items-center justify-center py-0.5 ${weekBandClass}`}>
+                      <button
+                        type="button"
+                        aria-label={formatVietnamDate(cell.date)}
+                        aria-pressed={isSelectedDay}
+                        onClick={() => handleSelectCalendarDate(cell.date, cell.key)}
+                        className={`relative flex h-8 w-8 items-center justify-center rounded-lg text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                          isSelectedDay
+                            ? 'bg-[#1D4ED8] font-bold text-white shadow-xs'
+                            : isToday
+                              ? 'border border-[#1D4ED8] font-bold text-[#1D4ED8] hover:bg-[#DBEAFE]'
+                              : inSelectedWeek
+                                ? 'font-semibold text-[#1E40AF] hover:bg-[#DBEAFE]'
+                                : cell.isCurrentMonth
+                                  ? 'font-medium text-[#0F172A] hover:bg-[#F1F5F9]'
+                                  : 'text-[#94A3B8] hover:bg-[#F8FAFC]'
+                        }`}
+                      >
+                        {cell.dayNum}
+                        {isToday && !isSelectedDay && (
+                          <span
+                            className="absolute bottom-1 h-1 w-1 rounded-full bg-[#1D4ED8]"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Footer */}
+              <div className="mt-3 flex items-center justify-between border-t border-[#E2E8F0] pt-2.5 text-xs">
+                <span className="text-[#64748B]">
+                  {formatVietnamDate(weekDays[0])} – {formatVietnamDate(weekDays[6])}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWeekOffset(0);
+                    setSelectedDayKey(todayKey);
+                    setWeekPickerOpen(false);
+                  }}
+                  className="rounded-lg bg-[#EFF6FF] px-2.5 py-1 font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
+                >
+                  Hôm nay
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {scheduleQuery.isError ? (
@@ -401,72 +656,166 @@ export function StudentSchedulePage() {
           )}
         />
       ) : viewMode === 'week' ? (
-        <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-7">
-          {weekDays.map((day, idx) => {
+        (() => {
+          const dayModels = weekDays.map((day, idx) => {
             const key = vietnamDateKey(day);
             const isToday = key === todayKey;
-            const dayEvents = eventsByDay.get(key) ?? [];
+            const dayEvents = [...(eventsByDay.get(key) ?? [])].sort(
+              (a, b) => Date.parse(eventTime(a)) - Date.parse(eventTime(b)),
+            );
+            const bySession: Record<ScheduleSessionKey, StudentScheduleEventDto[]> = {
+              MORNING: [],
+              AFTERNOON: [],
+              EVENING: [],
+              UNKNOWN: [],
+            };
+            for (const ev of dayEvents) {
+              bySession[getScheduleSession(eventTime(ev))].push(ev);
+            }
+            return { day, idx, key, isToday, bySession };
+          });
 
+          const hasUnknownTime = dayModels.some((d) => d.bySession.UNKNOWN.length > 0);
+
+          const renderEventCard = (ev: StudentScheduleEventDto) => {
+            const style = getEventCardStyle(ev);
             return (
               <div
-                key={key}
-                className={`flex min-w-0 xl:min-h-[220px] flex-col rounded-xl border p-3 xl:p-2 break-words ${
-                  isToday ? 'border-[#1D4ED8] bg-[#EFF6FF]/40' : 'border-[#E2E8F0] bg-white'
-                }`}
+                key={ev.id}
+                className={`rounded-lg border p-2 text-xs space-y-1 shadow-2xs ${style.card}`}
               >
-                <div className="mb-2.5 flex items-center justify-between border-b border-[#E2E8F0] pb-2">
-                  <span className={`text-xs font-bold ${isToday ? 'text-[#1D4ED8]' : 'text-[#0F172A]'}`}>
-                    {WEEKDAY_NAMES[idx]}
-                  </span>
-                  <span className="font-mono-num text-xs text-[#64748B]">
-                    {formatDayShort(day)}
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <Badge tone={style.badgeTone}>
+                    {formatScheduleEventTypeLabel(ev.eventType)}
+                  </Badge>
+                  <span className="font-mono-num text-[11px] text-[#475569]">
+                    {formatTimeHm(eventTime(ev))}
                   </span>
                 </div>
-
-                {dayEvents.length === 0 ? (
-                  <p className="text-xs text-slate-500">Không có lịch</p>
-                ) : (
-                  <div className="space-y-2">
-                    {dayEvents.map((ev) => {
-                      const style = getEventCardStyle(ev);
-                      return (
-                        <div
-                          key={ev.id}
-                          className={`rounded-lg border p-3 xl:p-2 text-xs space-y-1.5 ${style.card}`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-1">
-                            <Badge tone={style.badgeTone}>
-                              {formatScheduleEventTypeLabel(ev.eventType)}
-                            </Badge>
-                            <span className="font-mono-num text-[11px] text-[#475569]">
-                              {formatTimeHm(eventTime(ev))}
-                            </span>
-                          </div>
-                          <ScheduleKind ev={ev} />
-                          <p className="font-semibold text-[#0F172A] leading-snug">{ev.title}</p>
-                          <p className="text-[11px] text-[#475569]">
-                            {ev.subjectName} • {ev.className}
-                          </p>
-                          <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
-                            <Badge tone={getStatusBadgeTone(ev.status)}>
-                              {ev.status === 'IN_PROGRESS' ? 'Đang làm dở' : formatStatusLabel(ev.status)}
-                            </Badge>
-                            <Link
-                              to={ev.actionUrl}
-                              className="font-semibold text-[#1D4ED8] hover:underline"
-                            >
-                              {getActionLabel(ev)}
-                            </Link>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                <ScheduleKind ev={ev} />
+                <p className="font-semibold text-[#0F172A] leading-snug">{ev.title}</p>
+                <p className="text-[11px] text-[#475569]">
+                  {ev.subjectName} • {ev.className}
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
+                  <Badge tone={getStatusBadgeTone(ev.status)}>
+                    {ev.status === 'IN_PROGRESS' ? 'Đang làm dở' : formatStatusLabel(ev.status)}
+                  </Badge>
+                  <Link
+                    to={ev.actionUrl}
+                    className="font-semibold text-[#1D4ED8] hover:underline"
+                  >
+                    {getActionLabel(ev)}
+                  </Link>
+                </div>
               </div>
             );
-          })}
-        </div>
+          };
+
+          return (
+            <div className="overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white shadow-xs">
+              <table className="w-full min-w-[920px] table-fixed border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC]">
+                    <th
+                      scope="col"
+                      className="w-24 border-r border-[#E2E8F0] px-2 py-3 text-center text-xs font-bold text-[#475569]"
+                    >
+                      Buổi
+                    </th>
+                    {dayModels.map(({ day, idx, key, isToday }) => (
+                      <th
+                        key={key}
+                        scope="col"
+                        className={`border-r border-[#E2E8F0] last:border-r-0 px-2 py-2.5 text-center ${
+                          isToday ? 'bg-[#EFF6FF]' : ''
+                        }`}
+                      >
+                        <div className={`text-xs font-bold ${isToday ? 'text-[#1D4ED8]' : 'text-[#0F172A]'}`}>
+                          {WEEKDAY_NAMES[idx]}
+                        </div>
+                        <div
+                          className={`mt-0.5 font-mono-num text-[11px] ${
+                            isToday ? 'font-semibold text-[#1D4ED8]' : 'text-[#64748B]'
+                          }`}
+                        >
+                          {formatDayShort(day)}
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {hasUnknownTime && (
+                    <tr className="border-b border-[#E2E8F0] align-top">
+                      <th
+                        scope="row"
+                        className="border-r border-[#E2E8F0] bg-[#F8FAFC] px-2 py-3 text-center align-middle text-[11px] font-bold text-[#475569]"
+                      >
+                        Cả ngày
+                      </th>
+                      {dayModels.map(({ key, isToday, bySession }) => (
+                        <td
+                          key={`${key}-UNKNOWN`}
+                          data-testid={`day-${key}-UNKNOWN`}
+                          className={`border-r border-[#E2E8F0] last:border-r-0 p-2 align-top ${
+                            isToday ? 'bg-[#EFF6FF]/25' : 'bg-white'
+                          }`}
+                        >
+                          {bySession.UNKNOWN.length === 0 ? (
+                            <span className="block py-2 text-center text-xs text-slate-300">—</span>
+                          ) : (
+                            <div className="space-y-2">{bySession.UNKNOWN.map(renderEventCard)}</div>
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  )}
+
+                  {SCHEDULE_SESSIONS.map((session, sIdx) => (
+                    <tr
+                      key={session.key}
+                      className={`${sIdx < SCHEDULE_SESSIONS.length - 1 ? 'border-b border-[#E2E8F0]' : ''} align-top`}
+                    >
+                      <th
+                        scope="row"
+                        className={`border-r border-[#E2E8F0] px-2 py-4 text-center align-middle ${session.thClass}`}
+                      >
+                        <div className="text-xs font-bold">{session.label}</div>
+                        <div className="mt-0.5 font-mono-num text-[10px] font-medium opacity-80">
+                          {session.timeHint}
+                        </div>
+                      </th>
+                      {dayModels.map(({ key, isToday, bySession }) => {
+                        const cellEvents = bySession[session.key];
+                        return (
+                          <td
+                            key={`${key}-${session.key}`}
+                            data-testid={`day-${key}-${session.key}`}
+                            className={`border-r border-[#E2E8F0] last:border-r-0 p-2 align-top ${
+                              isToday ? 'bg-[#EFF6FF]/25' : 'bg-white'
+                            }`}
+                          >
+                            {cellEvents.length === 0 ? (
+                              <span
+                                aria-label="Không có lịch"
+                                className="block py-6 text-center text-xs text-slate-300"
+                              >
+                                —
+                              </span>
+                            ) : (
+                              <div className="space-y-2">{cellEvents.map(renderEventCard)}</div>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()
       ) : (
         <div className="space-y-6">
           {agendaBuckets.map((bucket) => (
