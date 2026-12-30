@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
+import { useBackNavigation } from '../lib/navigation';
 import { formatQuestionTypeLabel } from '../lib/displayLabels';
 import {
   getRichContentSummary,
@@ -491,12 +492,14 @@ export function QuestionEditorPage() {
     saveMut.mutate(mode);
   };
 
+  const backNav = useBackNavigation('/question-bank');
+
   const handleBack = () => {
     if (isDirty && !saveMut.isPending) {
       setLeaveConfirmOpen(true);
       return;
     }
-    navigate('/question-bank');
+    backNav.goBack();
   };
 
   const handleSelectInteractionType = (nextType: InteractionType) => {
@@ -622,7 +625,7 @@ export function QuestionEditorPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => navigate('/question-bank')}>
+          <Button variant="secondary" onClick={backNav.goBack}>
             Quay lại danh sách
           </Button>
           <Button variant="soft" onClick={() => void questionQuery.refetch()}>
@@ -1519,7 +1522,7 @@ export function QuestionEditorPage() {
         onClose={() => setLeaveConfirmOpen(false)}
         onConfirm={() => {
           setLeaveConfirmOpen(false);
-          navigate('/question-bank');
+          backNav.goBack();
         }}
       />
     </div>

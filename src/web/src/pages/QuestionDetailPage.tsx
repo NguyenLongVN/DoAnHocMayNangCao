@@ -11,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
+import { useBackNavigation } from '../lib/navigation';
 import { formatVietnamDateTime } from '../lib/vietnamTime';
 import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
@@ -61,6 +62,10 @@ export function QuestionDetailPage() {
     },
   });
 
+  const backNav = useBackNavigation('/question-bank', {
+    disallowPreviousPatterns: [/^\/question-bank\/new$/, /^\/question-bank\/[^/]+(\/edit)?$/],
+  });
+
   if (detailQuery.isLoading) {
     return (
       <div className="mx-auto min-w-0 max-w-5xl space-y-5 pb-12">
@@ -88,7 +93,7 @@ export function QuestionDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => navigate('/question-bank')}>
+          <Button variant="secondary" onClick={backNav.goBack}>
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Quay lại Ngân hàng câu hỏi
           </Button>
@@ -123,7 +128,7 @@ export function QuestionDetailPage() {
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
-              onClick={() => navigate('/question-bank')}
+              onClick={backNav.goBack}
               aria-label="Quay lại Ngân hàng câu hỏi"
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
@@ -140,7 +145,7 @@ export function QuestionDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" className="hidden lg:inline-flex" variant="secondary" onClick={() => navigate('/question-bank')}>
+            <Button size="sm" className="hidden lg:inline-flex" variant="secondary" onClick={backNav.goBack}>
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               Quay lại Ngân hàng câu hỏi
             </Button>

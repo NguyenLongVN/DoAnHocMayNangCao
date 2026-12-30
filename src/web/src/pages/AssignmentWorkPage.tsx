@@ -6,6 +6,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CheckCircle2, Download, FileText, Save, Send, Upload, X } from 'lucide-react';
 import { API_BASE_URL, apiFetch, isApiError } from '../lib/api-client';
+import { useBackNavigation } from '../lib/navigation';
 import { formatQuestionTypeLabel, formatStatusLabel } from '../lib/displayLabels';
 import { formatDateTimeVi } from '../lib/pkce';
 import { parseRichContent, serializeRichContent } from '../lib/richContent';
@@ -368,6 +369,17 @@ export function AssignmentWorkPage() {
     }
   };
 
+  const backFallback = workQuery.data?.assignment
+    ? `/classes/${workQuery.data.assignment.classId}?tab=${
+        (workQuery.data.assignment.assignmentType
+          ? workQuery.data.assignment.assignmentType === 'HOMEWORK'
+          : (workQuery.data.questions?.length ?? 0) === 0)
+          ? 'assignments'
+          : 'quizzes'
+      }`
+    : '/classes';
+  const backNav = useBackNavigation(backFallback);
+
   if (workQuery.isLoading) {
     return (
       <div className="mx-auto max-w-4xl space-y-4">
@@ -455,7 +467,8 @@ export function AssignmentWorkPage() {
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          to={`/classes/${assignment.classId}?tab=${!isHomework ? 'quizzes' : 'assignments'}`}
+          to={backNav.to}
+          onClick={backNav.onClick}
           className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm font-medium text-[#334155] hover:bg-[#F8FAFC]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -601,7 +614,8 @@ export function AssignmentWorkPage() {
           )}
           <div>
             <Link
-              to={`/classes/${assignment.classId}?tab=quizzes`}
+              to={backNav.to}
+              onClick={backNav.onClick}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-2 text-sm font-medium text-white hover:bg-[#1E40AF]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />

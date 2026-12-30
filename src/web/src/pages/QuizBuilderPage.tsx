@@ -21,6 +21,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiFetch, isApiError, type Schemas } from '../lib/api-client';
+import { useBackNavigation } from '../lib/navigation';
 import { formatUserFriendlyError, formatQuestionTypeLabel, formatStatusLabel } from '../lib/displayLabels';
 import { formatDateTimeVi, formatScore } from '../lib/pkce';
 import { useAuthStore } from '../stores/authStore';
@@ -238,6 +239,10 @@ export function QuizBuilderPage() {
     searchParams.get('classId') ||
     previewQuery.data?.quiz.classId ||
     '';
+
+  const backNav = useBackNavigation(
+    effectiveClassId ? `/classes/${effectiveClassId}?tab=quizzes` : '/classes',
+  );
 
   const classQuery = useQuery({
     queryKey: ['class', effectiveClassId],
@@ -995,7 +1000,8 @@ export function QuizBuilderPage() {
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-3">
             <Link
-              to={effectiveClassId ? `/classes/${effectiveClassId}?tab=quizzes` : '/classes'}
+              to={backNav.to}
+              onClick={backNav.onClick}
               aria-label="Quay lại lớp học"
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-indigo-600"
             >

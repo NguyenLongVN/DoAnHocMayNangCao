@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, CheckCircle2, Clock, EyeOff, XCircle } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
+import { useBackNavigation } from '../lib/navigation';
 import { formatStatusLabel, formatQuestionTypeLabel } from '../lib/displayLabels';
 import { formatDateTimeVi, formatScore } from '../lib/pkce';
 import { Badge, EmptyState, Skeleton } from '../components/ui/Primitives';
@@ -84,6 +85,11 @@ export function AttemptResultPage() {
     queryFn: () => apiFetch<AttemptResultDto>(`/api/v1/attempts/${attemptId}/result`),
   });
 
+  const resultClassId = resultQuery.data?.classId;
+  const backNav = useBackNavigation(
+    resultClassId ? `/classes/${resultClassId}?tab=quizzes` : '/classes',
+  );
+
   if (resultQuery.isLoading) {
     return (
       <div className="space-y-4">
@@ -110,7 +116,8 @@ export function AttemptResultPage() {
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          to="/classes"
+          to={backNav.to}
+          onClick={backNav.onClick}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1D4ED8] hover:underline"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
