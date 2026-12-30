@@ -11,6 +11,7 @@ import {
   Send,
 } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
+import { useBackNavigation } from '../lib/navigation';
 import { formatStatusLabel } from '../lib/displayLabels';
 import { formatDateTimeVi } from '../lib/pkce';
 import {
@@ -86,6 +87,10 @@ export function SimpleAssignmentEditorPage() {
     searchParams.get('classId') ||
     detailQuery.data?.assignment.classId ||
     '';
+
+  const backNav = useBackNavigation(
+    effectiveClassId ? `/classes/${effectiveClassId}?tab=assignments` : '/classes',
+  );
 
   const classQuery = useQuery({
     queryKey: ['class', effectiveClassId],
@@ -266,7 +271,8 @@ export function SimpleAssignmentEditorPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center">
           <Link
-            to={effectiveClassId ? `/classes/${effectiveClassId}?tab=assignments` : '/classes'}
+            to={backNav.to}
+            onClick={backNav.onClick}
             className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-indigo-700 hover:underline"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />

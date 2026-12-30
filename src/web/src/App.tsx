@@ -5,6 +5,7 @@ import { refreshAccessToken } from './lib/api-client';
 import { useAuthStore } from './stores/authStore';
 import { Skeleton } from './components/ui/Primitives';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { RouteHistoryTracker } from './lib/navigation';
 import { ToastContainer } from './components/ui/ToastContainer';
 import { AppShell } from './components/layout/AppShell';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
@@ -198,6 +199,7 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <RouteHistoryTracker />
         <SessionBootstrap />
         <ErrorBoundary>
           <Routes>

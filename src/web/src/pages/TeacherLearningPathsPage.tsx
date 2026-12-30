@@ -18,6 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
+import { useBackNavigation } from '../lib/navigation';
 import { formatStatusLabel } from '../lib/displayLabels';
 import { formatDateTimeVi } from '../lib/pkce';
 import { useToastStore } from '../stores/toastStore';
@@ -62,6 +63,7 @@ interface EditItemDraft {
 
 export function TeacherLearningPathsPage() {
   const { classId = '' } = useParams();
+  const backNav = useBackNavigation(classId ? `/classes/${classId}` : '/classes');
   const pushToast = useToastStore((s) => s.push);
   const qc = useQueryClient();
 
@@ -208,7 +210,8 @@ export function TeacherLearningPathsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link
-            to={`/classes/${classId}`}
+            to={backNav.to}
+            onClick={backNav.onClick}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1D4ED8] hover:underline"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
