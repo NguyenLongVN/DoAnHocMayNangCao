@@ -23,6 +23,8 @@ import { NotificationBell } from './NotificationBell';
 export interface ClassItemDto {
   id: string;
   subjectId: string;
+  subjectName?: string | null;
+  subjectCode?: string | null;
   ownerTeacherId: string;
   joinCode: string;
   joinCodeExpiresAt?: string | null;
@@ -88,8 +90,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const queryClient = useQueryClient();
   const handleLogout = async () => {
-    try { await logout(); } finally { queryClient.clear(); }
-    navigate('/login', { replace: true });
+    try {
+      await logout();
+    } catch {
+      // Session is cleared in logout()'s finally block; always return to LandingPage.
+    } finally {
+      queryClient.clear();
+      navigate('/', { replace: true });
+    }
   };
 
   const renderNavContent = (compact: boolean) => (
