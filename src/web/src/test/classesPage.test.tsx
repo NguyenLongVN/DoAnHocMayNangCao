@@ -99,7 +99,7 @@ describe('ClassesPage STUDENT vs TEACHER view', () => {
   });
 });
 
-it('lets a new teacher request approval when creating the first class', async () => {
+it('lets a new teacher request approval when creating the first class with free-text subject input', async () => {
   vi.restoreAllMocks();
   useAuthStore.setState({ user: { id: 'new', fullName: 'An', email: 'an@example.org', sysRole: 'TEACHER', status: 'ACTIVE' } });
   const request = vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (path, init) => {
@@ -108,15 +108,56 @@ it('lets a new teacher request approval when creating the first class', async ()
   });
   renderClassesPage();
   fireEvent.click(screen.getByRole('button', { name: /Tạo lớp mới/ }));
-  await screen.findByRole('option', { name: /Tin học/ });
+  const subjectInput = screen.getByLabelText('Môn học');
+  expect(subjectInput.tagName).toBe('INPUT');
+  expect(subjectInput).toHaveAttribute('type', 'text');
+  fireEvent.change(subjectInput, { target: { value: 'Tin học' } });
   const approval = screen.getByLabelText(/Yêu cầu duyệt thành viên/);
   expect(approval).not.toBeChecked();
   fireEvent.click(approval);
   fireEvent.change(screen.getByLabelText('Tên lớp học'), { target: { value: 'Tin học' } });
   fireEvent.click(screen.getByRole('button', { name: 'Tạo lớp' }));
   await waitFor(() => expect(request).toHaveBeenCalledWith('/api/v1/classes', expect.objectContaining({
-    method: 'POST', body: expect.stringContaining('"requireApproval":true'),
+    method: 'POST',
+    body: expect.stringContaining('"subjectName":"Tin học"'),
   })));
+  expect(request).toHaveBeenCalledWith('/api/v1/classes', expect.objectContaining({
+    body: expect.stringContaining('"requireApproval":true'),
+  }));
+});
+
+it('allows typing any custom subject even when /subjects is empty and validates empty subject inline in Vietnamese', async () => {
+  vi.restoreAllMocks();
+  useAuthStore.setState({ user: { id: 't-custom', fullName: 'Cô Lan', email: 'lan@gmail.com', sysRole: 'TEACHER', status: 'ACTIVE' } });
+  const request = vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (_path, init) => {
+    if (init?.method === 'POST') return makeClass('c-phys', 'Vật lý 12A1', 't-custom');
+    return [];
+  });
+
+  renderClassesPage();
+  fireEvent.click(await screen.findByRole('button', { name: /Tạo lớp mới/ }));
+
+  // Submit empty -> shows Vietnamese inline validation errors without calling POST
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo lớp' }));
+  expect(screen.getByText('Vui lòng nhập tên môn học.')).toBeInTheDocument();
+  expect(screen.getByText('Vui lòng nhập tên lớp học.')).toBeInTheDocument();
+  expect(request).not.toHaveBeenCalledWith('/api/v1/classes', expect.objectContaining({ method: 'POST' }));
+
+  // Type a custom subject not in the list -> clears error and submits subjectName
+  fireEvent.change(screen.getByLabelText('Môn học'), { target: { value: '  Vật lý 12  ' } });
+  expect(screen.queryByText('Vui lòng nhập tên môn học.')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Tên lớp học'), { target: { value: '12A1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo lớp' }));
+
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith(
+      '/api/v1/classes',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"subjectName":"Vật lý 12"'),
+      }),
+    ),
+  );
 });
 
 it('saves manual approval with the current version and preserves other settings', async () => {
@@ -165,7 +206,7 @@ it('shows expired status and disables join code actions when class is ARCHIVED o
   expect(screen.getByText('Mã đã hết hạn (Lớp đã lưu trữ)')).toBeInTheDocument();
 });
 
-describe('30 active classes limit (ARCHIVED excluded)', () => {
+describe('20 active classes limit (ARCHIVED excluded)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     useToastStore.getState().clearToasts();
@@ -177,11 +218,11 @@ describe('30 active classes limit (ARCHIVED excluded)', () => {
     });
   });
 
-  it('shows active/30 excluding ARCHIVED classes and allows creating at 25/30', async () => {
+  it('shows active/20 excluding ARCHIVED classes and allows creating at 15/20', async () => {
     const classes: ClassItemDto[] = [
-      ...Array.from({ length: 25 }, (_, i) => makeClass(`a-${i}`, `Lớp ${i + 1}`, 'teacher-1', 'ACTIVE', 30)),
-      makeClass('arch-1', 'Lớp cũ 1', 'teacher-1', 'ARCHIVED', 30),
-      makeClass('arch-2', 'Lớp cũ 2', 'teacher-1', 'ARCHIVED', 30),
+      ...Array.from({ length: 15 }, (_, i) => makeClass(`a-${i}`, `Lớp ${i + 1}`, 'teacher-1', 'ACTIVE', 20)),
+      makeClass('arch-1', 'Lớp cũ 1', 'teacher-1', 'ARCHIVED', 20),
+      makeClass('arch-2', 'Lớp cũ 2', 'teacher-1', 'ARCHIVED', 20),
     ];
 
     vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (path: string) => {
@@ -192,17 +233,18 @@ describe('30 active classes limit (ARCHIVED excluded)', () => {
 
     renderClassesPage();
 
-    expect(await screen.findByText('Lớp tôi dạy (27)')).toBeInTheDocument();
-    expect(screen.getByText(/Đang dùng/)).toHaveTextContent('Đang dùng 25/30 lớp hoạt động');
+    expect(await screen.findByText('Lớp tôi dạy (17)')).toBeInTheDocument();
+    expect(screen.getByText(/Đang dùng/)).toHaveTextContent('Đang dùng 15/20 lớp hoạt động');
     expect(screen.queryByText(/\/ 5/)).toBeNull();
+    expect(screen.queryByText(/\/ 30/)).toBeNull();
     expect(screen.getByRole('button', { name: /Tạo lớp mới/i })).not.toBeDisabled();
     expect(screen.getByText('Lớp đã lưu trữ')).toBeInTheDocument();
   });
 
-  it('disables Create Class and shows Vietnamese message when reaching 30/30 active classes', async () => {
+  it('disables Create Class and shows Vietnamese message when reaching 20/20 active classes', async () => {
     const classes: ClassItemDto[] = [
-      ...Array.from({ length: 30 }, (_, i) => makeClass(`a-${i}`, `Lớp ${i + 1}`, 'teacher-1', 'ACTIVE', 30)),
-      makeClass('arch-1', 'Lớp cũ 1', 'teacher-1', 'ARCHIVED', 30),
+      ...Array.from({ length: 20 }, (_, i) => makeClass(`a-${i}`, `Lớp ${i + 1}`, 'teacher-1', 'ACTIVE', 20)),
+      makeClass('arch-1', 'Lớp cũ 1', 'teacher-1', 'ARCHIVED', 20),
     ];
 
     vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (path: string) => {
@@ -213,16 +255,16 @@ describe('30 active classes limit (ARCHIVED excluded)', () => {
 
     renderClassesPage();
 
-    expect(await screen.findByText('Lớp tôi dạy (31)')).toBeInTheDocument();
-    expect(screen.getByText(/Đang dùng/)).toHaveTextContent('Đang dùng 30/30 lớp hoạt động');
+    expect(await screen.findByText('Lớp tôi dạy (21)')).toBeInTheDocument();
+    expect(screen.getByText(/Đang dùng/)).toHaveTextContent('Đang dùng 20/20 lớp hoạt động');
     expect(screen.getByRole('button', { name: /Tạo lớp mới/i })).toBeDisabled();
     expect(
-      screen.getByText('Bạn đã đạt giới hạn 30 lớp đang hoạt động. Hãy lưu trữ bớt lớp cũ trước khi tạo lớp mới.'),
+      screen.getByText('Bạn đã đạt giới hạn 20 lớp đang hoạt động. Hãy lưu trữ bớt lớp cũ trước khi tạo lớp mới.'),
     ).toBeInTheDocument();
   });
 
   it('shows clean Vietnamese toast when restore fails with MAX_ACTIVE_CLASSES_REACHED', async () => {
-    const msg = 'Bạn đã đạt giới hạn 30 lớp đang hoạt động. Hãy lưu trữ bớt một lớp trước khi khôi phục.';
+    const msg = 'Bạn đã đạt giới hạn 20 lớp đang hoạt động. Hãy lưu trữ bớt một lớp trước khi khôi phục.';
     vi.spyOn(apiClient, 'apiFetch').mockRejectedValue({
       statusCode: 409,
       errorCode: 'MAX_ACTIVE_CLASSES_REACHED',
@@ -232,7 +274,7 @@ describe('30 active classes limit (ARCHIVED excluded)', () => {
 
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <SettingsTab cls={makeClass('arch-1', 'Toán cũ', 'teacher-1', 'ARCHIVED', 30)} parsedSettings={{}} />
+        <SettingsTab cls={makeClass('arch-1', 'Toán cũ', 'teacher-1', 'ARCHIVED', 20)} parsedSettings={{}} />
       </QueryClientProvider>,
     );
 

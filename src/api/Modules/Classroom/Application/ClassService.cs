@@ -1,5 +1,8 @@
+using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
 using Modules.Classroom.Domain;
@@ -12,8 +15,8 @@ using StackExchange.Redis;
 
 namespace Modules.Classroom.Application;
 
-public sealed record CreateClassRequest(Guid SubjectId, string Name, string? Description, JsonElement? Settings, bool? RequireApproval = null);
-public sealed record UpdateClassRequest(string? Name, string? Description, string? Status, JsonElement? Settings, int RowVersion, bool? RequireApproval = null);
+public sealed record CreateClassRequest(Guid? SubjectId, string Name, string? Description, JsonElement? Settings, bool? RequireApproval = null, string? SubjectName = null);
+public sealed record UpdateClassRequest(string? Name, string? Description, string? Status, JsonElement? Settings, int RowVersion, bool? RequireApproval = null, string? SubjectName = null);
 public sealed record JoinClassRequest(string JoinCode);
 public sealed record UpdateMemberRequest(string Action); // APPROVE | REJECT | REMOVE | LEAVE
 
@@ -35,7 +38,7 @@ internal sealed class ClassService(
     IAuditLogger auditLogger)
 {
     private const string JoinCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // No 0/O/1/I
-    public const int MaxActiveClassesPerTeacher = 30;
+    public const int MaxActiveClassesPerTeacher = 20;
     private const int MaxJoinFailuresPerHour = 10;
 
     public async Task<ClassroomClass> CreateClassAsync(Guid teacherId, string role, CreateClassRequest req, CancellationToken ct)
@@ -43,10 +46,6 @@ internal sealed class ClassService(
         if (role is not ("TEACHER" or "ADMIN")) throw new ForbiddenException();
         if (string.IsNullOrWhiteSpace(req.Name))
             throw new BadRequestException("Class name is required.");
-
-        var subjectExists = await db.Subjects.AnyAsync(s => s.Id == req.SubjectId && s.IsActive, ct);
-        if (!subjectExists)
-            throw new NotFoundException("Subject not found or inactive.");
 
         var defaults = await aiConfig.ReadAsync();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -67,12 +66,14 @@ internal sealed class ClassService(
                 ErrorCode.MaxActiveClassesReached);
         }
 
+        var resolvedSubjectId = await ResolveOrCreateSubjectAsync(req.SubjectId, req.SubjectName, tx, ct);
+
         var settingsJson = NormalizeSettingsJson(req.Settings, ClassroomClass.DefaultSettingsJson, defaults);
 
         var now = DateTimeOffset.UtcNow;
         var cls = new ClassroomClass
         {
-            SubjectId = req.SubjectId,
+            SubjectId = resolvedSubjectId,
             OwnerTeacherId = teacherId,
             JoinCode = await GenerateUniqueJoinCodeAsync(null, ct),
             JoinCodeExpiresAt = null,
@@ -120,11 +121,16 @@ internal sealed class ClassService(
         return await (
             from c in db.Classes.AsNoTracking()
             join m in db.ClassMembers.AsNoTracking() on c.Id equals m.ClassId
+            join s in db.Subjects.AsNoTracking() on c.SubjectId equals s.Id into subjGroup
+            from subj in subjGroup.DefaultIfEmpty()
             where m.UserId == userId && (m.Status == "ACTIVE" || m.Status == "PENDING")
             orderby c.CreatedAt descending
             select (object)new
             {
-                c.Id, c.Name, c.SubjectId, c.OwnerTeacherId, c.Description, c.Status, c.CreatedAt, c.UpdatedAt,
+                c.Id, c.Name, c.SubjectId,
+                subjectName = subj != null ? subj.Name : null,
+                subjectCode = subj != null ? subj.Code : null,
+                c.OwnerTeacherId, c.Description, c.Status, c.CreatedAt, c.UpdatedAt,
                 c.RowVersion, joinCode = m.Status == "ACTIVE" ? c.JoinCode : null,
                 joinCodeExpiresAt = m.Status == "ACTIVE" ? (DateTimeOffset?)c.JoinCodeExpiresAt : null,
                 settings = m.Status == "ACTIVE" ? c.Settings : null,
@@ -163,10 +169,11 @@ internal sealed class ClassService(
 
     public async Task<ClassroomClass> UpdateClassAsync(Guid classId, Guid actorId, UpdateClassRequest req, CancellationToken ct)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         var cls = await db.Classes.FirstOrDefaultAsync(c => c.Id == classId, ct)
                   ?? throw new NotFoundException("Class not found.");
 
-        if (cls.OwnerTeacherId != actorId && (req.Settings.HasValue || req.RequireApproval.HasValue))
+        if (cls.OwnerTeacherId != actorId && (req.Settings.HasValue || req.RequireApproval.HasValue || req.SubjectName != null))
             throw new ForbiddenException();
         if (req.RowVersion != cls.RowVersion)
             throw new ConflictException("Concurrency conflict on class.", ErrorCode.ConcurrencyConflict);
@@ -174,6 +181,13 @@ internal sealed class ClassService(
         var status = (req.Status ?? cls.Status).Trim().ToUpperInvariant();
         if (status is not ("ACTIVE" or "ARCHIVED"))
             throw new BadRequestException("status must be ACTIVE or ARCHIVED.");
+
+        if (req.SubjectName is not null)
+        {
+            if (string.IsNullOrWhiteSpace(req.SubjectName))
+                throw new BadRequestException("Vui lòng nhập tên môn học.");
+            cls.SubjectId = await ResolveOrCreateSubjectAsync(null, req.SubjectName, tx, ct);
+        }
 
         db.Entry(cls).Property(x => x.RowVersion).OriginalValue = req.RowVersion;
         cls.Name = string.IsNullOrWhiteSpace(req.Name) ? cls.Name : req.Name.Trim();
@@ -185,6 +199,7 @@ internal sealed class ClassService(
         cls.Settings = WithApproval(cls.Settings, req.RequireApproval);
 
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         if (statusChanged)
             await auditLogger.LogAsync(actorId, status == "ARCHIVED" ? "CLASS_ARCHIVED" : "CLASS_RESTORED",
                 "CLASS", cls.Id.ToString(), metadata: new { cls.Name }, ct: ct);
@@ -457,6 +472,119 @@ internal sealed class ClassService(
         }
 
         return GenerateJoinCode();
+    }
+
+    private static readonly Regex MultiWhitespace = new(@"\s+", RegexOptions.Compiled);
+
+    private static string NormalizeSubjectName(string? raw)
+        => string.IsNullOrWhiteSpace(raw) ? string.Empty : MultiWhitespace.Replace(raw.Trim(), " ");
+
+    private static string BuildSubjectCodeBase(string normalizedName)
+    {
+        var decomposed = normalizedName.Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(20);
+        foreach (var ch in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark)
+                continue;
+            var mapped = ch switch
+            {
+                'đ' or 'Đ' => 'D',
+                _ => char.ToUpperInvariant(ch),
+            };
+            if (mapped is (>= 'A' and <= 'Z') or (>= '0' and <= '9'))
+            {
+                sb.Append(mapped);
+                if (sb.Length >= 20) break;
+            }
+        }
+        return sb.Length > 0 ? sb.ToString() : "SUBJ";
+    }
+
+    private async Task<Guid> ResolveOrCreateSubjectAsync(
+        Guid? subjectId,
+        string? rawSubjectName,
+        Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx,
+        CancellationToken ct)
+    {
+        var normalized = NormalizeSubjectName(rawSubjectName);
+        if (string.IsNullOrEmpty(normalized))
+        {
+            if (subjectId is { } sid && sid != Guid.Empty)
+            {
+                var subjectExists = await db.Subjects.AnyAsync(s => s.Id == sid && s.IsActive, ct);
+                if (!subjectExists)
+                    throw new NotFoundException("Subject not found or inactive.");
+                return sid;
+            }
+
+            throw new BadRequestException("Vui lòng nhập tên môn học.");
+        }
+
+        if (normalized.Length < 2 || normalized.Length > 100)
+            throw new BadRequestException("Tên môn học cần từ 2 đến 100 ký tự.");
+
+        var normalizedLower = normalized.ToLowerInvariant();
+        await db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock(hashtext('subject_name:' || {0}))",
+            [normalizedLower],
+            ct);
+
+        var existingSubjects = await db.Subjects
+            .OrderByDescending(s => s.IsActive)
+            .ThenBy(s => s.CreatedAt)
+            .Select(s => new { s.Id, s.Name, s.Code, s.IsActive })
+            .ToListAsync(ct);
+
+        var matched = existingSubjects.FirstOrDefault(s =>
+            NormalizeSubjectName(s.Name).Equals(normalized, StringComparison.OrdinalIgnoreCase));
+        if (matched is not null)
+        {
+            if (!matched.IsActive)
+            {
+                var entity = await db.Subjects.FirstAsync(s => s.Id == matched.Id, ct);
+                entity.IsActive = true;
+                await db.SaveChangesAsync(ct);
+            }
+            return matched.Id;
+        }
+
+        var codeBase = BuildSubjectCodeBase(normalized);
+        var usedCodes = existingSubjects.Select(s => s.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            var candidateCode = attempt == 0 && !usedCodes.Contains(codeBase)
+                ? codeBase
+                : $"{codeBase}_{RandomNumberGenerator.GetHexString(4)}";
+            if (candidateCode.Length > 32)
+                candidateCode = candidateCode[..32];
+
+            var subj = new Subject
+            {
+                Code = candidateCode,
+                Name = normalized,
+                Description = $"Môn {normalized}",
+                IsActive = true,
+            };
+
+            await tx.CreateSavepointAsync("before_insert_subject", ct);
+            db.Subjects.Add(subj);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                await tx.ReleaseSavepointAsync("before_insert_subject", ct);
+                return subj.Id;
+            }
+            catch (DbUpdateException ex) when (attempt < 4 && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                await tx.RollbackToSavepointAsync("before_insert_subject", ct);
+                db.Entry(subj).State = EntityState.Detached;
+                usedCodes.Add(candidateCode);
+            }
+        }
+
+        throw new ConflictException("Không thể tạo môn học mới lúc này, vui lòng thử lại.", ErrorCode.ConcurrencyConflict);
     }
 
     private static string GenerateJoinCode()

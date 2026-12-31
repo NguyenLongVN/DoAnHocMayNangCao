@@ -116,9 +116,12 @@ export function ClassDetailPage() {
   const subjects = useQuery({
     queryKey: ['subjects'],
     queryFn: () => apiFetch<{ id: string; code: string; name: string }[]>('/api/v1/subjects'),
-    enabled: !!isTeacher,
+    enabled: Boolean(cls),
   });
-  const subject = subjects.data?.find(item => item.id === cls?.subjectId);
+  const subjectList = Array.isArray(subjects.data) ? subjects.data : [];
+  const subject = subjectList.find(item => item.id === cls?.subjectId);
+  const resolvedSubjectName = subject?.name ?? cls?.subjectName ?? undefined;
+  const resolvedSubjectCode = subject?.code ?? cls?.subjectCode ?? undefined;
   const isArchived = cls?.status === 'ARCHIVED';
 
   const setTab = (t: string) => setSearchParams({ tab: t });
@@ -165,13 +168,13 @@ export function ClassDetailPage() {
   ];
 
   return (
-    <div className={isTeacher ? "lesson-page teacher-room" : "mx-auto max-w-6xl space-y-4"} data-subject={subjectKind(subject?.code)}>
+    <div className={isTeacher ? "lesson-page teacher-room" : "mx-auto max-w-6xl space-y-4"} data-subject={subjectKind(resolvedSubjectCode)}>
       <div className={isTeacher ? "class-cover" : "page-heading flex flex-wrap items-start justify-between gap-4"}>
-        {isTeacher && <SubjectMark code={subject?.code}/>}
+        {isTeacher && <SubjectMark code={resolvedSubjectCode}/>}
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             {isTeacher ? (
-              <span className="lesson-kicker">{subject?.name ?? 'Lớp học'} · {isArchived ? 'Đã lưu trữ · Chỉ xem' : 'Giáo viên'}</span>
+              <span className="lesson-kicker">{resolvedSubjectName ?? 'Lớp học'} · {isArchived ? 'Đã lưu trữ · Chỉ xem' : 'Giáo viên'}</span>
             ) : (
               <>
                 <Badge tone="neutral">Học sinh</Badge>
@@ -268,7 +271,14 @@ export function ClassDetailPage() {
       {activeTab === 'assignments' && <AssignmentsTab classId={classId} subjectId={cls.subjectId} isTeacher={isTeacher} readOnly={isArchived} />}
       {activeTab === 'quizzes' && <QuizzesTab classId={classId} subjectId={cls.subjectId} isTeacher={isTeacher} readOnly={isArchived} />}
       {activeTab === 'members' && <MembersTab className={cls.name} classId={classId} isTeacher={isTeacher} readOnly={isArchived} currentUserId={user?.id ?? ''} />}
-      {activeTab === 'settings' && isTeacher && <SettingsTab cls={cls} parsedSettings={parsedSettings} />}
+      {activeTab === 'settings' && isTeacher && (
+        <SettingsTab
+          cls={cls}
+          parsedSettings={parsedSettings}
+          subjectName={resolvedSubjectName}
+          subjectOptions={subjectList}
+        />
+      )}
     </div>
   );
 }
@@ -675,16 +685,36 @@ function MembersTab({ classId, isTeacher, readOnly, currentUserId, className }: 
   );
 }
 
-export function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsedSettings: Record<string, unknown> }) {
+export function SettingsTab({
+  cls,
+  parsedSettings,
+  subjectName: initialSubjectName,
+  subjectOptions = [],
+}: {
+  cls: ClassItemDto;
+  parsedSettings: Record<string, unknown>;
+  subjectName?: string;
+  subjectOptions?: Array<{ id: string; code: string; name: string }>;
+}) {
   const pushToast = useToastStore((s) => s.push);
   const qc = useQueryClient();
   const [name, setName] = useState(cls.name);
+  const [subjectName, setSubjectName] = useState(initialSubjectName ?? cls.subjectName ?? '');
+  const [subjectNameTouched, setSubjectNameTouched] = useState(false);
+  const [subjectErr, setSubjectErr] = useState<string | undefined>();
+  const [nameErr, setNameErr] = useState<string | undefined>();
   const [desc, setDesc] = useState(cls.description ?? '');
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [requireApproval, setRequireApproval] = useState(Boolean(parsedSettings.require_approval));
   const [allowLate, setAllowLate] = useState(parsedSettings.allow_late !== false);
   const [aiAutoApprove, setAiAutoApprove] = useState(Boolean(parsedSettings.ai_auto_approve));
   const [aiDailyQuota, setAiDailyQuota] = useState(Number(parsedSettings.ai_daily_quota ?? 50));
+
+  React.useEffect(() => {
+    if (!subjectNameTouched && initialSubjectName) {
+      setSubjectName(initialSubjectName);
+    }
+  }, [initialSubjectName, subjectNameTouched]);
 
   const saveMut = useMutation({
     mutationFn: (status: 'ACTIVE' | 'ARCHIVED' | 'RESTORE') => status === 'RESTORE'
@@ -693,6 +723,9 @@ export function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsed
         method: 'PATCH',
         body: JSON.stringify({
           name: name.trim(),
+          ...(subjectNameTouched && subjectName.trim()
+            ? { subjectName: subjectName.trim().replace(/\s+/g, ' ') }
+            : {}),
           description: desc.trim() || null,
           status,
           requireApproval,
@@ -712,6 +745,7 @@ export function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsed
       pushToast({ tone: 'success', title: 'Đã lưu cài đặt lớp' });
       void qc.invalidateQueries({ queryKey: ['class', cls.id] });
       void qc.invalidateQueries({ queryKey: ['classes', 'mine'] });
+      void qc.invalidateQueries({ queryKey: ['subjects'] });
     },
     onError: (e) => {
       if (isApiError(e) && e.errorCode === 'MAX_ACTIVE_CLASSES_REACHED') {
@@ -739,10 +773,63 @@ export function SettingsTab({ cls, parsedSettings }: { cls: ClassItemDto; parsed
 
   return (
     <form
-        onSubmit={(e) => { e.preventDefault(); saveMut.mutate('ACTIVE'); }}
-      className="max-w-2xl space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-6"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        const trimmedName = name.trim();
+        const trimmedSubject = subjectName.trim().replace(/\s+/g, ' ');
+        if (!trimmedName) {
+          setNameErr('Vui lòng nhập tên lớp học.');
+          return;
+        }
+        if (subjectNameTouched) {
+          if (!trimmedSubject) {
+            setSubjectErr('Vui lòng nhập tên môn học.');
+            return;
+          }
+          if (trimmedSubject.length < 2 || trimmedSubject.length > 100) {
+            setSubjectErr('Tên môn học cần từ 2 đến 100 ký tự.');
+            return;
+          }
+        }
+        setNameErr(undefined);
+        setSubjectErr(undefined);
+        saveMut.mutate('ACTIVE');
+      }}
+      className="max-w-2xl space-y-4 rounded-xl border border-[#E2E8F0] bg-white p-6 dark:border-[#282E36] dark:bg-[#131A24]"
     >
-      <Input label="Tên lớp" value={name} onChange={(e) => setName(e.target.value)} required />
+      <Input
+        label="Tên lớp"
+        value={name}
+        error={nameErr}
+        onChange={(e) => {
+          setName(e.target.value);
+          if (nameErr) setNameErr(undefined);
+        }}
+      />
+      {(subjectNameTouched || subjectName || subjectOptions.length > 0) && (
+        <div>
+          <Input
+            label="Môn học"
+            list="settings-subjects-list"
+            value={subjectName}
+            error={subjectErr}
+            placeholder="Ví dụ: Toán học, Tin học, Ngữ văn..."
+            onChange={(e) => {
+              setSubjectNameTouched(true);
+              setSubjectName(e.target.value);
+              if (subjectErr) setSubjectErr(undefined);
+            }}
+          />
+          {subjectOptions.length > 0 && (
+            <datalist id="settings-subjects-list">
+              {subjectOptions.map((s) => (
+                <option key={s.id} value={s.name} />
+              ))}
+            </datalist>
+          )}
+        </div>
+      )}
       <Textarea label="Mô tả" value={desc} onChange={(e) => setDesc(e.target.value)} />
       <div className="class-settings space-y-2 pt-2 text-sm">
         <label className="flex items-center gap-2">

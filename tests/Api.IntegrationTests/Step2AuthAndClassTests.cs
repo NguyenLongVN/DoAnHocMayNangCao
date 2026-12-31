@@ -16,13 +16,13 @@ namespace Api.IntegrationTests;
 public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
 {
     [Fact]
-    public async Task ConcurrentCreateClass_AtLimit29_AllowsOnlyOneSuccessAndRejects31stWith409()
+    public async Task ConcurrentCreateClass_AtLimit19_AllowsOnlyOneSuccessAndRejects21stWith409()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
         var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"teacher_{tag}@gmail.com", "TEACHER");
 
-        // Create 29 active classes first
-        for (var i = 1; i <= 29; i++)
+        // Create 19 active classes first
+        for (var i = 1; i <= 19; i++)
         {
             var r = await teacherClient.PostAsJsonAsync("/api/v1/classes", new
             {
@@ -32,16 +32,16 @@ public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
             Assert.Equal(HttpStatusCode.Created, r.StatusCode);
         }
 
-        // Fire 2 concurrent requests to create the 30th & 31st classes
+        // Fire 2 concurrent requests to create the 20th & 21st classes
         var task1 = teacherClient.PostAsJsonAsync("/api/v1/classes", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
-            name = $"Class {tag}-30A"
+            name = $"Class {tag}-20A"
         });
         var task2 = teacherClient.PostAsJsonAsync("/api/v1/classes", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
-            name = $"Class {tag}-30B"
+            name = $"Class {tag}-20B"
         });
 
         var responses = await Task.WhenAll(task1, task2);
@@ -52,17 +52,17 @@ public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
         var conflictResp = responses.First(r => r.StatusCode == HttpStatusCode.Conflict);
         var errJson = await conflictResp.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("MAX_ACTIVE_CLASSES_REACHED", errJson.GetProperty("errorCode").GetString());
-        Assert.Contains("30 lớp đang hoạt động", errJson.GetProperty("message").GetString());
+        Assert.Contains("20 lớp đang hoạt động", errJson.GetProperty("message").GetString());
     }
 
     [Fact]
-    public async Task ArchivedClasses_DoNotCountTowardLimit30_AndRestoreAtLimit30IsBlocked()
+    public async Task ArchivedClasses_DoNotCountTowardLimit20_AndRestoreAtLimit20IsBlocked()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
         var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"limit_{tag}@gmail.com", "TEACHER");
 
-        // Create 29 active classes
-        for (var i = 1; i <= 29; i++)
+        // Create 19 active classes
+        for (var i = 1; i <= 19; i++)
         {
             var r = await teacherClient.PostAsJsonAsync("/api/v1/classes", new
             {
@@ -72,7 +72,7 @@ public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
             Assert.Equal(HttpStatusCode.Created, r.StatusCode);
         }
 
-        // Create 2 classes and archive them (29 ACTIVE + 2 ARCHIVED)
+        // Create 2 classes and archive them (19 ACTIVE + 2 ARCHIVED)
         var archivedIds = new List<Guid>();
         for (var i = 1; i <= 2; i++)
         {
@@ -95,25 +95,25 @@ public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
             archivedIds.Add(id);
         }
 
-        // 29 ACTIVE + 2 ARCHIVED -> creating the 30th ACTIVE class MUST succeed
-        var thirtieth = await teacherClient.PostAsJsonAsync("/api/v1/classes", new
+        // 19 ACTIVE + 2 ARCHIVED -> creating the 20th ACTIVE class MUST succeed
+        var twentieth = await teacherClient.PostAsJsonAsync("/api/v1/classes", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
-            name = $"Active {tag}-30"
+            name = $"Active {tag}-20"
         });
-        Assert.Equal(HttpStatusCode.Created, thirtieth.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, twentieth.StatusCode);
 
-        // Verify GET /api/v1/classes exposes maxActiveClasses = 30
+        // Verify GET /api/v1/classes exposes maxActiveClasses = 20
         var listJson = await teacherClient.GetFromJsonAsync<JsonElement>("/api/v1/classes");
-        Assert.Equal(30, listJson[0].GetProperty("maxActiveClasses").GetInt32());
+        Assert.Equal(20, listJson[0].GetProperty("maxActiveClasses").GetInt32());
 
-        // Now at 30 ACTIVE + 2 ARCHIVED -> restoring an ARCHIVED class MUST be blocked
+        // Now at 20 ACTIVE + 2 ARCHIVED -> restoring an ARCHIVED class MUST be blocked
         var restoreRes = await teacherClient.PostAsync($"/api/v1/classes/{archivedIds[0]}/restore", null);
         Assert.Equal(HttpStatusCode.Conflict, restoreRes.StatusCode);
         var restoreErr = await restoreRes.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("MAX_ACTIVE_CLASSES_REACHED", restoreErr.GetProperty("errorCode").GetString());
         Assert.Equal(
-            "Bạn đã đạt giới hạn 30 lớp đang hoạt động. Hãy lưu trữ bớt một lớp trước khi khôi phục.",
+            "Bạn đã đạt giới hạn 20 lớp đang hoạt động. Hãy lưu trữ bớt một lớp trước khi khôi phục.",
             restoreErr.GetProperty("message").GetString());
     }
 
@@ -361,6 +361,51 @@ public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
 
         var joinAfterRestore = await student2Client.PostAsJsonAsync("/api/v1/classes/join", new { joinCode = rotatedCode });
         joinAfterRestore.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task CreateClass_WithCustomSubjectName_CreatesSubjectOnce_DeduplicatesCaseAndWhitespace_AndRejectsEmpty()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"subj_{tag}@gmail.com", "TEACHER");
+        var customSubjectName = $"Vật lý {tag}";
+
+        // 1. Empty subjectName (and no subjectId) -> 400 Vietnamese error
+        var emptyRes = await teacherClient.PostAsJsonAsync("/api/v1/classes", new
+        {
+            subjectName = "   ",
+            name = $"Lớp trống môn {tag}"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, emptyRes.StatusCode);
+        var emptyErr = await emptyRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Vui lòng nhập tên môn học.", emptyErr.GetProperty("message").GetString());
+
+        // 2. Custom subjectName creates a new Subject and binds the class to it
+        var create1 = await teacherClient.PostAsJsonAsync("/api/v1/classes", new
+        {
+            subjectName = customSubjectName,
+            name = $"12A1 - {tag}"
+        });
+        Assert.Equal(HttpStatusCode.Created, create1.StatusCode);
+        var cls1 = await create1.Content.ReadFromJsonAsync<JsonElement>();
+        var subjectId1 = cls1.GetProperty("subjectId").GetGuid();
+        Assert.NotEqual(Guid.Empty, subjectId1);
+
+        // 3. Second class with different casing and extra spaces reuses the SAME Subject.Id
+        var create2 = await teacherClient.PostAsJsonAsync("/api/v1/classes", new
+        {
+            subjectName = $"  {customSubjectName.ToLowerInvariant().Replace(" ", "   ")}  ",
+            name = $"12A2 - {tag}"
+        });
+        Assert.Equal(HttpStatusCode.Created, create2.StatusCode);
+        var cls2 = await create2.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(subjectId1, cls2.GetProperty("subjectId").GetGuid());
+
+        // 4. GET /api/v1/classes exposes subjectName accurately
+        var myClasses = await teacherClient.GetFromJsonAsync<JsonElement>("/api/v1/classes");
+        Assert.Contains(myClasses.EnumerateArray(), item =>
+            item.GetProperty("subjectId").GetGuid() == subjectId1 &&
+            item.GetProperty("subjectName").GetString() == customSubjectName);
     }
 
     private static string ExtractRefreshTokenValue(HttpResponseMessage response)

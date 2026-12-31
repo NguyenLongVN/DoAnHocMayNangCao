@@ -1,7 +1,7 @@
 import { StudentAgenda } from '../components/class/StudentAgenda';
 import { SubjectMark, subjectKind } from '../components/class/SubjectMark';
 import { QueryError } from '../components/ui/QueryError';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useRowFeedback } from '../hooks/useRowFeedback';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,7 +20,12 @@ interface SubjectDto {
   name: string;
 }
 
-const DEFAULT_MAX_ACTIVE_CLASSES = 30;
+type CreateClassPayload = Omit<Schemas['CreateClassRequest'], 'subjectId'> & {
+  subjectId?: string;
+  subjectName?: string;
+};
+
+const DEFAULT_MAX_ACTIVE_CLASSES = 20;
 
 export function ClassesPage() {
   const user = useAuthStore((s) => s.user);
@@ -32,11 +37,15 @@ export function ClassesPage() {
   const [recentClass, markJoined] = useRowFeedback();
 
   const [requireApproval, setRequireApproval] = useState(false);
-  const [subjectId, setSubjectId] = useState('');
+  const [subjectName, setSubjectName] = useState('');
+  const [subjectNameError, setSubjectNameError] = useState<string | undefined>();
   const [className, setClassName] = useState('');
+  const [classNameError, setClassNameError] = useState<string | undefined>();
   const [classDesc, setClassDesc] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [formErr, setFormErr] = useState<string | null>(null);
+  const subjectInputRef = useRef<HTMLInputElement>(null);
+  const classNameInputRef = useRef<HTMLInputElement>(null);
 
   const classesQuery = useQuery({
     queryKey: ['classes', 'mine'],
@@ -76,7 +85,7 @@ export function ClassesPage() {
   const isTeacherAccount = user?.sysRole === 'ADMIN' || user?.sysRole === 'TEACHER';
 
   const createMut = useMutation({
-    mutationFn: (body: Schemas['CreateClassRequest']) =>
+    mutationFn: (body: CreateClassPayload) =>
       apiFetch<ClassItemDto>('/api/v1/classes', {
         method: 'POST',
         body: JSON.stringify(body),
@@ -84,10 +93,14 @@ export function ClassesPage() {
     onSuccess: (created) => {
       pushToast({ tone: 'success', title: 'Đã tạo lớp học', description: `Mã tham gia: ${created.joinCode}` });
       setCreateOpen(false);
+      setSubjectName('');
+      setSubjectNameError(undefined);
       setClassName('');
+      setClassNameError(undefined);
       setClassDesc('');
       setRequireApproval(false);
       void qc.invalidateQueries({ queryKey: ['classes', 'mine'] });
+      void qc.invalidateQueries({ queryKey: ['subjects'] });
     },
     onError: (err) => {
       setFormErr(isApiError(err) ? err.message : 'Không thể tạo lớp học.');
@@ -114,20 +127,48 @@ export function ClassesPage() {
     },
   });
 
+  const openCreateModal = () => {
+    setFormErr(null);
+    setSubjectNameError(undefined);
+    setClassNameError(undefined);
+    setCreateOpen(true);
+  };
+
   const onCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormErr(null);
-    const chosenSubj = subjectId || subjectsQuery.data?.[0]?.id;
-    if (!chosenSubj) {
-      setFormErr('Vui lòng chọn môn học.');
+    const trimmedSubject = subjectName.trim().replace(/\s+/g, ' ');
+    const trimmedClass = className.trim();
+    let nextSubjectErr: string | undefined;
+    let nextClassErr: string | undefined;
+
+    if (!trimmedSubject) {
+      nextSubjectErr = 'Vui lòng nhập tên môn học.';
+    } else if (trimmedSubject.length < 2 || trimmedSubject.length > 100) {
+      nextSubjectErr = 'Tên môn học cần từ 2 đến 100 ký tự.';
+    }
+
+    if (!trimmedClass) {
+      nextClassErr = 'Vui lòng nhập tên lớp học.';
+    }
+
+    if (nextSubjectErr || nextClassErr) {
+      setSubjectNameError(nextSubjectErr);
+      setClassNameError(nextClassErr);
+      if (nextSubjectErr) subjectInputRef.current?.focus();
+      else if (nextClassErr) classNameInputRef.current?.focus();
       return;
     }
-    if (!className.trim()) {
-      setFormErr('Hãy nhập tên lớp học.');
-      return;
-    }
+
+    setSubjectNameError(undefined);
+    setClassNameError(undefined);
     if (createMut.isPending) return;
-    createMut.mutate({ requireApproval, subjectId: chosenSubj, name: className.trim(), description: classDesc.trim() || null });
+    createMut.mutate({
+      requireApproval,
+      subjectName: trimmedSubject,
+      name: trimmedClass,
+      description: classDesc.trim() || null,
+    });
   };
 
   const onJoinSubmit = (e: React.FormEvent) => {
@@ -168,10 +209,7 @@ export function ClassesPage() {
               <div className="flex flex-col items-start gap-1.5 sm:items-end">
                 <Button
                   variant="primary"
-                  onClick={() => {
-                    setFormErr(null);
-                    setCreateOpen(true);
-                  }}
+                  onClick={openCreateModal}
                   disabled={isAtClassLimit}
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
@@ -224,7 +262,7 @@ export function ClassesPage() {
                   <EmptyState
                     icon={<BookOpen className="h-5 w-5" aria-hidden="true" />}
                     title="Bạn chưa tạo lớp nào"
-                    action={<Button onClick={() => { setFormErr(null); setCreateOpen(true); }}>Tạo lớp đầu tiên</Button>}
+                    action={<Button onClick={openCreateModal}>Tạo lớp đầu tiên</Button>}
                     description="Tạo lớp học đầu tiên để đăng học liệu, giao bài tập và tổ chức kiểm tra."
                   />
                 </div>
@@ -232,20 +270,22 @@ export function ClassesPage() {
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {teaching.map((c) => {
                     const subj = subjectMap.get(c.subjectId);
+                    const subjName = subj?.name ?? c.subjectName ?? undefined;
+                    const subjCode = subj?.code ?? c.subjectCode ?? undefined;
                     return (
                       <Link
                         key={c.id}
                         to={`/classes/${c.id}`}
                         className="group flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200/80 bg-white transition-colors duration-150 hover:border-indigo-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                       >
-                        <div className={`h-1 w-full bg-gradient-to-r ${getSubjectAccent(subj?.code)}`} />
+                        <div className={`h-1 w-full bg-gradient-to-r ${getSubjectAccent(subjCode)}`} />
                         <div className="flex flex-1 flex-col justify-between p-5">
                           <div>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-1.5">
-                                {subj && (
-                                  <span className="text-xs font-semibold text-slate-600">
-                                    {subj.name}
+                                {subjName && (
+                                  <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                    {subjName}
                                   </span>
                                 )}
                               </div>
@@ -312,12 +352,14 @@ export function ClassesPage() {
               <div className="course-shelf">
                 {learning.map(c => {
                   const subject = subjectMap.get(c.subjectId);
+                  const subjectNameLabel = subject?.name ?? c.subjectName ?? undefined;
+                  const subjectCode = subject?.code ?? c.subjectCode ?? undefined;
                   return (
-                    <Link key={c.id} to={'/classes/' + c.id} className="course-book" data-subject={subjectKind(subject?.code)}
+                    <Link key={c.id} to={'/classes/' + c.id} className="course-book" data-subject={subjectKind(subjectCode)}
                       data-recent={recentClass === c.id || undefined}>
-                      <div className="course-cover"><SubjectMark code={subject?.code}/></div>
+                      <div className="course-cover"><SubjectMark code={subjectCode}/></div>
                       <div className="min-w-0">
-                        <p className="lesson-kicker">{subject?.name}{c.status === 'ARCHIVED' && ' · Đã lưu trữ'}</p>
+                        <p className="lesson-kicker">{subjectNameLabel}{c.status === 'ARCHIVED' && ' · Đã lưu trữ'}</p>
                         <h3>{c.name}</h3>
                         {c.description && <p className="lesson-caption line-clamp-2">{c.description}</p>}
                       </div>
@@ -346,38 +388,48 @@ export function ClassesPage() {
             <Button variant="secondary" onClick={() => setCreateOpen(false)}>
               Hủy
             </Button>
-            <Button type="submit" form="create-class-form" disabled={!subjectsQuery.data?.length || subjectsQuery.isError} loading={createMut.isPending}>
+            <Button type="submit" form="create-class-form" loading={createMut.isPending}>
               Tạo lớp
             </Button>
           </>
         }
       >
-        <form id="create-class-form" onSubmit={onCreateSubmit} className="space-y-4">
-          <div className="flex flex-col gap-1.5">
-            {subjectsQuery.isError ? <QueryError query={subjectsQuery} label="môn học" /> : subjectsQuery.isLoading ? <Skeleton className="h-10" /> : !subjectsQuery.data?.length && <p>Chưa có môn học.</p>}
-            <label htmlFor="cls-subj" className="text-sm font-medium text-[#0F172A]">
-              Môn học
-            </label>
-            <select
+        <form id="create-class-form" onSubmit={onCreateSubmit} noValidate className="space-y-4">
+          <div>
+            <Input
+              ref={subjectInputRef}
               id="cls-subj"
-              value={subjectId || subjectsQuery.data?.[0]?.id || ''}
-              onChange={(e) => setSubjectId(e.target.value)}
-              className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
-            >
-              {(subjectsQuery.data ?? []).map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.code})
-                </option>
-              ))}
-            </select>
+              label="Môn học"
+              name="subjectName"
+              type="text"
+              list="existing-subjects-list"
+              value={subjectName}
+              error={subjectNameError}
+              onChange={(e) => {
+                setSubjectName(e.target.value);
+                if (subjectNameError) setSubjectNameError(undefined);
+              }}
+              placeholder="Ví dụ: Toán học, Tin học, Ngữ văn..."
+            />
+            {(subjectsQuery.data ?? []).length > 0 && (
+              <datalist id="existing-subjects-list">
+                {(subjectsQuery.data ?? []).map((s) => (
+                  <option key={s.id} value={s.name} />
+                ))}
+              </datalist>
+            )}
           </div>
           <Input
+            ref={classNameInputRef}
             label="Tên lớp học"
             name="className"
             value={className}
-            onChange={(e) => setClassName(e.target.value)}
+            error={classNameError}
+            onChange={(e) => {
+              setClassName(e.target.value);
+              if (classNameError) setClassNameError(undefined);
+            }}
             placeholder="Toán 10A1 - Học kỳ I…"
-            required
           />
           <label className="flex items-start gap-2 text-sm">
             <input className="mt-1" type="checkbox" checked={requireApproval} onChange={e => setRequireApproval(e.target.checked)} />

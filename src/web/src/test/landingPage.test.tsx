@@ -16,7 +16,7 @@ describe('Landing page & public routing', () => {
     });
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(new Response(JSON.stringify([]), { status: 200 })),
+      vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify([]), { status: 200 }))),
     );
   });
 
@@ -39,6 +39,9 @@ describe('Landing page & public routing', () => {
     const registerLinks = screen.getAllByRole('link', { name: 'Đăng ký tài khoản' });
     expect(registerLinks).toHaveLength(2);
     registerLinks.forEach((link) => expect(link).toHaveAttribute('href', '/register'));
+    const loginLinks = screen.getAllByRole('link', { name: 'Đăng nhập' });
+    expect(loginLinks.length).toBeGreaterThanOrEqual(1);
+    loginLinks.forEach((link) => expect(link).toHaveAttribute('href', '/login'));
     expect(screen.getByRole('link', { name: 'Xem cách hoạt động' })).toHaveAttribute('href', '#vong-hoc-that');
     expect(screen.getAllByText('Giao diện minh họa với dữ liệu mẫu').length).toBeGreaterThanOrEqual(4);
 
@@ -104,6 +107,29 @@ describe('Landing page & public routing', () => {
     render(<App />);
     expect(screen.getByTitle('Về trang giới thiệu SmartClass')).toHaveAttribute('href', '/');
     fireEvent.click(screen.getByTitle('Về trang giới thiệu SmartClass'));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(await screen.findByText('“Học, học nữa, học mãi”', {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it('navigates to LandingPage (/) when logging out', async () => {
+    useAuthStore.setState({
+      accessToken: 'tok',
+      user: {
+        id: 'u-teacher',
+        email: 'teacher@gmail.com',
+        fullName: 'Thầy Nguyễn Minh Tuấn',
+        sysRole: 'TEACHER',
+        status: 'ACTIVE',
+      },
+      isBootstrapped: true,
+      isAccountLocked: false,
+    });
+    window.history.pushState({}, '', '/classes');
+    render(<App />);
+
+    const logoutBtn = await screen.findByRole('button', { name: /Đăng xuất/i });
+    fireEvent.click(logoutBtn);
+
     await waitFor(() => expect(window.location.pathname).toBe('/'));
     expect(await screen.findByText('“Học, học nữa, học mãi”', {}, { timeout: 5000 })).toBeInTheDocument();
   });
