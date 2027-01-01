@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Modules.Auth.Application;
 using Modules.Auth.Infrastructure;
@@ -50,6 +51,7 @@ public static class AuthModule
         });
         services.AddScoped<IGoogleOAuthVerifier, GoogleOAuthVerifier>();
         services.AddScoped<AuthService>();
+        services.TryAddSingleton<ISmtpMailTransport, SystemSmtpMailTransport>();
         services.AddSingleton<ResetEmailSender>();
         services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<ResetEmailSender>());
         services.AddHostedService(sp => sp.GetRequiredService<ResetEmailSender>());

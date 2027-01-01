@@ -13,8 +13,14 @@ export function ForgotPasswordPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
-  const token = import.meta.env.DEV && result?.devResetLink
-    ? new URL(result.devResetLink, location.origin).searchParams.get('token') : null;
+  const token = (() => {
+    if (!result?.devResetLink) return null;
+    try {
+      return new URL(result.devResetLink, location.origin).searchParams.get('token');
+    } catch {
+      return null;
+    }
+  })();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,7 +41,10 @@ export function ForgotPasswordPage() {
     setError('');
     try {
       setResult(await apiFetch<Response>('/api/v1/auth/forgot-password', {
-        method: 'POST', skipAuthRefresh: true, body: JSON.stringify({ email }),
+        method: 'POST',
+        skipAuthRefresh: true,
+        timeoutMs: 15000,
+        body: JSON.stringify({ email }),
       }));
     } catch (err) {
       setError(isApiError(err) ? err.message : 'Không thể gửi yêu cầu. Vui lòng thử lại.');
@@ -45,15 +54,31 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <RecoveryLayout title={result ? 'Kiểm tra email của bạn' : 'Quên mật khẩu?'}>
+    <RecoveryLayout
+      title={
+        result
+          ? token
+            ? 'Liên kết đặt lại mật khẩu (Dev Mode)'
+            : 'Đã tiếp nhận yêu cầu đặt lại mật khẩu'
+          : 'Quên mật khẩu?'
+      }
+    >
       {result ? <>
         <p role="status" className="text-sm leading-6 text-slate-700 dark:text-slate-300">{result.message}</p>
-        <p className="text-sm text-slate-600 dark:text-slate-400">Liên kết có hiệu lực trong 15 phút. Hãy kiểm tra cả thư mục thư rác.</p>
-        {token && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-700/60 dark:bg-amber-950/40">
-          <p className="font-semibold text-amber-900 dark:text-amber-200">Chế độ phát triển (Dev Mode)</p>
-          <Link className="inline-block rounded-lg bg-[#4F46E5] px-4 py-2 font-medium text-white hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#818CF8]"
-            to={'/reset-password?token=' + encodeURIComponent(token)}>Đặt lại mật khẩu ngay</Link>
-        </div>}
+        {token ? (
+          <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-700/60 dark:bg-amber-950/40">
+            <p className="font-semibold text-amber-900 dark:text-amber-200">Chế độ phát triển (Dev Mode)</p>
+            <p className="text-xs leading-5 text-amber-800 dark:text-amber-300">
+              SMTP chưa được cấu hình ở môi trường phát triển nên hệ thống không gửi email tới Gmail. Dùng nút dưới đây trong vòng 15 phút để đặt lại mật khẩu.
+            </p>
+            <Link className="inline-block rounded-lg bg-[#4F46E5] px-4 py-2 font-medium text-white hover:bg-[#4338CA] dark:bg-[#6366F1] dark:hover:bg-[#818CF8]"
+              to={'/reset-password?token=' + encodeURIComponent(token)}>Đặt lại mật khẩu ngay</Link>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Nếu tài khoản đủ điều kiện, liên kết đặt lại mật khẩu sẽ có hiệu lực trong 15 phút. Hãy kiểm tra cả hộp thư đến và thư mục thư rác (Spam).
+          </p>
+        )}
         <button type="button" className="block text-sm font-medium text-[#4F46E5] hover:underline dark:text-[#818CF8]"
           onClick={() => setResult(undefined)}>Nhập email khác</button>
       </> : <form onSubmit={submit} className="space-y-4" noValidate>
