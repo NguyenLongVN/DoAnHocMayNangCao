@@ -110,4 +110,75 @@ describe('MaterialsTab upload & optional topics', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText('video-lon.mp4')).toBeNull();
   });
+
+  it('renders STUDENT empty state without upload button', async () => {
+    vi.spyOn(apiClient, 'apiFetch').mockResolvedValue([]);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MaterialsTab classId="c1" subjectId="s1" isTeacher={false} readOnly={false} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Chưa có học liệu')).toBeInTheDocument();
+    expect(screen.getByText('Giáo viên chưa đăng tải tài liệu cho lớp học này.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Đăng học liệu/i })).toBeNull();
+  });
+
+  it('renders STUDENT materials as responsive cards with accurate badges, file types, and download action', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (path: string) => {
+      if (path === '/api/v1/classes/c1/materials') {
+        return [
+          {
+            id: 'm1',
+            title: 'sách tập 2',
+            materialType: 'PDF',
+            storageKey: 'uploads/c1/material/sach-tap-2.pdf',
+            mimeType: 'application/pdf',
+            scanStatus: 'CLEAN',
+            createdAt: '2026-12-20T08:00:00Z',
+          },
+          {
+            id: 'm2',
+            title: 'Bài giảng trình chiếu',
+            materialType: 'PDF',
+            storageKey: 'uploads/c1/material/slides.pptx',
+            scanStatus: 'PENDING',
+            createdAt: '2026-12-21T09:00:00Z',
+          },
+        ];
+      }
+      if (path === '/api/v1/materials/m1/download') {
+        return { downloadUrl: 'https://cdn.example.com/sach-tap-2.pdf' };
+      }
+      return {};
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MaterialsTab classId="c1" subjectId="s1" isTeacher={false} readOnly={false} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('sách tập 2')).toBeInTheDocument();
+    expect(screen.getByText('PDF')).toBeInTheDocument();
+    expect(screen.getByText('An toàn')).toBeInTheDocument();
+    expect(screen.getByText('Trình chiếu')).toBeInTheDocument();
+    expect(screen.getByText('Đang kiểm tra an toàn')).toBeInTheDocument();
+
+    const downloadButtons = screen.getAllByRole('button', { name: /Mở \/ Tải xuống/i });
+    expect(downloadButtons[0]).not.toBeDisabled();
+    expect(downloadButtons[1]).toBeDisabled();
+
+    fireEvent.click(downloadButtons[0]);
+    await waitFor(() => {
+      expect(openSpy).toHaveBeenCalledWith(
+        'https://cdn.example.com/sach-tap-2.pdf',
+        '_blank',
+        'noopener,noreferrer',
+      );
+    });
+  });
 });
