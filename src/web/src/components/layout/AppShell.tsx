@@ -10,6 +10,7 @@ import {
   Compass,
   Database,
   GraduationCap,
+  HelpCircle,
   LogOut,
   Menu,
   Shield,
@@ -19,6 +20,7 @@ import { apiFetch, logout } from '../../lib/api-client';
 import { getAvatarInitials, resolveAvatarUrl } from '../../lib/avatar';
 import { useAuthStore } from '../../stores/authStore';
 import { NotificationBell } from './NotificationBell';
+import { TeacherGuideSystem } from '../onboarding/TeacherGuideSystem';
 
 export interface ClassItemDto {
   id: string;
@@ -52,6 +54,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [guideOpenReq, setGuideOpenReq] = useState(0);
   const resolvedAvatarUrl = resolveAvatarUrl(user?.avatarUrl);
 
   useEffect(() => {
@@ -320,6 +323,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ))}
         </nav>
 
+      {user?.sysRole === 'TEACHER' && (
+        <div className="mt-2 shrink-0">
+          <button
+            type="button"
+            title="Hướng dẫn sử dụng"
+            onClick={() => {
+              setMobileNavOpen(false);
+              setGuideOpenReq((n) => n + 1);
+            }}
+            className={`flex w-full items-center ${compact ? 'justify-center px-2 py-2' : 'gap-2 px-3 py-2'} rounded-xl text-xs font-semibold text-indigo-700 bg-indigo-50/80 border border-indigo-100 transition hover:bg-indigo-100/80 dark:bg-[#151C27] dark:text-indigo-300 dark:border-indigo-500/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500`}
+          >
+            <HelpCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {!compact && <span>Hướng dẫn sử dụng</span>}
+          </button>
+        </div>
+      )}
+
       <div className={`mt-3 shrink-0 border-t border-slate-200 dark:border-[#282E36] pt-3 flex ${compact ? 'flex-col items-center gap-1.5' : 'items-center gap-2'}`}>
         <NavLink
           to="/profile"
@@ -409,6 +429,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       <div className={`flex min-w-0 flex-1 flex-col overflow-x-clip transition-all duration-200 ${collapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
+        <TeacherGuideSystem user={user} externalOpenRequest={guideOpenReq} />
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-[#F8F9FC] dark:bg-[#0B0F14] px-4 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <button
