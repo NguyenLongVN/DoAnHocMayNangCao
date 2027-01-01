@@ -282,11 +282,16 @@ try
 
     if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Auth:EnableDevAuth"))
     {
-        using var scope = app.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.Database.MigrateAsync();
-        if (app.Configuration.GetValue("SeedDemoData", true))
-            await DevelopmentSeed.RunAsync(db);
+        var migrationConnStr = app.Configuration.GetConnectionString("DefaultConnection")
+                               ?? throw new InvalidOperationException("Missing ConnectionStrings:DefaultConnection.");
+        await DatabaseInitializationCoordinator.RunWithMigrationLockAsync(migrationConnStr, async ct =>
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Database.MigrateAsync(ct);
+            if (app.Configuration.GetValue("SeedDemoData", true))
+                await DevelopmentSeed.RunAsync(db);
+        });
     }
 
     app.UseExceptionHandler();
@@ -364,8 +369,13 @@ try
         .MapLearningPathEndpoints()
         .MapAnalyticsEndpoints();
 
-    using (var scope = app.Services.CreateScope())
+    var hangfireConnStr = app.Configuration.GetConnectionString("DefaultConnection")
+                          ?? throw new InvalidOperationException("Missing ConnectionStrings:DefaultConnection.");
+    await DatabaseInitializationCoordinator.RunWithHangfireInitLockAsync(hangfireConnStr, _ct =>
     {
+        using var scope = app.Services.CreateScope();
+        // Force Hangfire PostgreSQL schema creation inside the distributed advisory lock.
+        _ = scope.ServiceProvider.GetRequiredService<JobStorage>();
         var recurringJobs = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
         recurringJobs.AddOrUpdate<Modules.Exam.Application.ExamSweeperJobs>(
             "exam-overdue-attempt-sweeper",
@@ -376,7 +386,8 @@ try
             "learning-path-outbox-sweeper",
             job => job.SweepAsync(),
             "*/2 * * * *");
-    }
+        return Task.CompletedTask;
+    });
 
     app.Run();
 }

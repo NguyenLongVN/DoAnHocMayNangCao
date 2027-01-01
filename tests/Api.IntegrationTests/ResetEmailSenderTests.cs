@@ -19,6 +19,7 @@ using Shared.Kernel.Logging;
 
 namespace Api.IntegrationTests;
 
+[Collection("IntegrationTests")]
 public sealed class ResetEmailSenderTests
 {
     private sealed class TestHostEnv(string envName) : IHostEnvironment
