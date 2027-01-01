@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Modules.Auth.Application;
 using Npgsql;
+using StackExchange.Redis;
 
 namespace Api.IntegrationTests;
 
@@ -31,6 +32,7 @@ public sealed class FakeGoogleOAuthVerifier : IGoogleOAuthVerifier
 public sealed class TestWebAppFactory : WebApplicationFactory<Program>
 {
     public FakeGoogleOAuthVerifier FakeGoogle { get; } = new();
+    public string RateLimitKeyPrefix { get; } = $"it:{Guid.NewGuid():N}:";
 
     public static void ValidateTestEnvironment(string testDbConn, string testRedisConn)
     {
@@ -79,6 +81,7 @@ public sealed class TestWebAppFactory : WebApplicationFactory<Program>
                 ["Auth:Jwt:Issuer"] = "AiClassroom",
                 ["Auth:Jwt:Audience"] = "AiClassroom.Clients",
                 ["Auth:Jwt:SigningKey"] = "CHANGE_ME_DEV_ONLY_SUPER_SECRET_KEY_AT_LEAST_32_CHARS",
+                ["Auth:RateLimitKeyPrefix"] = RateLimitKeyPrefix,
                 ["AiService:BaseUrl"] = ""
             });
         });
@@ -113,6 +116,35 @@ public sealed class TestWebAppFactory : WebApplicationFactory<Program>
         }
 
         return (client, payload.User.Id, payload.AccessToken, cookieHeader);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        try
+        {
+            var redis = Services.GetService<IConnectionMultiplexer>();
+            if (redis is not null)
+            {
+                var db = redis.GetDatabase();
+                var keys = new List<RedisKey>();
+                foreach (var endpoint in redis.GetEndPoints())
+                {
+                    var server = redis.GetServer(endpoint);
+                    await foreach (var key in server.KeysAsync(db.Database, $"{RateLimitKeyPrefix}ratelimit:*"))
+                    {
+                        keys.Add(key);
+                    }
+                }
+                if (keys.Count > 0)
+                    await db.KeyDeleteAsync(keys.ToArray());
+            }
+        }
+        catch
+        {
+            // Best-effort cleanup of test-scoped Redis keys during teardown.
+        }
+
+        await base.DisposeAsync();
     }
 
     private sealed record DevLoginPayload(string AccessToken, UserPayload User);

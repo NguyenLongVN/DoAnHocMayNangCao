@@ -18,12 +18,33 @@ using StackExchange.Redis;
 namespace Api.IntegrationTests;
 
 [Collection("IntegrationTests")]
-public sealed class GoogleOAuthPhase2Tests(TestWebAppFactory factory) : IClassFixture<TestWebAppFactory>
+public sealed class GoogleOAuthPhase2Tests(TestWebAppFactory factory) : IClassFixture<TestWebAppFactory>, IAsyncLifetime
 {
-    private HttpClient CreateIsolatedClient(string ipOctet, bool handleCookies = true)
+    private readonly List<string> _isolatedIps = [];
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
     {
+        if (_isolatedIps.Count == 0) return;
+        var redis = factory.Services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
+        var keys = _isolatedIps
+            .SelectMany(ip => new RedisKey[]
+            {
+                $"{factory.RateLimitKeyPrefix}ratelimit:login:{ip}",
+                $"{factory.RateLimitKeyPrefix}ratelimit:google-complete:{ip}"
+            })
+            .ToArray();
+        await redis.KeyDeleteAsync(keys);
+    }
+
+    private HttpClient CreateIsolatedClient(bool handleCookies = true)
+    {
+        var bytes = Guid.NewGuid().ToByteArray();
+        var ip = $"10.200.{(bytes[0] % 250) + 1}.{(bytes[1] % 250) + 1}";
+        _isolatedIps.Add(ip);
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = handleCookies });
-        client.DefaultRequestHeaders.Add("X-Forwarded-For", $"10.200.{ipOctet}");
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", ip);
         return client;
     }
     private static async Task<string> StartPkceAsync(HttpClient client, string challenge = "challenge_123")
@@ -41,7 +62,7 @@ public sealed class GoogleOAuthPhase2Tests(TestWebAppFactory factory) : IClassFi
     public async Task NewGoogleUser_WithoutRole_RequiresRoleSelection_AndNeverCreatesDefaultStudent()
     {
         var tag = Guid.NewGuid().ToString("N")[..10];
-        var client = CreateIsolatedClient("1.1", handleCookies: false);
+        var client = CreateIsolatedClient(handleCookies: false);
         var state = await StartPkceAsync(client);
         var code = $"newuser_{tag}";
 
@@ -73,7 +94,7 @@ public sealed class GoogleOAuthPhase2Tests(TestWebAppFactory factory) : IClassFi
     public async Task NewGoogleUser_ChoosingStudentOrTeacher_SetsExactRoleJwtClaimsAndPolicies()
     {
         var tag = Guid.NewGuid().ToString("N")[..10];
-        var client = CreateIsolatedClient("2.1");
+        var client = CreateIsolatedClient();
 
         // 1. New Google user chooses STUDENT
         var studentCode = $"gstud_{tag}";
@@ -150,7 +171,7 @@ public sealed class GoogleOAuthPhase2Tests(TestWebAppFactory factory) : IClassFi
     public async Task ExistingGoogleStudentAndTeacher_LoginDirectlyWithoutRoleSelectionOrOverwrite()
     {
         var tag = Guid.NewGuid().ToString("N")[..10];
-        var client = CreateIsolatedClient("3.1");
+        var client = CreateIsolatedClient();
 
         foreach (var expectedRole in new[] { "STUDENT", "TEACHER" })
         {
@@ -193,7 +214,7 @@ public sealed class GoogleOAuthPhase2Tests(TestWebAppFactory factory) : IClassFi
     public async Task ExistingPasswordTeacher_LinkingGoogleFirstTime_PreservesTeacherRole()
     {
         var tag = Guid.NewGuid().ToString("N")[..10];
-        var client = CreateIsolatedClient("4.1");
+        var client = CreateIsolatedClient();
         var email = $"pwteach_{tag}@gmail.com";
 
         using (var scope = factory.Services.CreateScope())
@@ -231,7 +252,7 @@ public sealed class GoogleOAuthPhase2Tests(TestWebAppFactory factory) : IClassFi
     public async Task SecurityGates_RejectAdminRole_ForgedOrExpiredOrReplayedOrCancelledTokens()
     {
         var tag = Guid.NewGuid().ToString("N")[..10];
-        var client = CreateIsolatedClient("5.1");
+        var client = CreateIsolatedClient();
 
         // 1. Admin / invalid role rejected on callback AND complete
         var sAdmin = await StartPkceAsync(client);

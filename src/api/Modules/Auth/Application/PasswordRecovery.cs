@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using FluentValidation;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using Modules.Auth.Domain;
 using Shared.Kernel.Exceptions;
 using Shared.Kernel.Results;
@@ -40,10 +41,13 @@ internal sealed partial class AuthService
     {
         const string script = """
             local count = redis.call('INCR', KEYS[1])
-            if count == 1 then redis.call('EXPIRE', KEYS[1], 900) end
+            if count == 1 or redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], 900) end
             return count
             """;
-        var count = await redis.GetDatabase().ScriptEvaluateAsync(script, new RedisKey[] { "ratelimit:recovery:" + key });
+        var prefix = env is not null && !env.IsProduction()
+            ? (configuration["Auth:RateLimitKeyPrefix"] ?? string.Empty)
+            : string.Empty;
+        var count = await redis.GetDatabase().ScriptEvaluateAsync(script, new RedisKey[] { prefix + "ratelimit:recovery:" + key });
         return (long)count <= limit;
     }
 
