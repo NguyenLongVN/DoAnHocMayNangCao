@@ -1,4 +1,5 @@
 import { StudentAgenda } from '../components/class/StudentAgenda';
+import { AdminClassesView } from '../components/class/AdminClassesView';
 import { SubjectMark, subjectKind } from '../components/class/SubjectMark';
 import { QueryError } from '../components/ui/QueryError';
 import React, { useRef, useState } from 'react';
@@ -28,6 +29,14 @@ type CreateClassPayload = Omit<Schemas['CreateClassRequest'], 'subjectId'> & {
 const DEFAULT_MAX_ACTIVE_CLASSES = 20;
 
 export function ClassesPage() {
+  const user = useAuthStore((s) => s.user);
+  if (user?.sysRole === 'ADMIN') {
+    return <AdminClassesView />;
+  }
+  return <TeacherOrStudentClassesPage />;
+}
+
+function TeacherOrStudentClassesPage() {
   const user = useAuthStore((s) => s.user);
   const pushToast = useToastStore((s) => s.push);
   const qc = useQueryClient();
@@ -82,7 +91,7 @@ export function ClassesPage() {
     onError: () => pushToast({ tone: 'error', title: 'Không thể hủy yêu cầu. Vui lòng kiểm tra lại trạng thái lớp.' }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['classes', 'mine'] }),
   });
-  const isTeacherAccount = user?.sysRole === 'ADMIN' || user?.sysRole === 'TEACHER';
+  const isTeacherAccount = user?.sysRole === 'TEACHER';
 
   const createMut = useMutation({
     mutationFn: (body: CreateClassPayload) =>

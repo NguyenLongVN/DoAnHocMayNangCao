@@ -23,6 +23,7 @@ import { useToastStore } from '../stores/toastStore';
 import type { ClassItemDto } from '../components/layout/AppShell';
 import type { AssignmentDetailResponse, AssignmentRecordDto } from '../types/assignment';
 import { Badge, Button, EmptyState, Input, Skeleton } from '../components/ui/Primitives';
+import { VietnamDateTimePicker } from '../components/ui/VietnamDateTimePicker';
 import { RichContentEditor } from '../components/assignment/RichContentEditor';
 import { RichContentRenderer } from '../components/assignment/RichContentRenderer';
 import { AssignmentGradingPanel } from '../components/assignment/AssignmentGradingPanel';
@@ -394,11 +395,11 @@ export function SimpleAssignmentEditorPage() {
 
           {/* Due date */}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label="Hạn hoàn thành (tùy chọn)"
-              type="datetime-local"
+            <VietnamDateTimePicker
+              label="Hạn nộp bài tập"
               value={dueAt}
-              onChange={(e) => setDueAt(e.target.value)}
+              onChange={setDueAt}
+              disabled={isArchived}
             />
             <div className="flex items-center pt-6">
               <label className="flex items-center gap-2 text-sm text-[#0F172A]">

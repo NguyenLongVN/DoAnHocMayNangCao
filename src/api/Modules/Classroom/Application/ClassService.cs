@@ -587,6 +587,164 @@ internal sealed class ClassService(
         throw new ConflictException("Không thể tạo môn học mới lúc này, vui lòng thử lại.", ErrorCode.ConcurrencyConflict);
     }
 
+    public async Task<object> GetAdminClassesAsync(
+        string? search,
+        string? status,
+        Guid? subjectId,
+        Guid? teacherId,
+        int page,
+        int pageSize,
+        CancellationToken ct)
+    {
+        var safePage = Math.Max(1, page);
+        var safePageSize = Math.Clamp(pageSize <= 0 ? 12 : pageSize, 1, 50);
+        var offset = (safePage - 1) * safePageSize;
+
+        var normalizedStatus = string.IsNullOrWhiteSpace(status) ? null : status.Trim().ToUpperInvariant();
+        if (normalizedStatus is not (null or "ACTIVE" or "ARCHIVED"))
+            normalizedStatus = null;
+
+        var searchPattern = string.IsNullOrWhiteSpace(search) ? null : $"%{search.Trim()}%";
+
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+            await conn.OpenAsync(ct);
+
+        const string summarySql = """
+            SELECT
+                (SELECT COUNT(*)::int FROM classes) AS total_classes,
+                (SELECT COUNT(*)::int FROM classes WHERE status = 'ACTIVE') AS active_classes,
+                (SELECT COUNT(DISTINCT cm.user_id)::int FROM class_members cm WHERE cm.role = 'STUDENT' AND cm.status = 'ACTIVE') AS unique_students,
+                (SELECT COUNT(DISTINCT owner_teacher_id)::int FROM classes) AS total_teachers;
+            """;
+
+        var summary = await conn.QuerySingleAsync<AdminClassesSummaryRow>(
+            new CommandDefinition(summarySql, cancellationToken: ct));
+
+        const string teachersSql = """
+            SELECT DISTINCT u.id, u.full_name
+            FROM classes c
+            JOIN users u ON u.id = c.owner_teacher_id
+            ORDER BY u.full_name ASC;
+            """;
+
+        var teachers = (await conn.QueryAsync<AdminClassTeacherOptionRow>(
+            new CommandDefinition(teachersSql, cancellationToken: ct))).ToList();
+
+        var parameters = new
+        {
+            SearchPattern = searchPattern,
+            Status = normalizedStatus,
+            SubjectId = subjectId,
+            TeacherId = teacherId,
+            Limit = safePageSize,
+            Offset = offset,
+        };
+
+        const string countSql = """
+            SELECT COUNT(*)::int
+            FROM classes c
+            WHERE (@Status IS NULL OR c.status = @Status)
+              AND (@SubjectId IS NULL OR c.subject_id = @SubjectId)
+              AND (@TeacherId IS NULL OR c.owner_teacher_id = @TeacherId)
+              AND (@SearchPattern IS NULL OR c.name ILIKE @SearchPattern OR c.join_code ILIKE @SearchPattern);
+            """;
+
+        var totalCount = await conn.QuerySingleAsync<int>(
+            new CommandDefinition(countSql, parameters, cancellationToken: ct));
+
+        const string itemsSql = """
+            SELECT
+                c.id,
+                c.name,
+                c.join_code,
+                c.subject_id,
+                s.name AS subject_name,
+                s.code AS subject_code,
+                c.owner_teacher_id,
+                u.full_name AS owner_teacher_name,
+                c.status,
+                c.created_at,
+                COALESCE(sc.student_count, 0)::int AS student_count
+            FROM classes c
+            LEFT JOIN subjects s ON s.id = c.subject_id
+            LEFT JOIN users u ON u.id = c.owner_teacher_id
+            LEFT JOIN (
+                SELECT class_id, COUNT(*)::int AS student_count
+                FROM class_members
+                WHERE role = 'STUDENT' AND status = 'ACTIVE'
+                GROUP BY class_id
+            ) sc ON sc.class_id = c.id
+            WHERE (@Status IS NULL OR c.status = @Status)
+              AND (@SubjectId IS NULL OR c.subject_id = @SubjectId)
+              AND (@TeacherId IS NULL OR c.owner_teacher_id = @TeacherId)
+              AND (@SearchPattern IS NULL OR c.name ILIKE @SearchPattern OR c.join_code ILIKE @SearchPattern)
+            ORDER BY c.created_at DESC
+            LIMIT @Limit OFFSET @Offset;
+            """;
+
+        var items = (await conn.QueryAsync<AdminClassListRow>(
+            new CommandDefinition(itemsSql, parameters, cancellationToken: ct))).ToList();
+
+        return new
+        {
+            summary = new
+            {
+                summary.TotalClasses,
+                summary.ActiveClasses,
+                summary.UniqueStudents,
+                summary.TotalTeachers,
+            },
+            teachers = teachers.Select(t => new { t.Id, t.FullName }),
+            items = items.Select(x => new
+            {
+                x.Id,
+                x.Name,
+                x.JoinCode,
+                x.SubjectId,
+                x.SubjectName,
+                x.SubjectCode,
+                x.OwnerTeacherId,
+                x.OwnerTeacherName,
+                x.Status,
+                x.StudentCount,
+                x.CreatedAt,
+            }),
+            totalCount,
+            page = safePage,
+            pageSize = safePageSize,
+        };
+    }
+
+    private sealed class AdminClassesSummaryRow
+    {
+        public int TotalClasses { get; set; }
+        public int ActiveClasses { get; set; }
+        public int UniqueStudents { get; set; }
+        public int TotalTeachers { get; set; }
+    }
+
+    private sealed class AdminClassTeacherOptionRow
+    {
+        public Guid Id { get; set; }
+        public string FullName { get; set; } = string.Empty;
+    }
+
+    private sealed class AdminClassListRow
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string JoinCode { get; set; } = string.Empty;
+        public Guid SubjectId { get; set; }
+        public string? SubjectName { get; set; }
+        public string? SubjectCode { get; set; }
+        public Guid OwnerTeacherId { get; set; }
+        public string? OwnerTeacherName { get; set; }
+        public string Status { get; set; } = string.Empty;
+        public int StudentCount { get; set; }
+        public DateTimeOffset CreatedAt { get; set; }
+    }
+
     private static string GenerateJoinCode()
     {
         Span<char> chars = stackalloc char[8];

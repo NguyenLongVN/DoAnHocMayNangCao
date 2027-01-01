@@ -453,6 +453,19 @@ public static class ClassroomModule
             .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>()
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
+        endpoints.MapGet("/api/v1/admin/classes", async (
+            string? search,
+            string? status,
+            Guid? subjectId,
+            Guid? teacherId,
+            int? page,
+            int? pageSize,
+            ClassService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.GetAdminClassesAsync(search, status, subjectId, teacherId, page ?? 1, pageSize ?? 12, ct)))
+            .WithTags("Admin")
+            .RequireAuthorization(PolicyNames.RequireAdmin);
+
         return endpoints;
     }
 }
