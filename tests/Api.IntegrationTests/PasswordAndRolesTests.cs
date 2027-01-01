@@ -110,12 +110,13 @@ public sealed class PasswordAndRolesTests(TestWebAppFactory factory)
         var payload = new { subjectId, name = "Math", requireApproval = true };
         foreach (var client in new[] { teacher, admin, student })
         {
-            var expected = client == student ? HttpStatusCode.Forbidden : HttpStatusCode.OK;
+            var expected = client == admin ? HttpStatusCode.OK : HttpStatusCode.Forbidden;
             Assert.Equal(expected, (await client.GetAsync($"/api/v1/questions?subjectId={subjectId}")).StatusCode);
         }
         await Check(await admin.PostAsJsonAsync("/api/v1/classes", payload), HttpStatusCode.Created);
         await Check(await student.PostAsJsonAsync("/api/v1/classes", payload), HttpStatusCode.Forbidden, "FORBIDDEN");
         var cls = await Check(await teacher.PostAsJsonAsync("/api/v1/classes", payload), HttpStatusCode.Created);
+        Assert.Equal(HttpStatusCode.OK, (await teacher.GetAsync($"/api/v1/questions?subjectId={subjectId}")).StatusCode);
         var id = cls.GetProperty("id").GetGuid();
         var join = new { joinCode = cls.GetProperty("joinCode").GetString() };
         foreach (var client in new[] { teacher, admin })

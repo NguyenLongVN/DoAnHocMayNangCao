@@ -287,6 +287,7 @@ public sealed partial class Step4ExamCoreTests(TestWebAppFactory factory)
         var shortage = await teacher.PostAsync(publish, null);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, shortage.StatusCode);
         Assert.Contains("thiếu 1", await shortage.Content.ReadAsStringAsync());
+        (await other.PostAsJsonAsync("/api/v1/classes", new { subjectId = SubjectConfiguration.MathSubjectId, name = $"Other {tag}" })).EnsureSuccessStatusCode();
         await Json(await other.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId, type = "SINGLE", content = "Private", difficulty = 1,
