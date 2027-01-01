@@ -27,6 +27,7 @@ export interface QuestionDetailDto extends QuestionPreviewData {
   rowVersion: number;
   createdBy?: string;
   canEdit?: boolean;
+  canWrite?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -110,7 +111,8 @@ export function QuestionDetailPage() {
 
   const question = detailQuery.data;
   const isAdmin = user?.sysRole === 'ADMIN';
-  const canEdit = question.canEdit ?? (isAdmin || question.createdBy === user?.id);
+  const canWrite = isAdmin || question.canWrite === true;
+  const canEdit = canWrite && (question.canEdit ?? (isAdmin || question.createdBy === user?.id));
   const firstTopicId = question.topics?.[0]?.topicId ?? '';
   const createQuery = new URLSearchParams();
   if (question.subjectId) createQuery.set('subjectId', question.subjectId);
@@ -150,6 +152,12 @@ export function QuestionDetailPage() {
               Quay lại Ngân hàng câu hỏi
             </Button>
 
+            {!canWrite && (
+              <span className="inline-flex h-8 items-center rounded-full border border-amber-200 bg-amber-50 px-3 text-xs font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
+                Chỉ xem
+              </span>
+            )}
+
             {canEdit && (
               <Button
                 size="sm"
@@ -161,27 +169,31 @@ export function QuestionDetailPage() {
               </Button>
             )}
 
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() =>
-                navigate(`/question-bank/new?${duplicateQuery.toString()}`, {
-                  state: { duplicateQuestion: question },
-                })
-              }
-            >
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              Nhân bản thành câu mới
-            </Button>
+            {canWrite && (
+              <>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    navigate(`/question-bank/new?${duplicateQuery.toString()}`, {
+                      state: { duplicateQuestion: question },
+                    })
+                  }
+                >
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  Nhân bản thành câu mới
+                </Button>
 
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => navigate(`/question-bank/new${createSuffix}`)}
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              Tạo câu hỏi mới
-            </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => navigate(`/question-bank/new${createSuffix}`)}
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  Tạo câu hỏi mới
+                </Button>
+              </>
+            )}
 
             {canEdit && (
               <button

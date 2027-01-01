@@ -30,8 +30,8 @@ describe('QuestionDetailPage & QuestionBankPage Xem navigation', () => {
 
   it('renders QuestionDetailPage, toggles "Hiện đáp án & giải thích", and navigates to edit & create', async () => {
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
-      if (path === '/api/v1/subjects') {
-        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học' }];
+      if (path === '/api/v1/subjects?mine=true') {
+        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true }];
       }
       if (path === '/api/v1/subjects/subj-cs/topics') {
         return [{ id: 'top-sql', name: 'Truy vấn SQL', slug: 'sql', depth: 2, isActive: true }];
@@ -49,6 +49,7 @@ describe('QuestionDetailPage & QuestionBankPage Xem navigation', () => {
           difficulty: 2,
           visibility: 'SHARED',
           canEdit: true,
+          canWrite: true,
           explanation: 'COUNT(*) trả về tổng số dòng thỏa điều kiện.',
           options: [
             { id: 'o1', label: 'A', content: 'COUNT()', text: 'COUNT()', isCorrect: true, position: 1, order: 1 },
@@ -100,8 +101,8 @@ describe('QuestionDetailPage & QuestionBankPage Xem navigation', () => {
 
   it('navigates to QuestionDetailPage when clicking "Tạo câu hỏi mới" or from QuestionBankPage "Xem" link', async () => {
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
-      if (path === '/api/v1/subjects') {
-        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học' }];
+      if (path === '/api/v1/subjects?mine=true') {
+        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true }];
       }
       if (path === '/api/v1/subjects/subj-cs/topics') {
         return [{ id: 'top-sql', name: 'Truy vấn SQL', slug: 'sql', depth: 2, isActive: true }];
@@ -134,6 +135,7 @@ describe('QuestionDetailPage & QuestionBankPage Xem navigation', () => {
           difficulty: 1,
           visibility: 'SHARED',
           canEdit: false,
+          canWrite: true,
           explanation: 'Dùng ORDER BY để sắp xếp tăng/giảm dần.',
           acceptedAnswers: '["ORDER BY"]',
           gradingRubric: '{"criteria":"Đúng cú pháp ORDER BY"}',

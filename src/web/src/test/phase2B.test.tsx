@@ -108,7 +108,7 @@ it('shows all draft steps and stale warning before publish and confirms rejectio
 
 it('navigates from QuestionBankPage to QuestionEditorPage for create and edit without inline modal', async () => {
   vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
-    if (path.endsWith('/subjects')) return [{ id: 's', code: 'TOAN', name: 'Toán' }];
+    if (path === '/api/v1/subjects?mine=true') return [{ id: 's', code: 'TOAN', name: 'Toán', canWrite: true }];
     if (path.endsWith('/topics')) return [{ id: 't', name: 'Hàm số', depth: 1, slug: 'ham-so', isActive: true }];
     if (path.startsWith('/api/v1/questions?subjectId=')) {
       return [

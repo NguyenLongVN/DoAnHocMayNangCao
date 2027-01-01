@@ -1,0 +1,175 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useAuthStore } from '../stores/authStore';
+import { useToastStore } from '../stores/toastStore';
+import * as api from '../lib/api-client';
+import { QuestionBankPage } from '../pages/QuestionBankPage';
+import { QuestionEditorPage } from '../pages/QuestionEditorPage';
+
+function renderWithRouter(initialEntry: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const result = render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route path="/classes" element={<div>Trang lớp học</div>} />
+          <Route path="/question-bank" element={<QuestionBankPage />} />
+          <Route path="/question-bank/new" element={<QuestionEditorPage />} />
+          <Route path="/question-bank/:questionId/edit" element={<QuestionEditorPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { ...result, qc };
+}
+
+describe('QuestionBank subject access scope (?mine=true & canWrite)', () => {
+  beforeEach(() => {
+    useToastStore.setState({ items: [] });
+    useAuthStore.setState({
+      user: {
+        id: 'teacher-1',
+        email: 'teacher@gmail.com',
+        fullName: 'Thầy Minh Tuấn',
+        sysRole: 'TEACHER',
+        status: 'ACTIVE',
+      },
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('shows empty state with link to /classes and hides create buttons when teacher has no subjects', async () => {
+    vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
+      if (path === '/api/v1/subjects?mine=true') return [];
+      return [];
+    });
+
+    const { qc } = renderWithRouter('/question-bank');
+
+    expect(await screen.findByText('Chưa có môn học nào')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Thêm câu hỏi mới/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /\+ Chủ đề/i })).toBeNull();
+
+    // Query cache uses ['subjects', 'mine'], separated from full ['subjects']
+    expect(qc.getQueryState(['subjects', 'mine'])).toBeDefined();
+    expect(qc.getQueryState(['subjects'])?.data).toBeUndefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đi tới Lớp học' }));
+    expect(await screen.findByText('Trang lớp học')).toBeInTheDocument();
+  });
+
+  it('shows read-only badge and hides create/edit/delete controls when canWrite=false', async () => {
+    vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
+      if (path === '/api/v1/subjects?mine=true') {
+        return [{ id: 'subj-math', code: 'MATH', name: 'Toán học', canWrite: false }];
+      }
+      if (path === '/api/v1/subjects/subj-math/topics') {
+        return [{ id: 't-1', name: 'Hàm số', slug: 'ham-so', depth: 1, isActive: true }];
+      }
+      if (path === '/api/v1/questions?subjectId=subj-math') {
+        return [
+          {
+            id: 'q-own',
+            type: 'SINGLE',
+            content: 'Câu hỏi lớp đã lưu trữ',
+            difficulty: 1,
+            version: 1,
+            rowVersion: 1,
+            status: 'ACTIVE',
+            visibility: 'PRIVATE',
+            createdBy: 'teacher-1',
+          },
+        ];
+      }
+      return [];
+    });
+
+    renderWithRouter('/question-bank');
+
+    expect(await screen.findByText('Câu hỏi lớp đã lưu trữ')).toBeInTheDocument();
+    expect(screen.getByText('Chỉ xem')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Xem chi tiết câu hỏi' })).toBeInTheDocument();
+
+    // Write controls hidden on questions tab
+    expect(screen.queryByRole('button', { name: /Thêm câu hỏi mới/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /\+ Chủ đề/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /\+ Kiến thức tiên quyết/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Chỉnh sửa câu hỏi' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Lưu trữ câu hỏi' })).toBeNull();
+
+    // Switch to topics tab -> write controls also hidden
+    fireEvent.click(screen.getByRole('tab', { name: /Cây chủ đề/i }));
+    expect(await screen.findByText('Hàm số')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /\+ Thêm chủ đề/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /\+ Thiết lập tiên quyết/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /\+ Thêm câu hỏi/i })).toBeNull();
+  });
+
+  it('blocks direct navigation to /question-bank/new when teacher has no subjects or only read-only subjects', async () => {
+    vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
+      if (path === '/api/v1/subjects?mine=true') return [];
+      return [];
+    });
+
+    const first = renderWithRouter('/question-bank/new');
+    expect(await screen.findByText('Chưa có môn học nào')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Đi tới Lớp học' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Lưu câu hỏi$/i })).toBeNull();
+    first.unmount();
+
+    vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
+      if (path === '/api/v1/subjects?mine=true') {
+        return [{ id: 'subj-math', code: 'MATH', name: 'Toán học', canWrite: false }];
+      }
+      return [];
+    });
+
+    renderWithRouter('/question-bank/new?subjectId=subj-math');
+    expect(await screen.findByText('Chỉ xem — không thể tạo câu hỏi')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Đi tới Lớp học' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Lưu câu hỏi$/i })).toBeNull();
+  });
+
+  it('blocks direct navigation to /question-bank/:id/edit when question belongs to read-only subject', async () => {
+    vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
+      if (path === '/api/v1/subjects?mine=true') {
+        return [{ id: 'subj-math', code: 'MATH', name: 'Toán học', canWrite: false }];
+      }
+      if (path === '/api/v1/subjects/subj-math/topics') {
+        return [{ id: 't-1', name: 'Hàm số', slug: 'ham-so', depth: 1, isActive: true }];
+      }
+      if (path === '/api/v1/questions/q-arch') {
+        return {
+          id: 'q-arch',
+          subjectId: 'subj-math',
+          subjectCode: 'MATH',
+          subjectName: 'Toán học',
+          rowVersion: 1,
+          type: 'SINGLE',
+          content: 'Câu hỏi đã lưu trữ',
+          difficulty: 1,
+          visibility: 'PRIVATE',
+          canEdit: false,
+          canWrite: false,
+          options: [
+            { label: 'A', content: 'Đúng', isCorrect: true, position: 1 },
+            { label: 'B', content: 'Sai', isCorrect: false, position: 2 },
+          ],
+          topics: [{ topicId: 't-1', topicName: 'Hàm số', weight: 1 }],
+        };
+      }
+      return [];
+    });
+
+    renderWithRouter('/question-bank/q-arch/edit');
+    expect(await screen.findByText('Không có quyền chỉnh sửa câu hỏi này')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Lưu câu hỏi$/i })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Đi tới Lớp học' })).toBeInTheDocument();
+  });
+});

@@ -50,10 +50,10 @@ describe('QuestionEditorPage', () => {
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
       if (path === '/api/v1/classes') return [];
       if (path === '/api/v1/notifications') return { items: [], unreadCount: 0 };
-      if (path === '/api/v1/subjects') {
+      if (path === '/api/v1/subjects?mine=true') {
         return [
-          { id: 'subj-math', code: 'MATH', name: 'Toán học' },
-          { id: 'subj-cs', code: 'CS', name: 'Tin học' },
+          { id: 'subj-math', code: 'MATH', name: 'Toán học', canWrite: true },
+          { id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true },
         ];
       }
       if (path === '/api/v1/subjects/subj-cs/topics') {
@@ -84,8 +84,8 @@ describe('QuestionEditorPage', () => {
     const spy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path, init) => {
       if (path === '/api/v1/classes') return [];
       if (path === '/api/v1/notifications') return { items: [], unreadCount: 0 };
-      if (path === '/api/v1/subjects') {
-        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học' }];
+      if (path === '/api/v1/subjects?mine=true') {
+        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true }];
       }
       if (path === '/api/v1/subjects/subj-cs/topics') {
         return [
@@ -172,8 +172,8 @@ describe('QuestionEditorPage', () => {
     const spy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path, init) => {
       if (path === '/api/v1/classes') return [];
       if (path === '/api/v1/notifications') return { items: [], unreadCount: 0 };
-      if (path === '/api/v1/subjects') {
-        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học' }];
+      if (path === '/api/v1/subjects?mine=true') {
+        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true }];
       }
       if (path === '/api/v1/subjects/subj-cs/topics') {
         return [{ id: 'top-sql', name: 'Truy vấn SQL', slug: 'sql', depth: 2, isActive: true }];
@@ -256,8 +256,8 @@ describe('QuestionEditorPage', () => {
     const spy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path, init) => {
       if (path === '/api/v1/classes') return [];
       if (path === '/api/v1/notifications') return { items: [], unreadCount: 0 };
-      if (path === '/api/v1/subjects') {
-        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học' }];
+      if (path === '/api/v1/subjects?mine=true') {
+        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true }];
       }
       if (path === '/api/v1/subjects/subj-cs/topics') {
         return [{ id: 'top-sql', name: 'Truy vấn SQL', slug: 'sql', depth: 2, isActive: true }];
