@@ -232,7 +232,7 @@ internal sealed partial class MaterialAndAssignmentService
         }).ToList();
     }
 
-    private static bool CanShowResult(Assignment assignment, Submission submission) =>
+    internal static bool CanShowResult(Assignment assignment, Submission submission) =>
         submission.Status == "GRADED" && submission.ScanStatus == "CLEAN" &&
         submission.GradesPublished && !submission.NeedsManualGrading &&
         assignment.PublishGradesPolicy switch
@@ -1121,6 +1121,13 @@ internal sealed partial class MaterialAndAssignmentService
         if (answers.Count == 0)
             throw new BadRequestException("Bài nộp này cần nhập điểm tổng.");
 
+        var visibleBefore = CanShowResult(assignment, submission);
+        var oldScore = submission.Score;
+        var oldFeedback = submission.Feedback;
+        var oldAnswerSnapshots = answers.ToDictionary(
+            a => a.Id,
+            a => (a.AwardedPoints, Feedback: a.Feedback ?? string.Empty));
+
         var now = DateTimeOffset.UtcNow;
         var inputMap = (req.Answers ?? []).ToDictionary(x => x.SubmissionAnswerId);
 
@@ -1149,7 +1156,6 @@ internal sealed partial class MaterialAndAssignmentService
         if (totalScore > assignment.MaxScore)
             totalScore = assignment.MaxScore;
 
-        var oldScore = submission.Score;
         submission.Feedback = req.OverallFeedback?.Trim();
         submission.NeedsManualGrading = stillNeedsManual;
         submission.UpdatedAt = now;
@@ -1165,7 +1171,7 @@ internal sealed partial class MaterialAndAssignmentService
             submission.Status = "GRADED";
             submission.GradedBy = teacherId;
             submission.GradedAt = now;
-            submission.GradesPublished = req.PublishGrades ?? true;
+            submission.GradesPublished = req.PublishGrades ?? (assignment.PublishGradesPolicy != "MANUAL");
         }
 
         await db.SaveChangesAsync(ct);
@@ -1187,6 +1193,15 @@ internal sealed partial class MaterialAndAssignmentService
                 submission.StudentId, assignment.ClassId, null, submission.Id, "PENDING", ct);
             backgroundJobs.Enqueue<IAiAnalysisDispatcher>(d => d.DispatchJobToAiServiceAsync(jobId, CancellationToken.None));
         }
+
+        var answerChanged = answers.Any(a =>
+            !oldAnswerSnapshots.TryGetValue(a.Id, out var prev)
+            || prev.AwardedPoints != a.AwardedPoints
+            || !string.Equals(prev.Feedback, a.Feedback ?? string.Empty, StringComparison.Ordinal));
+        var contentChanged = oldScore != submission.Score
+            || !string.Equals(oldFeedback ?? string.Empty, submission.Feedback ?? string.Empty, StringComparison.Ordinal)
+            || answerChanged;
+        await TrySendAssignmentGradedNotificationAsync(assignment, submission, visibleBefore, contentChanged, ct);
 
         return new
         {

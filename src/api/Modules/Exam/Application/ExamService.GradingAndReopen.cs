@@ -2,6 +2,7 @@ using Dapper;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Shared.Kernel.Contracts;
 using Shared.Kernel.Interactions;
@@ -78,6 +79,16 @@ internal sealed partial class ExamService
         if (roundedPoints < 0 || roundedPoints > snap.MaxPoints)
             throw new BadRequestException($"awarded_points must be within [0, {snap.MaxPoints}].");
 
+        var attempt = await db.QuizAttempts.FirstAsync(a => a.Id == attemptId, ct);
+        var quiz = await db.Quizzes.AsNoTracking().FirstAsync(q => q.Id == attempt.QuizId, ct);
+
+        var visibleBefore = attempt.Status == "SUBMITTED"
+            && attempt.Decision != "VOID"
+            && CanShowScore(quiz)
+            && !attempt.NeedsManualGrading;
+        var oldFinalScore = attempt.FinalScore;
+        var oldFeedback = ans.GraderFeedback;
+
         var wasAlreadyGraded = ans.Status == "GRADED" && ans.AwardedPoints.HasValue;
         var oldPoints = ans.AwardedPoints;
 
@@ -98,7 +109,6 @@ internal sealed partial class ExamService
         newFinalScore = Math.Round(allAnswers.Sum(a => a.AwardedPoints ?? 0m), 2);
         remainingManual = allAnswers.Any(a => a.Status is "PENDING" or "NEEDS_MANUAL");
 
-        var attempt = await db.QuizAttempts.FirstAsync(a => a.Id == attemptId, ct);
         attempt.FinalScore = newFinalScore;
         attempt.NeedsManualGrading = remainingManual;
         attempt.UpdatedAt = DateTimeOffset.UtcNow;
@@ -149,6 +159,44 @@ internal sealed partial class ExamService
         {
             var jobIdToDispatch = promotedJobId.Value;
             backgroundJobs.Enqueue<IAiAnalysisDispatcher>(d => d.DispatchJobToAiServiceAsync(jobIdToDispatch, CancellationToken.None));
+        }
+
+        var visibleAfter = attempt.Status == "SUBMITTED"
+            && attempt.Decision != "VOID"
+            && CanShowScore(quiz)
+            && !remainingManual;
+        var contentChanged = oldFinalScore != newFinalScore
+            || oldPoints != roundedPoints
+            || !string.Equals(oldFeedback ?? string.Empty, ans.GraderFeedback ?? string.Empty, StringComparison.Ordinal);
+
+        if (visibleAfter && (!visibleBefore || contentChanged))
+        {
+            var isUpdate = visibleBefore;
+            var title = isUpdate
+                ? "Điểm bài kiểm tra đã được cập nhật"
+                : "Đã có điểm bài kiểm tra";
+            var body = isUpdate
+                ? $"Kết quả bài kiểm tra \"{quiz.Title}\" vừa được giáo viên cập nhật. Nhấn để xem chi tiết."
+                : $"Bài kiểm tra \"{quiz.Title}\" đã có điểm. Nhấn để xem chi tiết kết quả.";
+            var payload = new
+            {
+                classId = quiz.ClassId,
+                quizId = quiz.Id,
+                attemptId
+            };
+
+            try
+            {
+                await notifications.SendAsync(attempt.StudentId, "QUIZ_GRADED", title, body, payload, ct);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(
+                    ex,
+                    "Failed to send QUIZ_GRADED notification for AttemptId={AttemptId} StudentId={StudentId}",
+                    attemptId,
+                    attempt.StudentId);
+            }
         }
 
         return new { answerId, awardedPoints = roundedPoints, finalScore = newFinalScore, needsManualGrading = remainingManual };
