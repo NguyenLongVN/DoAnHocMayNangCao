@@ -12,7 +12,7 @@ import { useToastStore } from '../stores/toastStore';
 import { Button, EmptyState, Input, ListSkeleton, Skeleton } from '../components/ui/Primitives';
 import { ConfirmDialog, Modal } from '../components/ui/Modal';
 
-interface SubjectDto { id: string; code: string; name: string; }
+interface SubjectDto { id: string; code: string; name: string; canWrite?: boolean; }
 interface TopicDto { id: string; parentId?: string | null; name: string; slug: string; depth: number; isActive: boolean; }
 interface QuestionDto { id: string; type: string; interactionType?: string | null; content: string; difficulty: number; version: number; rowVersion: number; status: string; visibility?: string; createdBy?: string; }
 
@@ -40,8 +40,8 @@ export function QuestionBankPage() {
   const [activeTab, setActiveTab] = useState<'questions' | 'topics'>('questions');
 
   const subjectsQuery = useQuery({
-    queryKey: ['subjects'],
-    queryFn: () => apiFetch<SubjectDto[]>('/api/v1/subjects'),
+    queryKey: ['subjects', 'mine'],
+    queryFn: () => apiFetch<SubjectDto[]>('/api/v1/subjects?mine=true'),
   });
 
   const availableSubjects = isAdmin || user?.sysRole === 'TEACHER' ? subjectsQuery.data ?? [] : [];
@@ -118,8 +118,25 @@ export function QuestionBankPage() {
 
   if (subjectsQuery.isError) return <QueryError query={subjectsQuery} label="môn học" />;
   if (subjectsQuery.isLoading) return <Skeleton className="h-44" />;
-  if (!activeSubjectId) return <EmptyState title="Chưa có môn học" description="Hãy thêm môn học để quản lý câu hỏi." />;
+  if (!activeSubjectId) {
+    return (
+      <EmptyState
+        title="Chưa có môn học nào"
+        description={
+          isAdmin
+            ? 'Hãy thêm môn học trong trang quản trị để quản lý câu hỏi.'
+            : 'Bạn cần tạo ít nhất một lớp học để sử dụng Ngân hàng câu hỏi theo môn tương ứng.'
+        }
+        action={
+          !isAdmin ? (
+            <Button onClick={() => navigate('/classes')}>Đi tới Lớp học</Button>
+          ) : undefined
+        }
+      />
+    );
+  }
   const activeSubject = availableSubjects.find((s) => s.id === activeSubjectId);
+  const canWrite = isAdmin || activeSubject?.canWrite === true;
   const filteredQuestions = (questionsQuery.data ?? []).filter((q) => {
     if (visibility !== 'ALL' && (q.visibility ?? 'PRIVATE') !== visibility) return false;
     const normType = resolveInteractionType(q.interactionType, q.type);
@@ -163,24 +180,39 @@ export function QuestionBankPage() {
                 <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
               ))}
             </select>
-            <Button variant="secondary" onClick={() => setTopicModal(true)}>+ Chủ đề</Button>
-            <Button variant="soft" onClick={() => { setDagErr(null); setPrereqModal(true); }}>+ Kiến thức tiên quyết</Button>
-            <Button variant="secondary" onClick={() => navigate('/exams?create=1')}>Tạo đề thi</Button>
-            <Button
-              variant="primary"
-              disabled={!topicsQuery.isSuccess}
-              onClick={() => navigate(`/question-bank/new?subjectId=${encodeURIComponent(activeSubjectId)}`)}
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Thêm câu hỏi mới
-            </Button>
+            {!canWrite && (
+              <span
+                className="inline-flex h-8 items-center rounded-full border border-amber-200 bg-amber-50 px-3 text-xs font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200"
+              >
+                Chỉ xem
+              </span>
+            )}
+            {canWrite && (
+              <>
+                <Button variant="secondary" onClick={() => setTopicModal(true)}>+ Chủ đề</Button>
+                <Button variant="soft" onClick={() => { setDagErr(null); setPrereqModal(true); }}>+ Kiến thức tiên quyết</Button>
+                <Button variant="secondary" onClick={() => navigate('/exams?create=1')}>Tạo đề thi</Button>
+                <Button
+                  variant="primary"
+                  disabled={!topicsQuery.isSuccess}
+                  onClick={() => navigate(`/question-bank/new?subjectId=${encodeURIComponent(activeSubjectId)}`)}
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Thêm câu hỏi mới
+                </Button>
+              </>
+            )}
           </div>
         </div>
 
         <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
           <ShieldCheck className="h-4 w-4 shrink-0 text-indigo-600" aria-hidden="true" />
           <span>
-            {isAdmin ? 'Bạn có thể quản lý câu hỏi của tất cả giáo viên.' : <>Bạn có thể sử dụng câu hỏi <strong>Riêng tư</strong> do mình tạo và câu hỏi <strong>Dùng chung</strong> do quản trị viên cung cấp.</>}
+            {isAdmin
+              ? 'Bạn có thể quản lý câu hỏi của tất cả giáo viên.'
+              : !canWrite
+                ? 'Chế độ chỉ xem: tất cả lớp thuộc môn học này đã lưu trữ. Khôi phục hoặc tạo lớp đang hoạt động để thêm, sửa hoặc xóa.'
+                : <>Bạn có thể sử dụng câu hỏi <strong>Riêng tư</strong> do mình tạo và câu hỏi <strong>Dùng chung</strong> do quản trị viên cung cấp.</>}
           </span>
         </div>
       </section>
@@ -224,10 +256,12 @@ export function QuestionBankPage() {
               <h2 className="text-base font-semibold text-slate-900">Cây chủ đề {topicsQuery.isSuccess && <>({topicsQuery.data.length})</>}</h2>
               <p className="text-xs text-slate-500">Cấu trúc phân cấp chủ đề cho môn {activeSubject?.name ?? ''}.</p>
             </div>
-            <div className="flex gap-2">
-              <Button size="sm" variant="secondary" onClick={() => setTopicModal(true)}>+ Thêm chủ đề</Button>
-              <Button size="sm" variant="soft" onClick={() => { setDagErr(null); setPrereqModal(true); }}>+ Thiết lập tiên quyết</Button>
-            </div>
+            {canWrite && (
+              <div className="flex gap-2">
+                <Button size="sm" variant="secondary" onClick={() => setTopicModal(true)}>+ Thêm chủ đề</Button>
+                <Button size="sm" variant="soft" onClick={() => { setDagErr(null); setPrereqModal(true); }}>+ Thiết lập tiên quyết</Button>
+              </div>
+            )}
           </div>
           {topicsQuery.isError ? <QueryError query={topicsQuery} label="chủ đề" /> : topicsQuery.isLoading ? (
             <Skeleton className="mt-4 h-40 w-full" />
@@ -246,12 +280,14 @@ export function QuestionBankPage() {
                     <span className="min-w-0 flex-1 truncate font-medium text-slate-800" title={t.name}>{t.name}</span>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <Link
-                      to={`/question-bank/new?subjectId=${encodeURIComponent(activeSubjectId)}&topicId=${encodeURIComponent(t.id)}`}
-                      className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100"
-                    >
-                      + Thêm câu hỏi
-                    </Link>
+                    {canWrite && (
+                      <Link
+                        to={`/question-bank/new?subjectId=${encodeURIComponent(activeSubjectId)}&topicId=${encodeURIComponent(t.id)}`}
+                        className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                      >
+                        + Thêm câu hỏi
+                      </Link>
+                    )}
                     <span className="rounded-full bg-white border border-slate-200 px-2.5 py-0.5 font-mono-num text-[11px] font-semibold text-slate-600">
                       Mức {t.depth}
                     </span>
@@ -345,8 +381,15 @@ export function QuestionBankPage() {
                   setQSearch('');
                 }}>Xóa bộ lọc</Button>} />
             ) : (
-              <EmptyState title="Chưa có câu hỏi" description="Thêm câu hỏi đầu tiên cho môn học này."
-                action={<Button onClick={() => navigate(`/question-bank/new?subjectId=${encodeURIComponent(activeSubjectId)}`)}>Tạo câu hỏi</Button>} />
+              <EmptyState
+                title="Chưa có câu hỏi"
+                description={canWrite ? 'Thêm câu hỏi đầu tiên cho môn học này.' : 'Môn học này hiện chưa có câu hỏi nào.'}
+                action={
+                  canWrite ? (
+                    <Button onClick={() => navigate(`/question-bank/new?subjectId=${encodeURIComponent(activeSubjectId)}`)}>Tạo câu hỏi</Button>
+                  ) : undefined
+                }
+              />
             )
           ) : (
             <div className="record-list">
@@ -377,7 +420,7 @@ export function QuestionBankPage() {
                       <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                       Xem
                     </Link>
-                    {(isAdmin || q.createdBy === user?.id) && (
+                    {canWrite && (isAdmin || q.createdBy === user?.id) && (
                       <>
                         <Link
                           to={`/question-bank/${q.id}/edit`}
