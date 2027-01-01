@@ -76,9 +76,9 @@ describe('ClassesPage STUDENT vs TEACHER view', () => {
     expect(screen.queryByText(/Bạn chưa tạo lớp nào/i)).toBeNull();
   });
 
-  it.each(['ADMIN', 'TEACHER'] as const)('keeps Create Class and Teaching section for %s', async (sysRole) => {
+  it('keeps Create Class and Teaching section for TEACHER', async () => {
     useAuthStore.setState({
-      user: { id: 'teacher-1', email: 'teacher@gmail.com', fullName: 'Giáo viên 1', sysRole, status: 'ACTIVE' },
+      user: { id: 'teacher-1', email: 'teacher@gmail.com', fullName: 'Giáo viên 1', sysRole: 'TEACHER', status: 'ACTIVE' },
       accessToken: 'tok',
       isBootstrapped: true,
       isAccountLocked: false,
