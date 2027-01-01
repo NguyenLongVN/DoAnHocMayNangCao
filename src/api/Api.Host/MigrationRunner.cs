@@ -70,9 +70,14 @@ public static class MigrationRunner
         CancellationToken ct = default)
     {
         using var host = BuildMigrationHost(args, redactor);
-        using var scope = host.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        await db.Database.MigrateAsync(ct);
+        var connStr = host.Services.GetRequiredService<IConfiguration>().GetConnectionString("DefaultConnection")
+                      ?? throw new InvalidOperationException("Missing ConnectionStrings:DefaultConnection.");
+        await DatabaseInitializationCoordinator.RunWithMigrationLockAsync(connStr, async token =>
+        {
+            using var scope = host.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Database.MigrateAsync(token);
+        }, ct);
         Log.Information("Database migrations completed successfully.");
     }
 }

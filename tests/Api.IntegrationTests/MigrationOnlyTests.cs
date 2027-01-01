@@ -1,8 +1,11 @@
 using System.Diagnostics;
+using System.Net;
 using System.Text.RegularExpressions;
 using Api.Host;
 using Api.Host.Persistence;
 using Hangfire;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -342,5 +345,87 @@ public sealed partial class MigrationOnlyIntegrationTests(TestWebAppFactory fact
             "Host=127.0.0.1;Port=59999;Database=nonexistent;Username=bad;Password=bad;Timeout=2",
             TimeSpan.FromSeconds(30));
         Assert.NotEqual(0, failExitCode);
+    }
+
+    [Fact]
+    public async Task ConcurrentHosts_OnEmptyDatabase_InitializeMigrationsAndHangfireSafely()
+    {
+        var baseConn = Environment.GetEnvironmentVariable("TEST_DB_CONNECTION")
+            ?? "Host=localhost;Port=5434;Database=aiclassroom_it_test;Username=aiclassroom;Password=aiclassroom_dev_pwd";
+        var testRedisConn = Environment.GetEnvironmentVariable("TEST_REDIS_CONNECTION")
+            ?? "localhost:6379,password=redis_dev_pwd,defaultDatabase=6,abortConnect=false";
+        TestWebAppFactory.ValidateTestEnvironment(baseConn, testRedisConn);
+
+        var scratchDb = $"aiclassroom_mig_ci_{Guid.NewGuid():N}"[..30];
+        EnsureSafeScratchDatabaseName(scratchDb);
+
+        var adminBuilder = new NpgsqlConnectionStringBuilder(baseConn) { Database = "postgres" };
+        var scratchBuilder = new NpgsqlConnectionStringBuilder(baseConn) { Database = scratchDb };
+
+        await using (var adminConn = new NpgsqlConnection(adminBuilder.ConnectionString))
+        {
+            await adminConn.OpenAsync();
+            await using var createCmd = adminConn.CreateCommand();
+            createCmd.CommandText = $"CREATE DATABASE \"{scratchDb}\"";
+            await createCmd.ExecuteNonQueryAsync();
+        }
+
+        Exception? primaryException = null;
+        try
+        {
+            var hostTasks = Enumerable.Range(0, 3).Select(_ => Task.Run(async () =>
+            {
+                await using var concurrentFactory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+                {
+                    builder.UseEnvironment("Development");
+                    builder.ConfigureAppConfiguration((_, cfg) =>
+                    {
+                        cfg.AddInMemoryCollection(new Dictionary<string, string?>
+                        {
+                            ["ConnectionStrings:DefaultConnection"] = scratchBuilder.ConnectionString,
+                            ["ConnectionStrings:Redis"] = testRedisConn,
+                            ["Auth:EnableDevAuth"] = "true",
+                            ["SeedDemoData"] = "false",
+                            ["Auth:Jwt:Issuer"] = "AiClassroom",
+                            ["Auth:Jwt:Audience"] = "AiClassroom.Clients",
+                            ["Auth:Jwt:SigningKey"] = "CHANGE_ME_DEV_ONLY_SUPER_SECRET_KEY_AT_LEAST_32_CHARS",
+                            ["Auth:RateLimitKeyPrefix"] = $"it:conc:{Guid.NewGuid():N}:",
+                            ["AiService:BaseUrl"] = ""
+                        });
+                    });
+                });
+                var client = concurrentFactory.CreateClient();
+                var health = await client.GetAsync("/health");
+                Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+            }));
+
+            await Task.WhenAll(hostTasks);
+        }
+        catch (Exception ex)
+        {
+            primaryException = ex;
+            throw;
+        }
+        finally
+        {
+            try
+            {
+                await CleanupScratchDatabaseAsync(
+                    adminBuilder.ConnectionString,
+                    scratchBuilder.ConnectionString,
+                    scratchDb);
+            }
+            catch (Exception cleanupEx)
+            {
+                if (primaryException is not null)
+                {
+                    throw new AggregateException(
+                        "Concurrent host initialization failure followed by scratch database cleanup failure.",
+                        primaryException,
+                        cleanupEx);
+                }
+                throw;
+            }
+        }
     }
 }
