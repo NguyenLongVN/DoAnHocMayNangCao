@@ -22,7 +22,11 @@ public sealed class PasswordRecoveryTests(TestWebAppFactory factory) : IDisposab
     {
         client.Dispose();
         var cache = factory.Services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
-        cache.KeyDelete(new RedisKey[] { "ratelimit:recovery:forgot:ip:", "ratelimit:recovery:reset:ip:" });
+        cache.KeyDelete(new RedisKey[]
+        {
+            $"{factory.RateLimitKeyPrefix}ratelimit:recovery:forgot:ip:",
+            $"{factory.RateLimitKeyPrefix}ratelimit:recovery:reset:ip:"
+        });
     }
 
     private async Task<JsonElement> Forgot(string email)
