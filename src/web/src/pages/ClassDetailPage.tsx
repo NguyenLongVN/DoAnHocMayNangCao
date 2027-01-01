@@ -27,6 +27,7 @@ import type { AssignmentRecordDto } from '../types/assignment';
 import {
   getHomeworkProgressDisplay,
   getHomeworkProgressStatus,
+  isHomeworkGraded,
 } from '../lib/homeworkProgress';
 
 interface MemberDto {
@@ -320,7 +321,16 @@ function AssignmentsTab({ classId, isTeacher, readOnly }: { classId: string; sub
   const fallbackSubQueries = useQueries({
     queries: items.map((a) => ({
       queryKey: ['submissions', a.id],
-      queryFn: () => apiFetch<Array<{ id: string; status: string }>>(`/api/v1/assignments/${a.id}/submissions`),
+      queryFn: () =>
+        apiFetch<
+          Array<{
+            id: string;
+            status: string;
+            score?: number | null;
+            scanStatus?: string;
+            needsManualGrading?: boolean;
+          }>
+        >(`/api/v1/assignments/${a.id}/submissions`),
       enabled: !isTeacher && a.mySubmissionStatus === undefined,
     })),
   });
@@ -358,7 +368,15 @@ function AssignmentsTab({ classId, isTeacher, readOnly }: { classId: string; sub
               mySubmissionStatus: a.mySubmissionStatus,
               submissions: subQuery?.data,
             });
-            const progressDisplay = getHomeworkProgressDisplay(progressStatus);
+            const graded = isHomeworkGraded({
+              mySubmissionStatus: a.mySubmissionStatus,
+              submissions: subQuery?.data,
+            });
+            const progressDisplay = getHomeworkProgressDisplay(progressStatus, graded);
+            const displayScore =
+              a.mySubmissionScore !== undefined
+                ? a.mySubmissionScore
+                : (subQuery?.data?.find((s) => s.scanStatus !== 'REJECTED')?.score ?? null);
 
             return (
               <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4">
@@ -376,6 +394,13 @@ function AssignmentsTab({ classId, isTeacher, readOnly }: { classId: string; sub
                     ) : (
                       a.mySubmissionStatus === 'REJECTED' ? <Badge tone="danger">Tệp bị từ chối · Cần nộp lại</Badge>
                         : <Badge tone={progressDisplay.tone}>{progressDisplay.label}</Badge>
+                    )}
+                    {!isTeacher && displayScore != null && (
+                      <Badge tone="info">
+                        <span className="font-mono-num">
+                          Điểm: {formatScore(displayScore)}/{formatScore(a.maxScore)}
+                        </span>
+                      </Badge>
                     )}
                   </div>
                   <p className="text-xs text-[#64748B]">
@@ -502,6 +527,13 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
                         a.mySubmissionStatus === 'GRADED') && (
                         <Badge tone="success">Đã hoàn thành</Badge>
                       )}
+                    {!isTeacher && a.mySubmissionScore != null && (
+                      <Badge tone="info">
+                        <span className="font-mono-num">
+                          Điểm: {formatScore(a.mySubmissionScore)}/{formatScore(a.maxScore)}
+                        </span>
+                      </Badge>
+                    )}
                   </div>
                   <p className="text-xs text-[#64748B]">
                     Số câu hỏi: <span className="font-mono-num font-semibold">{a.questionCount}</span> • Tổng điểm: <span className="font-mono-num font-semibold">{a.maxScore}</span> • Hạn nộp: {formatDateTimeVi(a.dueAt)}

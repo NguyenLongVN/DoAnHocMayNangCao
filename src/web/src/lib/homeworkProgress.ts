@@ -3,6 +3,7 @@ export type HomeworkProgressStatus = 'CHUA_LAM' | 'DANG_LAM' | 'DA_LAM';
 export interface SubmissionStatusLike {
   status: string;
   scanStatus?: string;
+  needsManualGrading?: boolean;
 }
 
 export interface HomeworkProgressInput {
@@ -40,13 +41,25 @@ export function getHomeworkProgressStatus(input: HomeworkProgressInput): Homewor
   return 'CHUA_LAM';
 }
 
-export function getHomeworkProgressDisplay(status: HomeworkProgressStatus): {
+export function isHomeworkGraded(input: HomeworkProgressInput): boolean {
+  const normalizedMyStatus = input.mySubmissionStatus?.trim().toUpperCase();
+  if (normalizedMyStatus === 'GRADED') return true;
+  const subs = (input.submissions ?? []).filter((s) => s.scanStatus !== 'REJECTED');
+  return subs.some(
+    (s) => s.status?.trim().toUpperCase() === 'GRADED' && !s.needsManualGrading,
+  );
+}
+
+export function getHomeworkProgressDisplay(
+  status: HomeworkProgressStatus,
+  graded = false,
+): {
   label: string;
   tone: 'neutral' | 'warning' | 'success';
   actionLabel: string;
 } {
   if (status === 'DA_LAM') {
-    return { label: 'Đã làm', tone: 'success', actionLabel: 'Xem bài tập' };
+    return { label: graded ? 'Đã chấm' : 'Đã làm', tone: 'success', actionLabel: 'Xem bài tập' };
   }
   if (status === 'DANG_LAM') {
     return { label: 'Đang làm', tone: 'warning', actionLabel: 'Tiếp tục' };

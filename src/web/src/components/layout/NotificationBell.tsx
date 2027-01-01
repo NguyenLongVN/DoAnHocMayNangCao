@@ -6,6 +6,14 @@ import { formatDateTimeVi } from '../../lib/pkce';
 import { useAuthStore } from '../../stores/authStore';
 import { Link, useLocation } from 'react-router-dom';
 
+interface NotificationPayload {
+  classId?: string;
+  assignmentId?: string;
+  assignmentType?: string;
+  quizId?: string;
+  attemptId?: string;
+}
+
 interface NotificationItem {
   id: string;
   type: string;
@@ -13,20 +21,85 @@ interface NotificationItem {
   body: string;
   isRead: boolean;
   createdAt: string;
-  payload?: string | { classId?: string; assignmentId?: string };
+  payload?: string | NotificationPayload;
 }
 
-function destination(n: NotificationItem) {
+function nonEmpty(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function destination(n: NotificationItem): string | undefined {
   try {
-    const data = typeof n.payload === 'string' ? JSON.parse(n.payload) : n.payload;
+    const raw = typeof n.payload === 'string' ? JSON.parse(n.payload) : n.payload;
     if (n.type === 'MEMBER_REJECTED') return '/classes';
-    if (!data?.classId) return;
-    const path = `/classes/${encodeURIComponent(data.classId)}`;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+    const data = raw as NotificationPayload;
+
+    if (n.type === 'ASSIGNMENT_GRADED') {
+      const assignmentId = nonEmpty(data.assignmentId);
+      if (!assignmentId) return undefined;
+      const assignmentType = nonEmpty(data.assignmentType)?.toUpperCase();
+      if (assignmentType === 'EXAM') {
+        return `/exams/${encodeURIComponent(assignmentId)}/work`;
+      }
+      const classId = nonEmpty(data.classId);
+      const base = `/assignments/${encodeURIComponent(assignmentId)}/work`;
+      return classId ? `${base}?classId=${encodeURIComponent(classId)}` : base;
+    }
+
+    if (n.type === 'QUIZ_GRADED') {
+      const attemptId = nonEmpty(data.attemptId);
+      if (!attemptId) return undefined;
+      return `/attempts/${encodeURIComponent(attemptId)}/result`;
+    }
+
+    const classId = nonEmpty(data.classId);
+    if (!classId) return undefined;
+    const path = `/classes/${encodeURIComponent(classId)}`;
     if (n.type === 'JOIN_REQUESTED') return path + '?tab=members';
     if (n.type === 'MEMBER_APPROVED') return path;
-    if (n.type === 'SUBMISSION_REJECTED' && data.assignmentId)
-      return `/assignments/${encodeURIComponent(data.assignmentId)}/work?classId=${encodeURIComponent(data.classId)}`;
-  } catch { return; }
+    const assignmentId = nonEmpty(data.assignmentId);
+    if (n.type === 'SUBMISSION_REJECTED' && assignmentId) {
+      return `/assignments/${encodeURIComponent(assignmentId)}/work?classId=${encodeURIComponent(classId)}`;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function invalidateForNotification(
+  qc: ReturnType<typeof useQueryClient>,
+  type?: string,
+) {
+  if (type === 'ASSIGNMENT_GRADED') {
+    for (const key of [
+      'assignment-my-work',
+      'assignments',
+      'submissions',
+      'my-progress',
+      'student-hub-overview',
+      'student-schedule',
+    ]) {
+      void qc.invalidateQueries({ queryKey: [key] });
+    }
+    return;
+  }
+  if (type === 'QUIZ_GRADED') {
+    for (const key of [
+      'attempt-result',
+      'quizzes',
+      'my-progress',
+      'student-hub-overview',
+      'student-schedule',
+    ]) {
+      void qc.invalidateQueries({ queryKey: [key] });
+    }
+    return;
+  }
+  for (const key of ['classes', 'members', 'assignment-my-work']) {
+    void qc.invalidateQueries({ queryKey: [key] });
+  }
 }
 
 export function NotificationBell() {
@@ -108,6 +181,21 @@ export function NotificationBell() {
           for (const frame of frames) {
             if (frame.includes('data:') && !frame.includes('"CONNECTED"')) {
               void qc.invalidateQueries({ queryKey: ['notifications'] });
+              const dataLine = frame.split('\n').find((line) => line.startsWith('data:'));
+              if (dataLine) {
+                try {
+                  const parsed = JSON.parse(dataLine.slice(5).trim()) as {
+                    type?: string;
+                    Type?: string;
+                  };
+                  const eventType = parsed.type ?? parsed.Type;
+                  if (eventType === 'ASSIGNMENT_GRADED' || eventType === 'QUIZ_GRADED') {
+                    invalidateForNotification(qc, eventType);
+                  }
+                } catch {
+                  // Ignore malformed SSE payload
+                }
+              }
             }
           }
         }
@@ -180,8 +268,7 @@ export function NotificationBell() {
                     {to ? <Link className="flex-1 hover:underline" to={to} onClick={() => {
                       setOpen(false);
                       if (!n.isRead) void markRead(n.id);
-                      for (const key of ['classes', 'members', 'assignment-my-work'])
-                        void qc.invalidateQueries({ queryKey: [key] });
+                      invalidateForNotification(qc, n.type);
                     }}>{content}</Link> : <div>{content}</div>}
                     {!n.isRead && (
                       <button

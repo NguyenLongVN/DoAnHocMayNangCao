@@ -413,13 +413,30 @@ public static class ClassroomModule
             var query = db.Submissions.AsNoTracking().Where(s => s.AssignmentId == assignmentId);
             if (!isTeacher)
             {
-                var assignmentType = await db.Assignments.AsNoTracking()
-                    .Where(a => a.Id == assignmentId && a.IsActive)
-                    .Select(a => a.AssignmentType)
-                    .FirstOrDefaultAsync(ct);
-                if (string.Equals(assignmentType, "EXAM", StringComparison.OrdinalIgnoreCase))
+                var assignment = await db.Assignments.AsNoTracking()
+                    .FirstOrDefaultAsync(a => a.Id == assignmentId && a.IsActive, ct);
+                if (assignment is null)
+                    return Results.Ok(Array.Empty<Modules.Classroom.Domain.Submission>());
+                if (string.Equals(assignment.AssignmentType, "EXAM", StringComparison.OrdinalIgnoreCase))
                     throw new Shared.Kernel.Exceptions.ForbiddenException("Học sinh không được xem lịch sử hoặc kết quả bài kiểm tra.");
-                query = query.Where(s => s.StudentId == userId);
+
+                var submissions = await query
+                    .Where(s => s.StudentId == userId)
+                    .OrderByDescending(s => s.Version)
+                    .ToListAsync(ct);
+
+                foreach (var s in submissions)
+                {
+                    var allowScore = MaterialAndAssignmentService.CanShowResult(assignment, s);
+                    if (!allowScore)
+                    {
+                        s.Score = null;
+                        s.Feedback = null;
+                    }
+                    s.GradesPublished = allowScore;
+                }
+
+                return Results.Ok(submissions);
             }
 
             return Results.Ok(await query.OrderByDescending(s => s.Version).ToListAsync(ct));
