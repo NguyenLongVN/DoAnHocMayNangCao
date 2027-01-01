@@ -218,9 +218,27 @@ export function StudentLearningPathsHubPage() {
 
   const data = overviewQuery.data;
   const summary = data?.summary;
+  const subjectOptions = useMemo(
+    () =>
+      knownSubjects.length > 0
+        ? knownSubjects
+        : (data?.subjects ?? []).map((s) => ({ subjectId: s.subjectId, subjectName: s.subjectName })),
+    [knownSubjects, data?.subjects],
+  );
+  const classOptions = useMemo(
+    () =>
+      knownClasses.length > 0
+        ? knownClasses
+        : (data?.classes ?? []).map((c) => ({
+            classId: c.classId,
+            className: c.className,
+            subjectId: c.subjectId,
+          })),
+    [knownClasses, data?.classes],
+  );
   const visibleClassesForFilter = useMemo(
-    () => (subjectId ? knownClasses.filter((c) => c.subjectId === subjectId) : knownClasses),
-    [knownClasses, subjectId],
+    () => (subjectId ? classOptions.filter((c) => c.subjectId === subjectId) : classOptions),
+    [classOptions, subjectId],
   );
 
   const filtered = Boolean(subjectId || classId || statusFilter);
@@ -256,7 +274,7 @@ export function StudentLearningPathsHubPage() {
             className="h-10 rounded-lg border border-[#CBD5E1] bg-white px-3 text-sm text-[#0F172A]"
           >
             <option value="">Tất cả môn học</option>
-            {knownSubjects.map((s) => (
+            {subjectOptions.map((s) => (
               <option key={s.subjectId} value={s.subjectId}>
                 {s.subjectName}
               </option>

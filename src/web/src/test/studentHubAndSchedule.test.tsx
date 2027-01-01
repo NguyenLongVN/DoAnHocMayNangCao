@@ -232,12 +232,24 @@ describe('StudentLearningPathsHubPage & StudentSchedulePage', () => {
     expect(screen.getByRole('heading', { name: 'Tin học' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Toán học' })).toBeInTheDocument();
 
-    const subjSelect = screen.getByLabelText('Môn học');
+    const subjSelect = screen.getByLabelText('Môn học') as HTMLSelectElement;
+    expect(await screen.findByRole('option', { name: 'Toán học' })).toBeInTheDocument();
     fireEvent.change(subjSelect, { target: { value: 'sub-math' } });
+    expect(subjSelect.value).toBe('sub-math');
 
-    expect(await screen.findByRole('heading', { name: 'Toán học' })).toBeInTheDocument();
-    expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining('subjectId=sub-math'));
-    expect(screen.queryByRole('heading', { name: 'Tin học' })).toBeNull();
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining('subjectId=sub-math'));
+      expect(screen.queryByRole('heading', { name: 'Tin học' })).toBeNull();
+      expect(screen.getByRole('heading', { name: 'Toán học' })).toBeInTheDocument();
+    });
+
+    fireEvent.change(subjSelect, { target: { value: '' } });
+    expect(subjSelect.value).toBe('');
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Tin học' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Toán học' })).toBeInTheDocument();
+    });
   });
 
   it('switches StudentSchedulePage between Weekly calendar and Agenda timeline', async () => {
