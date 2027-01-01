@@ -377,7 +377,7 @@ PY
                         echo "WARNING: VITE_GOOGLE_CLIENT_ID / GOOGLE_CLIENT_ID is empty; Google OAuth button will be disabled in built web image." >&2
                     fi
 
-                    docker compose -f "${COMPOSE_PROD}" -f "${COMPOSE_BUILD}" build api ai-service web
+                    docker compose -f "${COMPOSE_PROD}" -f "${COMPOSE_BUILD}" build --pull --no-cache api ai-service web
 
                     for repo in smartclasshub-api smartclasshub-ai smartclasshub-web; do
                         ref="${DOCKER_REGISTRY_NAMESPACE}/${repo}:${IMAGE_TAG}"
