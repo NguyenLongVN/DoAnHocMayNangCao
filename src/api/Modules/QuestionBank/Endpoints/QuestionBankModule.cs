@@ -17,6 +17,9 @@ public static class QuestionBankModule
     private static bool IsAdmin(HttpContext http)
         => string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase);
 
+    private static bool IsStudent(HttpContext http)
+        => string.Equals(http.User.GetSystemRole(), SystemRoles.Student, StringComparison.OrdinalIgnoreCase);
+
     public static IServiceCollection AddQuestionBankModule(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddDbContext<QuestionBankDbContext>((sp, options) =>
@@ -36,8 +39,8 @@ public static class QuestionBankModule
     {
         var subjGroup = endpoints.MapGroup("/api/v1/subjects").WithTags("Subjects");
 
-        subjGroup.MapGet("/", async (QuestionBankService svc, CancellationToken ct) =>
-            Results.Ok(await svc.GetSubjectsAsync(ct)))
+        subjGroup.MapGet("/", async (HttpContext http, QuestionBankService svc, CancellationToken ct, bool mine = false) =>
+            Results.Ok(await svc.GetSubjectsAsync(http.User.GetUserId(), IsAdmin(http), mine, ct)))
             .RequireAuthorization(PolicyNames.RequireUser);
 
         subjGroup.MapPost("/", async (CreateSubjectRequest req, QuestionBankService svc, CancellationToken ct) =>
@@ -49,8 +52,12 @@ public static class QuestionBankModule
             .WithTags("Subjects")
             .RequireAuthorization(PolicyNames.RequireAdmin);
 
-        subjGroup.MapGet("/{subjectId:guid}/topics", async (Guid subjectId, QuestionBankService svc, CancellationToken ct) =>
-            Results.Ok(await svc.GetTopicsAsync(subjectId, ct)))
+        subjGroup.MapGet("/{subjectId:guid}/topics", async (
+            Guid subjectId,
+            HttpContext http,
+            QuestionBankService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.GetTopicsAsync(subjectId, http.User.GetUserId(), IsAdmin(http), IsStudent(http), ct)))
             .RequireAuthorization(PolicyNames.RequireUser);
 
         subjGroup.MapPost("/{subjectId:guid}/topics", async (
@@ -67,8 +74,12 @@ public static class QuestionBankModule
 
         var topicGroup = endpoints.MapGroup("/api/v1/topics").WithTags("Topics").RequireAuthorization(PolicyNames.RequireUser);
 
-        topicGroup.MapGet("/", async (Guid subjectId, QuestionBankService svc, CancellationToken ct) =>
-            Results.Ok(await svc.GetTopicsAsync(subjectId, ct)));
+        topicGroup.MapGet("/", async (
+            Guid subjectId,
+            HttpContext http,
+            QuestionBankService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.GetTopicsAsync(subjectId, http.User.GetUserId(), IsAdmin(http), IsStudent(http), ct)));
 
         topicGroup.MapPost("/", async (
             CreateTopicRequest req,
@@ -125,9 +136,12 @@ public static class QuestionBankModule
 
         qGroup.MapPost("/media", async (
             IFormFile file,
+            HttpContext http,
+            QuestionBankService svc,
             IObjectStorageService storage,
             CancellationToken ct) =>
         {
+            await svc.EnsureCanWriteAnySubjectAsync(http.User.GetUserId(), IsAdmin(http), ct);
             if (file is null || file.Length <= 0 || file.Length > 20L * 1024 * 1024)
                 return Results.BadRequest(new { errorCode = "VALIDATION_ERROR", message = "Dung lượng tệp phải từ 1 byte đến 20 MB." });
 
@@ -178,9 +192,12 @@ public static class QuestionBankModule
 
         qGroup.MapPost("/import-document", async (
             HttpRequest request,
+            HttpContext http,
+            QuestionBankService svc,
             DocumentQuestionImportService importer,
             CancellationToken ct) =>
         {
+            await svc.EnsureCanWriteAnySubjectAsync(http.User.GetUserId(), IsAdmin(http), ct);
             if (!request.HasFormContentType)
                 return Results.BadRequest(new { errorCode = "INVALID_CONTENT_TYPE", message = "Yêu cầu multipart/form-data với tệp .docx hoặc .pdf." });
 

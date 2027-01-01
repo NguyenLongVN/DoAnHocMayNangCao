@@ -13,6 +13,13 @@ using StackExchange.Redis;
 namespace Modules.QuestionBank.Application;
 
 public sealed record CreateSubjectRequest(string Code, string Name, string? Description);
+public sealed record SubjectAccessDto(
+    Guid Id,
+    string Code,
+    string Name,
+    string? Description,
+    bool IsActive,
+    bool CanWrite);
 public sealed record CreateTopicRequest(Guid SubjectId, Guid? ParentId, string Name, string Slug, int SortOrder = 0);
 public sealed record UpdateTopicRequest(string Name, string Slug, int SortOrder, bool IsActive);
 public sealed record AddPrerequisiteRequest(Guid PrerequisiteTopicId);
@@ -52,21 +59,92 @@ internal sealed class QuestionBankService(
     IClassMembershipChecker membershipChecker,
     IConnectionMultiplexer redis)
 {
+    private sealed class SubjectAccessRow
+    {
+        public Guid Id { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public bool IsActive { get; set; }
+        public bool CanWrite { get; set; }
+    }
+
+    public Task EnsureCanWriteAnySubjectAsync(Guid userId, bool isAdmin, CancellationToken ct)
+        => EnsureAdminOrActiveTeacherAsync(userId, isAdmin, null, ct);
+
     private async Task EnsureAdminOrActiveTeacherAsync(Guid userId, bool isAdmin, Guid? subjectId, CancellationToken ct)
     {
         if (isAdmin) return;
         if (!await membershipChecker.IsActiveTeacherAsync(userId, subjectId, ct))
             throw new ForbiddenException("Only system administrators or active teachers of this subject can perform this action.");
     }
-    public async Task<IReadOnlyList<object>> GetSubjectsAsync(CancellationToken ct)
+
+    private async Task EnsureCanReadSubjectAsync(Guid userId, bool isAdmin, bool isStudent, Guid subjectId, CancellationToken ct)
+    {
+        if (isAdmin || isStudent) return;
+        if (!await membershipChecker.CanReadSubjectAsync(userId, subjectId, ct))
+            throw new ForbiddenException("Bạn không có quyền truy cập ngân hàng câu hỏi của môn học này.");
+    }
+
+    private async Task EnsureTopicsBelongToSubjectAsync(Guid subjectId, List<QuestionTopicInput> topics, CancellationToken ct)
+    {
+        var topicIds = topics.Select(t => t.TopicId).Distinct().ToList();
+        var validCount = await db.Topics.AsNoTracking()
+            .Where(t => topicIds.Contains(t.Id) && t.SubjectId == subjectId && t.IsActive)
+            .CountAsync(ct);
+        if (validCount != topicIds.Count)
+            throw new BadRequestException("Tất cả chủ đề phải tồn tại, đang hoạt động và thuộc đúng môn học của câu hỏi.");
+    }
+
+    public async Task<IReadOnlyList<object>> GetSubjectsAsync(Guid userId, bool isAdmin, bool mine, CancellationToken ct)
     {
         var conn = (NpgsqlConnection)db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
 
-        var rows = await conn.QueryAsync(new CommandDefinition(
-            "SELECT id, code, name, description, is_active FROM subjects WHERE is_active = true ORDER BY code;",
+        if (!mine)
+        {
+            var rows = await conn.QueryAsync(new CommandDefinition(
+                "SELECT id, code, name, description, is_active FROM subjects WHERE is_active = true ORDER BY code;",
+                cancellationToken: ct));
+            return rows.ToList();
+        }
+
+        if (isAdmin)
+        {
+            var adminRows = await conn.QueryAsync<SubjectAccessRow>(new CommandDefinition(
+                """
+                SELECT id AS "Id", code AS "Code", name AS "Name", description AS "Description",
+                       is_active AS "IsActive", true AS "CanWrite"
+                FROM subjects
+                WHERE is_active = true
+                ORDER BY code;
+                """,
+                cancellationToken: ct));
+            return adminRows
+                .Select(r => (object)new SubjectAccessDto(r.Id, r.Code, r.Name, r.Description, r.IsActive, r.CanWrite))
+                .ToList();
+        }
+
+        var teacherRows = await conn.QueryAsync<SubjectAccessRow>(new CommandDefinition(
+            """
+            SELECT s.id AS "Id", s.code AS "Code", s.name AS "Name", s.description AS "Description",
+                   s.is_active AS "IsActive", BOOL_OR(c.status = 'ACTIVE') AS "CanWrite"
+            FROM subjects s
+            JOIN classes c ON c.subject_id = s.id
+            JOIN class_members cm ON cm.class_id = c.id
+            WHERE s.is_active = true
+              AND cm.user_id = @UserId
+              AND cm.role = 'TEACHER'
+              AND cm.status = 'ACTIVE'
+              AND c.status IN ('ACTIVE', 'ARCHIVED')
+            GROUP BY s.id, s.code, s.name, s.description, s.is_active
+            ORDER BY s.code;
+            """,
+            new { UserId = userId },
             cancellationToken: ct));
-        return rows.ToList();
+        return teacherRows
+            .Select(r => (object)new SubjectAccessDto(r.Id, r.Code, r.Name, r.Description, r.IsActive, r.CanWrite))
+            .ToList();
     }
 
     public async Task<object> CreateSubjectAsync(CreateSubjectRequest req, CancellationToken ct)
@@ -93,11 +171,14 @@ internal sealed class QuestionBankService(
         return new { id, code, name = req.Name.Trim(), req.Description, isActive = true };
     }
 
-    public async Task<List<Topic>> GetTopicsAsync(Guid subjectId, CancellationToken ct)
-        => await db.Topics.AsNoTracking()
+    public async Task<List<Topic>> GetTopicsAsync(Guid subjectId, Guid userId, bool isAdmin, bool isStudent, CancellationToken ct)
+    {
+        await EnsureCanReadSubjectAsync(userId, isAdmin, isStudent, subjectId, ct);
+        return await db.Topics.AsNoTracking()
             .Where(t => t.SubjectId == subjectId && t.IsActive)
             .OrderBy(t => t.Depth).ThenBy(t => t.SortOrder).ThenBy(t => t.Name)
             .ToListAsync(ct);
+    }
 
     public async Task<Topic> CreateTopicAsync(Guid userId, bool isAdmin, CreateTopicRequest req, CancellationToken ct)
     {
@@ -203,6 +284,11 @@ internal sealed class QuestionBankService(
 
         await EnsureAdminOrActiveTeacherAsync(userId, isAdmin, topic.SubjectId, ct);
 
+        var prereqTopic = await db.Topics.AsNoTracking().FirstOrDefaultAsync(t => t.Id == prerequisiteTopicId, ct)
+                          ?? throw new NotFoundException("Prerequisite topic not found.");
+        if (prereqTopic.SubjectId != topic.SubjectId)
+            throw new BadRequestException("Chủ đề tiên quyết phải thuộc cùng môn học.");
+
         var edge = new TopicPrerequisite
         {
             TopicId = topicId,
@@ -252,6 +338,7 @@ internal sealed class QuestionBankService(
         bool isAdmin,
         CancellationToken ct)
     {
+        await EnsureCanReadSubjectAsync(callerId, isAdmin, isStudent: false, subjectId, ct);
         return await db.Questions.AsNoTracking().VisibleTo(callerId, subjectId, isAdmin)
             .OrderByDescending(q => q.CreatedAt)
             .ToListAsync(ct);
@@ -263,10 +350,15 @@ internal sealed class QuestionBankService(
             .FirstOrDefaultAsync(x => x.Id == id && x.Status == "ACTIVE", ct)
             ?? throw new NotFoundException("Không tìm thấy câu hỏi.");
 
-        var canEdit = isAdmin || q.CreatedBy == callerId;
+        await EnsureCanReadSubjectAsync(callerId, isAdmin, isStudent: false, q.SubjectId, ct);
+
+        var isOwner = isAdmin || q.CreatedBy == callerId;
         var isShared = string.Equals(q.Visibility, "SHARED", StringComparison.OrdinalIgnoreCase);
-        if (!canEdit && !isShared)
+        if (!isOwner && !isShared)
             throw new NotFoundException("Không tìm thấy câu hỏi.");
+
+        var canWrite = isAdmin || await membershipChecker.IsActiveTeacherAsync(callerId, q.SubjectId, ct);
+        var canEdit = isAdmin || (q.CreatedBy == callerId && canWrite);
 
         var conn = (NpgsqlConnection)db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
@@ -327,6 +419,7 @@ internal sealed class QuestionBankService(
             q.Visibility,
             q.CreatedBy,
             CanEdit = canEdit,
+            CanWrite = canWrite,
             q.CreatedAt,
             q.UpdatedAt,
             q.AcceptedAnswers,
@@ -367,9 +460,13 @@ internal sealed class QuestionBankService(
 
     public async Task<Question> CreateQuestionAsync(Guid userId, bool isAdmin, CreateQuestionRequest req, CancellationToken ct)
     {
+        await EnsureAdminOrActiveTeacherAsync(userId, isAdmin, req.SubjectId, ct);
+
         var (type, interactionType, normalizedConfigJson) = ValidateQuestionPayload(
             req.Type, req.InteractionType, req.InteractionConfig,
             req.Difficulty, req.AcceptedAnswers, req.GradingRubric, req.Options, req.Topics);
+
+        await EnsureTopicsBelongToSubjectAsync(req.SubjectId, req.Topics, ct);
 
         var visibility = isAdmin && string.Equals(req.Visibility?.Trim(), "SHARED", StringComparison.OrdinalIgnoreCase)
             ? "SHARED"
@@ -433,6 +530,8 @@ internal sealed class QuestionBankService(
         var q = await db.Questions.FirstOrDefaultAsync(x => x.Id == questionId && x.Status == "ACTIVE", ct)
                 ?? throw new NotFoundException("Question not found.");
 
+        await EnsureAdminOrActiveTeacherAsync(callerId, isAdmin, q.SubjectId, ct);
+
         if (!isAdmin && q.CreatedBy != callerId)
             throw new ForbiddenException("You can only modify questions you created.");
 
@@ -442,6 +541,8 @@ internal sealed class QuestionBankService(
         var (type, interactionType, normalizedConfigJson) = ValidateQuestionPayload(
             req.Type, req.InteractionType, req.InteractionConfig,
             req.Difficulty, req.AcceptedAnswers, req.GradingRubric, req.Options, req.Topics);
+
+        await EnsureTopicsBelongToSubjectAsync(q.SubjectId, req.Topics, ct);
 
         var conn = (NpgsqlConnection)db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
@@ -508,6 +609,8 @@ internal sealed class QuestionBankService(
     {
         var q = await db.Questions.FirstOrDefaultAsync(x => x.Id == questionId, ct)
                 ?? throw new NotFoundException("Question not found.");
+
+        await EnsureAdminOrActiveTeacherAsync(callerId, isAdmin, q.SubjectId, ct);
 
         if (!isAdmin && q.CreatedBy != callerId)
             throw new ForbiddenException("You can only archive questions you created.");
