@@ -73,6 +73,7 @@ interface SubjectDto {
   id: string;
   code: string;
   name: string;
+  canWrite?: boolean;
 }
 
 interface TopicDto {
@@ -106,6 +107,8 @@ interface EditableQuestionDto {
   topics: Array<{ topicId: string; topicName?: string; weight: number }>;
   explanation?: string | null;
   visibility?: string;
+  canEdit?: boolean;
+  canWrite?: boolean;
   acceptedAnswers?: unknown;
   gradingRubric?: unknown;
 }
@@ -196,8 +199,8 @@ export function QuestionEditorPage() {
   const [sessionPreviewItem, setSessionPreviewItem] = useState<QuestionPreviewData | null>(null);
 
   const subjectsQuery = useQuery({
-    queryKey: ['subjects'],
-    queryFn: () => apiFetch<SubjectDto[]>('/api/v1/subjects'),
+    queryKey: ['subjects', 'mine'],
+    queryFn: () => apiFetch<SubjectDto[]>('/api/v1/subjects?mine=true'),
   });
 
   const sourceQuestionId = isEditMode ? questionId : duplicateFromId;
@@ -212,6 +215,11 @@ export function QuestionEditorPage() {
   const availableSubjects = useMemo(
     () => (isAdmin || user?.sysRole === 'TEACHER' ? subjectsQuery.data ?? [] : []),
     [isAdmin, user?.sysRole, subjectsQuery.data],
+  );
+
+  const writableSubjects = useMemo(
+    () => availableSubjects.filter((s) => isAdmin || s.canWrite === true),
+    [availableSubjects, isAdmin],
   );
 
   useEffect(() => {
@@ -261,12 +269,13 @@ export function QuestionEditorPage() {
   }, [isEditMode, duplicateFromId, sourceQuestion, hydratedKey]);
 
   const effectiveSubjectId = useMemo(() => {
-    if (subjectId && availableSubjects.some((s) => s.id === subjectId)) return subjectId;
-    if (sourceQuestion?.subjectId && availableSubjects.some((s) => s.id === sourceQuestion.subjectId)) {
+    const pool = isEditMode ? availableSubjects : writableSubjects;
+    if (subjectId && pool.some((s) => s.id === subjectId)) return subjectId;
+    if (sourceQuestion?.subjectId && pool.some((s) => s.id === sourceQuestion.subjectId)) {
       return sourceQuestion.subjectId;
     }
-    return availableSubjects[0]?.id ?? '';
-  }, [subjectId, availableSubjects, sourceQuestion?.subjectId]);
+    return pool[0]?.id ?? '';
+  }, [isEditMode, subjectId, availableSubjects, writableSubjects, sourceQuestion?.subjectId]);
 
   const topicsQuery = useQuery({
     queryKey: ['topics', effectiveSubjectId],
@@ -640,10 +649,85 @@ export function QuestionEditorPage() {
   if (availableSubjects.length === 0) {
     return (
       <EmptyState
-        title="Chưa có môn học"
-        description="Hệ thống chưa có môn học khả dụng để biên soạn câu hỏi."
+        title="Chưa có môn học nào"
+        description={
+          isAdmin
+            ? 'Hệ thống chưa có môn học khả dụng để biên soạn câu hỏi.'
+            : 'Bạn cần tạo ít nhất một lớp học để biên soạn câu hỏi theo môn tương ứng.'
+        }
+        action={
+          !isAdmin ? (
+            <Button onClick={() => navigate('/classes')}>Đi tới Lớp học</Button>
+          ) : undefined
+        }
       />
     );
+  }
+
+  if (isEditMode && questionQuery.data && !isAdmin) {
+    const qData = questionQuery.data;
+    const isReadOnlySubject =
+      qData.canWrite === false || !writableSubjects.some((s) => s.id === qData.subjectId);
+    if (qData.canEdit === false || isReadOnlySubject) {
+      return (
+        <div className="mx-auto min-w-0 max-w-3xl space-y-4 rounded-2xl border border-amber-200 bg-white p-6 shadow-xs dark:border-amber-500/30 dark:bg-[#131A24]">
+          <div className="flex items-start gap-3 text-amber-700 dark:text-amber-300">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div>
+              <h1 className="text-base font-bold text-slate-900 dark:text-white">
+                Không có quyền chỉnh sửa câu hỏi này
+              </h1>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                {isReadOnlySubject
+                  ? 'Chế độ chỉ xem: các lớp thuộc môn học này đã lưu trữ hoặc bạn không giảng dạy môn này.'
+                  : 'Bạn chỉ có thể chỉnh sửa câu hỏi do chính mình tạo trong môn học đang giảng dạy.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => navigate('/question-bank')}>
+              Quay lại Ngân hàng câu hỏi
+            </Button>
+            {isReadOnlySubject && (
+              <Button variant="primary" onClick={() => navigate('/classes')}>
+                Đi tới Lớp học
+              </Button>
+            )}
+          </div>
+        </div>
+      );
+    }
+  }
+
+  if (!isEditMode && !isAdmin) {
+    const explicitSubjectId = initialSubjectParam || sourceQuestion?.subjectId || '';
+    const explicitSubject = explicitSubjectId
+      ? availableSubjects.find((s) => s.id === explicitSubjectId)
+      : undefined;
+    const isExplicitReadOnly = Boolean(explicitSubject && explicitSubject.canWrite === false);
+
+    if (writableSubjects.length === 0 || isExplicitReadOnly) {
+      return (
+        <EmptyState
+          title="Chỉ xem — không thể tạo câu hỏi"
+          description={
+            isExplicitReadOnly
+              ? `Tất cả lớp thuộc môn ${explicitSubject?.name ?? ''} đã lưu trữ. Hãy khôi phục hoặc tạo lớp đang hoạt động để thêm câu hỏi mới.`
+              : 'Bạn hiện chỉ có lớp đã lưu trữ. Hãy khôi phục hoặc tạo ít nhất một lớp đang hoạt động để tạo câu hỏi mới.'
+          }
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="secondary" onClick={() => navigate('/question-bank')}>
+                Quay lại Ngân hàng câu hỏi
+              </Button>
+              <Button variant="primary" onClick={() => navigate('/classes')}>
+                Đi tới Lớp học
+              </Button>
+            </div>
+          }
+        />
+      );
+    }
   }
 
   const difficultyOptions = [1, 2, 3];
@@ -705,7 +789,7 @@ export function QuestionEditorPage() {
               }}
               className="h-9 w-full min-w-0 max-w-full truncate rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-50 disabled:text-slate-500 sm:w-auto sm:max-w-[210px]"
             >
-              {availableSubjects.map((s) => (
+              {(isEditMode ? availableSubjects : writableSubjects).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name} ({s.code})
                 </option>
