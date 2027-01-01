@@ -77,7 +77,7 @@ it('retains the first fill-in answer while typing and adding a variant', () => {
 it('filters shared and private questions and clears an empty search', async () => {
   useAuthStore.setState({ user: { id: 't', fullName: 'Cô An', email: 't@example.org', sysRole: 'TEACHER', status: 'ACTIVE' } });
   vi.spyOn(client, 'apiFetch').mockImplementation(async path => {
-    if (path === '/api/v1/subjects') return [{ id: 'cs', code: 'CS', name: 'Tin học' }];
+    if (path === '/api/v1/subjects?mine=true') return [{ id: 'cs', code: 'CS', name: 'Tin học', canWrite: true }];
     if (path.startsWith('/api/v1/questions?')) return [
       { id: '1', type: 'SINGLE', difficulty: 1, content: 'Câu A', visibility: 'SHARED' },
       { id: '2', type: 'SHORT', difficulty: 2, content: 'Câu B', visibility: 'PRIVATE' },

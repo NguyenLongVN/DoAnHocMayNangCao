@@ -46,8 +46,8 @@ describe('Diverse Question Types (UI + Editors + Interactive Runner)', () => {
 
   it('allows creating a MATCHING question and sends interactionType=MATCHING + core type=MULTI', async () => {
     const spy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path, init) => {
-      if (path === '/api/v1/subjects') {
-        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học' }];
+      if (path === '/api/v1/subjects?mine=true') {
+        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true }];
       }
       if (path === '/api/v1/subjects/subj-cs/topics') {
         return [{ id: 'top-sql', name: 'Truy vấn SQL', slug: 'sql', depth: 2, isActive: true }];
@@ -127,7 +127,7 @@ describe('Diverse Question Types (UI + Editors + Interactive Runner)', () => {
 
   it('inserts {{1}} placeholder cleanly when editing FILL_BLANK question', async () => {
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
-      if (path === '/api/v1/subjects') return [{ id: 'subj-cs', code: 'CS', name: 'Tin học' }];
+      if (path === '/api/v1/subjects?mine=true') return [{ id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true }];
       if (path === '/api/v1/subjects/subj-cs/topics') {
         return [{ id: 'top-sql', name: 'Truy vấn SQL', slug: 'sql', depth: 2, isActive: true }];
       }
