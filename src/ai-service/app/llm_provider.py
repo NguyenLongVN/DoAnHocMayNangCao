@@ -266,13 +266,15 @@ class GeminiStructuredLlmProvider(LlmProvider):
         system_instruction: str,
         user_payload: dict[str, Any],
         response_schema: dict[str, Any],
+        extra_parts: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
+        user_parts: list[dict[str, Any]] = [*(extra_parts or []), {"text": json.dumps(user_payload, ensure_ascii=False)}]
         return {
             "systemInstruction": {"parts": [{"text": system_instruction}]},
             "contents": [
                 {
                     "role": "user",
-                    "parts": [{"text": json.dumps(user_payload, ensure_ascii=False)}],
+                    "parts": user_parts,
                 }
             ],
             "generationConfig": {
@@ -289,6 +291,7 @@ class GeminiStructuredLlmProvider(LlmProvider):
         response_schema: dict[str, Any],
         *,
         timeout_seconds: float | None = None,
+        extra_parts: list[dict[str, Any]] | None = None,
     ) -> str:
         if not self._api_key:
             raise GeminiApiError("Gemini API key is not configured.", retryable=False)
@@ -299,7 +302,12 @@ class GeminiStructuredLlmProvider(LlmProvider):
             "Content-Type": "application/json",
             "x-goog-api-key": self._api_key,
         }
-        payload = self.build_structured_payload(system_instruction, user_payload, response_schema)
+        payload = self.build_structured_payload(
+            system_instruction,
+            user_payload,
+            response_schema,
+            extra_parts=extra_parts,
+        )
 
         owns_client = self._client is None
         client = self._client or httpx.Client(timeout=effective_timeout)
