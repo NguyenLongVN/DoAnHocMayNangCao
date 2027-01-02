@@ -12,6 +12,7 @@ export interface ApiError {
   errorCode: string;
   message: string;
   requestId: string;
+  openAt?: string | null;
 }
 
 export function isApiError(err: unknown): err is ApiError {

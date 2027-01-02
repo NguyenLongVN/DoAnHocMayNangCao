@@ -1,6 +1,7 @@
 import { formatVietnamDateTime } from '../lib/vietnamTime';
 import { QueryError } from '../components/ui/QueryError';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, isApiError } from '../lib/api-client';
 import { AUDIT_ACTION_LABELS, formatStatusLabel, formatAuditActionLabel, formatRoleLabel } from '../lib/displayLabels';
@@ -37,6 +38,7 @@ interface AuditLogRow {
 
 const targetNames: Record<string, string> = {
   QUIZ: 'Đề thi', USER: 'Tài khoản', CLASS: 'Lớp học', SYSTEM_CONFIG: 'Cấu hình hệ thống', CLASS_MEMBER: 'Thành viên',
+  QUESTION: 'Câu hỏi', MATERIAL: 'Học liệu', ASSIGNMENT: 'Bài tập', ATTEMPT: 'Lượt thi',
   ATTEMPT_ANSWER: 'Câu trả lời', QUIZ_ATTEMPT: 'Lượt thi', EXAM_VIOLATION_LOG: 'Vi phạm',
   SUBMISSION: 'Bài nộp', LEARNING_PATH: 'Lộ trình', REFRESH_TOKEN_FAMILY: 'Phiên đăng nhập',
 };
@@ -48,6 +50,7 @@ function summarize(raw: unknown) {
     title: 'Tiêu đề', assignment: 'Bài tập', score: 'Điểm', subject: 'Môn', student: 'Học sinh',
     oldPoints: 'Điểm cũ', newPoints: 'Điểm mới', oldStatus: 'Trạng thái cũ', newStatus: 'Trạng thái mới',
     oldRole: 'Vai trò cũ', newRole: 'Vai trò mới',
+    adminId: 'Quản trị viên', ownerTeacherId: 'Giáo viên phụ trách', sourceClassId: 'Lớp nguồn',
     reason: 'Lý do', decision: 'Quyết định', enabled: 'Bật AI', model: 'Mô hình', defaultDailyQuota: 'Hạn mức',
     ai_auto_approve: 'Tự duyệt', mastery_gap_threshold: 'Ngưỡng cần củng cố', mastery_strong_threshold: 'Ngưỡng thành thạo',
     classId: 'Lớp', studentId: 'Học sinh', attemptId: 'Lượt thi', newViolationScore: 'Điểm vi phạm mới', name: 'Tên',
@@ -72,8 +75,21 @@ export function AdminPage() {
   const currentUser = useAuthStore((s) => s.user);
   const pushToast = useToastStore((s) => s.push);
   const qc = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [tab, setTab] = useState<'users' | 'ai' | 'audit' | 'subjects'>('users');
+  const rawTabParam = searchParams.get('tab');
+  const initialTab: 'users' | 'ai' | 'audit' =
+    rawTabParam === 'ai' || rawTabParam === 'audit' ? rawTabParam : 'users';
+
+  const [tab, setTab] = useState<'users' | 'ai' | 'audit'>(initialTab);
+  useEffect(() => {
+    if (rawTabParam === 'subjects') {
+      setTab('users');
+      const next = new URLSearchParams(searchParams);
+      next.delete('tab');
+      setSearchParams(next, { replace: true });
+    }
+  }, [rawTabParam, searchParams, setSearchParams]);
   const [auditPage, setAuditPage] = useState(1);
   const [confirmTarget, setConfirmTarget] = useState<AuthUser | null>(null);
   const [confirmRoleTarget, setConfirmRoleTarget] = useState<{ user: AuthUser; targetRole: 'STUDENT' | 'TEACHER' } | null>(null);
@@ -87,22 +103,6 @@ export function AdminPage() {
   ) ?? actionInput;
   const [page, setPage] = useState(1);
   const userParams = new URLSearchParams({ search, role, status, page: String(page), pageSize: '50' });
-  const subjects = useQuery({
-    queryKey: ['subjects'],
-    queryFn: () => apiFetch<{ id: string; name: string; code: string }[]>('/api/v1/subjects'),
-    enabled: tab === 'subjects',
-  });
-  const createSubject = useMutation({
-    mutationFn: (form: HTMLFormElement) => apiFetch('/api/v1/admin/subjects', {
-      method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(form))),
-    }),
-    onSuccess: (_, form) => {
-      form.reset();
-      void qc.invalidateQueries({ queryKey: ['subjects'] });
-      pushToast({ tone: 'success', title: 'Đã tạo môn học' });
-    },
-    onError: err => pushToast({ tone: 'error', title: isApiError(err) ? err.message : 'Không thể tạo môn học.' }),
-  });
 
   const usersQuery = useQuery({
     queryKey: ['admin', 'users', userParams.toString()],
@@ -199,20 +199,19 @@ export function AdminPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto min-w-0 max-w-7xl space-y-6 pb-8">
       <div>
-        <h1 className="text-2xl font-bold text-[#0F172A]">Quản trị hệ thống</h1>
-        <p className="mt-1 text-sm text-[#475569]">
+        <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] dark:text-slate-100 sm:text-[26px]">Quản trị hệ thống</h1>
+        <p className="mt-1 text-sm text-[#475569] dark:text-slate-400">
           Quản lý trạng thái người dùng, cấu hình AI mặc định và nhật ký kiểm toán.
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-[#E2E8F0] pb-3" role="tablist" aria-label="Mục quản trị">
+      <div className="inline-flex flex-wrap gap-1.5 rounded-xl border border-slate-200/80 bg-white p-1 dark:border-[#242B35] dark:bg-[#131A24]" role="tablist" aria-label="Mục quản trị">
         {(
           [
             ['users', 'Người dùng'],
             ['ai', 'Cấu hình AI'],
-            ['subjects', 'Môn học'],
             ['audit', 'Nhật ký kiểm toán'],
           ] as const
         ).map(([k, label]) => (
@@ -222,33 +221,16 @@ export function AdminPage() {
             type="button"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`rounded-lg px-3.5 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+            className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
               tab === k
-                ? 'bg-[#1D4ED8] text-white'
-                : 'bg-white text-[#334155] border border-[#E2E8F0] hover:bg-[#F8FAFC]'
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'text-[#334155] hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-[#1D2738] dark:hover:text-white'
             }`}
           >
             {label}
           </button>
         ))}
       </div>
-
-      {tab === 'subjects' && (
-        <section className="space-y-5">
-          <form className="flex flex-wrap items-end gap-3" onSubmit={e => {
-            e.preventDefault();
-            createSubject.mutate(e.currentTarget);
-          }}>
-            <Input name="code" label="Mã môn" required placeholder="VD: PHY" />
-            <Input name="name" label="Tên môn học" required placeholder="VD: Vật lý" />
-            <Button type="submit" loading={createSubject.isPending}>Tạo môn học</Button>
-          </form>
-          {subjects.isError ? <QueryError query={subjects} label="môn học" /> : subjects.isLoading ? <Skeleton className="h-32" /> : !subjects.data?.length && <p>Chưa có môn học.</p>}
-          <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
-            {subjects.data?.map(s => <li key={s.id} className="flex gap-4 p-4"><Badge tone="info">{s.code}</Badge>{s.name}</li>)}
-          </ul>
-        </section>
-      )}
       {tab === 'audit' && (
         <>
           <Input label="Lọc theo hành động" placeholder="Chọn hoặc nhập hành động" list="audit-actions" value={actionInput}
@@ -259,14 +241,16 @@ export function AdminPage() {
         </>
       )}
       {tab === 'users' && (
-        <div className="flex flex-wrap items-end gap-3">
-          <Input label="Tìm người dùng" placeholder="Họ tên hoặc email" value={search} onChange={e => { setPage(1); setSearch(e.target.value); }} />
-          <select className="rounded-lg border border-slate-300 bg-white p-2 text-sm" aria-label="Vai trò" value={role}
+        <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs dark:border-[#242B35] dark:bg-[#131A24]">
+          <div className="min-w-[220px] flex-1">
+            <Input label="Tìm người dùng" placeholder="Họ tên hoặc email" value={search} onChange={e => { setPage(1); setSearch(e.target.value); }} />
+          </div>
+          <select className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm dark:border-[#282E36] dark:bg-[#151C27] dark:text-slate-100" aria-label="Vai trò" value={role}
             onChange={e => { setPage(1); setRole(e.target.value); }}>
             <option value="">Tất cả vai trò</option>
             <option value="ADMIN">Quản trị viên</option><option value="TEACHER">Giáo viên</option><option value="STUDENT">Học sinh</option>
           </select>
-          <select className="rounded-lg border border-slate-300 bg-white p-2 text-sm" aria-label="Trạng thái" value={status}
+          <select className="h-10 rounded-xl border border-slate-300 bg-white px-3 text-sm dark:border-[#282E36] dark:bg-[#151C27] dark:text-slate-100" aria-label="Trạng thái" value={status}
             onChange={e => { setPage(1); setStatus(e.target.value); }}>
             <option value="">Tất cả trạng thái</option>
             <option value="ACTIVE">Đang hoạt động</option><option value="LOCKED">Đã khóa</option>

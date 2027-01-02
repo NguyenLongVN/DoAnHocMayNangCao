@@ -96,18 +96,44 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   MEMBER_APPROVED: 'Duyệt thành viên',
   MEMBER_REJECTED: 'Từ chối yêu cầu vào lớp',
   MEMBER_REMOVED_BY_TEACHER: 'Xóa thành viên khỏi lớp',
+  MEMBER_REMOVED_BY_ADMIN: 'Quản trị viên gỡ thành viên khỏi lớp',
   MEMBER_LEFT: 'Rời lớp',
   CLASS_RESTORED: 'Khôi phục lớp học',
+  CLASS_JOIN_CODE_ROTATED: 'Cấp lại mã tham gia lớp',
   USER_LOCKED: 'Khóa tài khoản',
   USER_UNLOCKED: 'Mở khóa tài khoản',
   USER_LOGIN: 'Đăng nhập hệ thống',
   CLASS_CREATED: 'Tạo lớp học',
   CLASS_UPDATED: 'Cập nhật lớp học',
   CLASS_ARCHIVED: 'Lưu trữ lớp học',
+  MATERIAL_CREATED: 'Tạo học liệu',
+  MATERIAL_UPDATED: 'Cập nhật học liệu',
+  MATERIAL_REVOKED: 'Thu hồi học liệu',
+  MATERIAL_PUBLISHED: 'Xuất bản học liệu',
+  MATERIAL_DELETED: 'Xóa học liệu',
+  ASSIGNMENT_CREATED: 'Tạo bài tập',
+  ASSIGNMENT_UPDATED: 'Cập nhật bài tập',
+  ASSIGNMENT_QUESTIONS_UPDATED: 'Cập nhật câu hỏi bài tập',
+  ASSIGNMENT_REVOKED: 'Thu hồi bài tập',
+  ASSIGNMENT_PUBLISHED: 'Xuất bản bài tập',
+  ASSIGNMENT_DELETED: 'Xóa bài tập',
+  ASSIGNMENT_GRADED: 'Chấm điểm bài tập',
+  QUESTION_CREATED: 'Tạo câu hỏi',
+  QUESTION_UPDATED: 'Cập nhật câu hỏi',
+  QUESTION_ARCHIVED: 'Lưu trữ câu hỏi',
+  QUESTION_CLONED: 'Sao chép câu hỏi',
+  QUIZ_CREATED: 'Tạo bài kiểm tra',
+  QUIZ_UPDATED: 'Cập nhật bài kiểm tra',
+  QUIZ_REVOKED: 'Thu hồi bài kiểm tra',
   QUIZ_PUBLISHED: 'Xuất bản bài kiểm tra',
   QUIZ_CLOSED: 'Đóng bài kiểm tra',
+  QUIZ_DELETED: 'Xóa bài kiểm tra',
+  QUIZ_CLONED: 'Nhân bản bài kiểm tra',
+  ATTEMPT_GRADED: 'Chấm điểm lượt thi',
   ATTEMPT_REOPENED: 'Mở lại lượt làm bài',
   ATTEMPT_VOIDED: 'Hủy kết quả bài thi',
+  LEARNING_PATH_CREATED: 'Tạo lộ trình học tập',
+  LEARNING_PATH_UPDATED: 'Cập nhật lộ trình học tập',
   LEARNING_PATH_PUBLISHED: 'Xuất bản lộ trình học tập',
   LEARNING_PATH_REJECTED: 'Từ chối lộ trình học tập',
   MANUAL_GRADE_SAVED: 'Lưu điểm chấm tự luận',
@@ -122,6 +148,8 @@ export function formatSourceLabel(source?: string | null) {
 const violationLabels: Record<string, string> = {
   EXIT_FULLSCREEN: 'Thoát toàn màn hình', TAB_HIDDEN: 'Chuyển thẻ trình duyệt',
   WINDOW_BLUR: 'Rời cửa sổ thi', RESIZE_ANOMALY: 'Thay đổi kích thước cửa sổ bất thường',
+  SCREENSHOT_ATTEMPT: 'Phát hiện chụp hoặc in màn hình',
+  WATERMARK_TAMPER: 'Phát hiện can thiệp lớp watermark',
   DEVTOOLS_SUSPECTED: 'Nghi mở công cụ nhà phát triển', MULTI_SESSION: 'Mở nhiều phiên thi',
   CLIPBOARD: 'Sao chép hoặc dán', CLIPBOARD_ATTEMPT: 'Thử sao chép hoặc dán',
   SHORTCUT: 'Dùng phím tắt', SHORTCUT_BLOCKED: 'Phím tắt bị chặn', HEARTBEAT_LOST: 'Mất kết nối',
@@ -148,6 +176,13 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   CLASS_ARCHIVED: 'Lớp đã lưu trữ. Bạn chỉ có thể xem nội dung.',
   MAX_ACTIVE_CLASSES_REACHED: 'Bạn đã đạt giới hạn 20 lớp đang hoạt động. Hãy lưu trữ bớt lớp cũ trước khi tạo lớp mới.',
   QUIZ_LOCKED_BY_ATTEMPTS: 'Đã có học sinh làm bài. Bạn không thể thay đổi cấu trúc đề.',
+  QUIZ_MUST_REVOKE_TO_DRAFT: 'Cần thu hồi đề thi về trạng thái Nháp trước khi chỉnh sửa.',
+  QUIZ_HAS_ACTIVE_ATTEMPTS: 'Đang có học sinh làm bài, không thể thu hồi đề lúc này.',
+  QUIZ_LOCKED_BEFORE_OPEN_TIME: 'Đề thi này có mật khẩu bảo vệ và chưa đến giờ mở.',
+  QUIZ_PASSWORD_REQUIRED: 'Vui lòng nhập mật khẩu đề thi để tiếp tục.',
+  INVALID_QUIZ_PASSWORD: 'Mật khẩu đề thi không đúng. Vui lòng kiểm tra lại.',
+  ASSIGNMENT_MUST_REVOKE_TO_DRAFT: 'Cần thu hồi bài tập về trạng thái Nháp trước khi chỉnh sửa.',
+  RATE_LIMIT_EXCEEDED: 'Bạn đã thử quá số lần cho phép. Vui lòng chờ ít phút rồi thử lại.',
   EXAM_SESSION_CONFLICT: 'Bài thi đang được mở ở một phiên hoặc tab khác.',
   UNAUTHORIZED: 'Vui lòng đăng nhập để tiếp tục.',
   INVALID_OAUTH_STATE: 'Phiên đăng nhập Google đã hết hạn hoặc không hợp lệ. Vui lòng thử đăng nhập lại.',
@@ -261,7 +296,11 @@ export function formatUserFriendlyError(
         errorCode === 'FILE_REQUIRED' ||
         errorCode === 'INVALID_JOIN_CODE' ||
         errorCode === 'CLASS_ARCHIVED' ||
-        errorCode === 'MAX_ACTIVE_CLASSES_REACHED') &&
+        errorCode === 'MAX_ACTIVE_CLASSES_REACHED' ||
+        errorCode === 'QUIZ_MUST_REVOKE_TO_DRAFT' ||
+        errorCode === 'QUIZ_HAS_ACTIVE_ATTEMPTS' ||
+        errorCode === 'ASSIGNMENT_MUST_REVOKE_TO_DRAFT' ||
+        errorCode === 'RATE_LIMIT_EXCEEDED') &&
       msg &&
       /[À-ỹ]/u.test(msg)
     ) {

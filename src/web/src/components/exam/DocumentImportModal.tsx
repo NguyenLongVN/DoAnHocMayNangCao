@@ -70,6 +70,7 @@ interface DocumentImportModalProps {
   maxScore: number;
   topics: BuilderTopicOption[];
   defaultTopicId?: string;
+  classId?: string;
   onClose: () => void;
   onInsert: (payload: DocumentImportInsertPayload) => void;
 }
@@ -101,6 +102,7 @@ export function DocumentImportModal({
   maxScore,
   topics,
   defaultTopicId = '',
+  classId,
   onClose,
   onInsert,
 }: DocumentImportModalProps) {
@@ -174,6 +176,9 @@ export function DocumentImportModal({
       const formData = new FormData();
       formData.append('file', file);
       formData.append('targetMode', mode === 'quiz' ? 'QUIZ' : 'ASSIGNMENT');
+      if (classId) {
+        formData.append('classId', classId);
+      }
 
       const res = await apiFetch<DocumentImportResponse>('/api/v1/questions/import-document', {
         method: 'POST',

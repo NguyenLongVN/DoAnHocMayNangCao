@@ -26,6 +26,8 @@ export interface ClassItemDto {
   subjectName?: string | null;
   subjectCode?: string | null;
   ownerTeacherId: string;
+  ownerTeacherName?: string | null;
+  ownerTeacherEmail?: string | null;
   joinCode: string;
   joinCodeExpiresAt?: string | null;
   name: string;
@@ -33,7 +35,8 @@ export interface ClassItemDto {
   status: string;
   settings: string;
   maxActiveClasses?: number;
-  membershipStatus?: 'ACTIVE' | 'PENDING';
+  studentCount?: number;
+  membershipStatus?: 'ACTIVE' | 'PENDING' | null;
   requestedAt?: string | null;
   rowVersion: number;
 }
@@ -76,14 +79,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     /^\/classes\/[^/]+\/(quizzes|exams)\/new$/.test(location.pathname) ||
     /^\/exams\/[^/]+\/manage$/.test(location.pathname);
 
+  const isAdmin = user?.sysRole === 'ADMIN';
   const classesQuery = useQuery({
-    queryKey: ['classes', 'mine'],
-    queryFn: () => apiFetch<ClassItemDto[]>('/api/v1/classes'),
+    queryKey: ['classes', isAdmin ? 'owned' : 'mine'],
+    queryFn: () =>
+      apiFetch<ClassItemDto[]>(
+        isAdmin ? '/api/v1/classes?ownedOnly=true' : '/api/v1/classes',
+      ),
     enabled: Boolean(user),
   });
 
   const allClasses = (classesQuery.data ?? []).filter(c => c.membershipStatus !== 'PENDING');
-  const isAdmin = user?.sysRole === 'ADMIN';
   const teachingClasses = allClasses.filter((c) => c.ownerTeacherId === user?.id);
   const learningClasses = allClasses.filter((c) => c.ownerTeacherId !== user?.id);
   const canAccessQuestionBank = isAdmin || user?.sysRole === 'TEACHER';
@@ -426,7 +432,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <NotificationBell />
         </header>
 
-        <main id="main-content" className="min-w-0 flex-1 px-4 pb-8 pt-2 sm:px-6">
+        <main id="main-content" className="min-w-0 flex-1 px-5 pb-10 pt-5 sm:px-8 sm:pt-6">
           {children}
         </main>
       </div>

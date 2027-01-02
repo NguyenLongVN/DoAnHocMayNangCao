@@ -38,7 +38,10 @@ interface ResultItemDto {
 
 interface AttemptResultDto {
   attemptId: string;
+  quizId?: string;
   classId?: string;
+  purpose?: 'EXAM' | 'HOMEWORK' | string;
+  linkedAssignmentId?: string | null;
   status: string;
   attemptMode?: string;
   decision?: string;
@@ -105,19 +108,31 @@ export function AttemptResultPage() {
   }
 
   const r = resultQuery.data;
+  const isHomework = (r.purpose ?? '').toUpperCase() === 'HOMEWORK';
+  const backLink = isHomework
+    ? r.linkedAssignmentId
+      ? `/assignments/${r.linkedAssignmentId}/work${r.classId ? `?classId=${r.classId}` : ''}`
+      : r.classId
+        ? `/classes/${r.classId}?tab=assignments`
+        : '/classes'
+    : '/classes';
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          to="/classes"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1D4ED8] hover:underline"
+          to={backLink}
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1D4ED8] hover:underline dark:text-indigo-400"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Về danh sách lớp
+          {isHomework ? 'Về trang bài tập' : 'Về danh sách lớp'}
         </Link>
         <Badge tone={r.decision === 'VOID' ? 'danger' : 'info'}>
-          {r.attemptMode === 'PRACTICE' ? 'Luyện tập' : 'Kiểm tra tính điểm'} • {formatStatusLabel(r.status)}
+          {r.attemptMode === 'PRACTICE'
+            ? 'Luyện tập'
+            : isHomework
+              ? 'Bài tập câu hỏi'
+              : 'Kiểm tra tính điểm'} • {formatStatusLabel(r.status)}
         </Badge>
       </div>
 

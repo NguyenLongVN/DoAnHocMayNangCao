@@ -1,3 +1,4 @@
+import { ArchivedClassNotice, ClassOptions } from '../components/class/ManagementClasses';
 import { useUnsavedWarning } from '../hooks/useDraftChanges';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -74,6 +75,17 @@ interface SubjectDto {
   name: string;
 }
 
+interface ClassItemDto {
+  id: string;
+  subjectId: string;
+  subjectName?: string | null;
+  subjectCode?: string | null;
+  ownerTeacherId?: string;
+  name: string;
+  status: string;
+  membershipStatus?: string;
+}
+
 interface TopicDto {
   id: string;
   parentId?: string | null;
@@ -95,6 +107,8 @@ interface EditableQuestionDto {
   subjectId?: string;
   subjectName?: string;
   subjectCode?: string;
+  classId?: string | null;
+  className?: string | null;
   rowVersion: number;
   type: 'SINGLE' | 'MULTI' | 'SHORT';
   interactionType?: string | null;
@@ -152,6 +166,7 @@ export function QuestionEditorPage() {
   const location = useLocation();
   const duplicateFromId = !isEditMode ? searchParams.get('duplicateFrom') ?? '' : '';
   const stateDuplicate = (location.state as { duplicateQuestion?: EditableQuestionDto } | null)?.duplicateQuestion;
+  const initialClassParam = searchParams.get('classId') ?? '';
   const initialSubjectParam = searchParams.get('subjectId') ?? '';
   const initialTopicParam = searchParams.get('topicId') ?? '';
 
@@ -165,12 +180,12 @@ export function QuestionEditorPage() {
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [classId, setClassId] = useState(initialClassParam);
   const [subjectId, setSubjectId] = useState(initialSubjectParam);
   const [topicId, setTopicId] = useState(initialTopicParam);
   const [interactionType, setInteractionType] = useState<InteractionType>('SINGLE_CHOICE');
   const [interactionConfig, setInteractionConfig] = useState<InteractionConfig | null>(null);
   const [qDiff, setQDiff] = useState<number>(1);
-  const [qVisibility, setQVisibility] = useState<'PRIVATE' | 'SHARED'>('PRIVATE');
   const [qContent, setQContent] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
@@ -193,6 +208,24 @@ export function QuestionEditorPage() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [sessionCreated, setSessionCreated] = useState<QuestionPreviewData[]>([]);
   const [sessionPreviewItem, setSessionPreviewItem] = useState<QuestionPreviewData | null>(null);
+
+  const classesQuery = useQuery({
+    queryKey: ['classes', isAdmin ? 'admin-all' : 'mine'],
+    queryFn: () =>
+      apiFetch<ClassItemDto[]>('/api/v1/classes'),
+    enabled: isAdmin || user?.sysRole === 'TEACHER',
+  });
+
+  const teachingClasses = useMemo(
+    () =>
+      (classesQuery.data ?? []).filter(
+        (c) =>
+          c.status === 'ACTIVE' &&
+          (isAdmin || c.membershipStatus !== 'PENDING') &&
+          (isAdmin || !c.ownerTeacherId || c.ownerTeacherId === user?.id),
+      ),
+    [classesQuery.data, isAdmin, user?.id],
+  );
 
   const subjectsQuery = useQuery({
     queryKey: ['subjects'],
@@ -244,7 +277,6 @@ export function QuestionEditorPage() {
     setExistingImages(restImages);
     setExistingAttachments(parsedRich.attachments ?? []);
     setQDiff(q.difficulty ?? 1);
-    setQVisibility(q.visibility === 'SHARED' ? 'SHARED' : 'PRIVATE');
     setQExplanation(q.explanation ?? '');
     setQOptions(mappedOptions.length ? reindexOptions(mappedOptions) : createEmptyOptions());
 
@@ -252,6 +284,7 @@ export function QuestionEditorPage() {
     setAcceptedList(parsedAccepted.length > 0 ? parsedAccepted : ['']);
     setQRubric(normalizePreviewRubric(q.gradingRubric));
 
+    if (q.classId) setClassId(q.classId);
     if (q.subjectId) setSubjectId(q.subjectId);
     if (q.topics?.length) setTopicId(q.topics[0].topicId);
     setHydratedKey(key);
@@ -259,13 +292,34 @@ export function QuestionEditorPage() {
     setAttemptedSubmit(false);
   }, [isEditMode, duplicateFromId, sourceQuestion, hydratedKey]);
 
+  const useClassSelector = teachingClasses.length > 0;
+
+  const effectiveClassId = useMemo(() => {
+    if (!useClassSelector) return classId || sourceQuestion?.classId || '';
+    if (classId && teachingClasses.some((c) => c.id === classId)) return classId;
+    if (sourceQuestion?.classId && teachingClasses.some((c) => c.id === sourceQuestion.classId)) {
+      return sourceQuestion.classId;
+    }
+    if (initialSubjectParam) {
+      const bySubj = teachingClasses.find((c) => c.subjectId === initialSubjectParam);
+      if (bySubj) return bySubj.id;
+    }
+    return teachingClasses[0]?.id ?? '';
+  }, [useClassSelector, classId, teachingClasses, sourceQuestion?.classId, initialSubjectParam]);
+
+  const selectedTeachingClass = useMemo(
+    () => teachingClasses.find((c) => c.id === effectiveClassId) ?? null,
+    [teachingClasses, effectiveClassId],
+  );
+
   const effectiveSubjectId = useMemo(() => {
+    if (selectedTeachingClass?.subjectId) return selectedTeachingClass.subjectId;
     if (subjectId && availableSubjects.some((s) => s.id === subjectId)) return subjectId;
     if (sourceQuestion?.subjectId && availableSubjects.some((s) => s.id === sourceQuestion.subjectId)) {
       return sourceQuestion.subjectId;
     }
     return availableSubjects[0]?.id ?? '';
-  }, [subjectId, availableSubjects, sourceQuestion?.subjectId]);
+  }, [selectedTeachingClass?.subjectId, subjectId, availableSubjects, sourceQuestion?.subjectId]);
 
   const topicsQuery = useQuery({
     queryKey: ['topics', effectiveSubjectId],
@@ -368,7 +422,7 @@ export function QuestionEditorPage() {
     interactionConfig: effectiveInteractionConfig,
     content: serializedContent,
     difficulty: qDiff,
-    visibility: isAdmin ? qVisibility : 'PRIVATE',
+    visibility: 'PRIVATE',
     explanation: qExplanation.trim() || null,
     acceptedAnswers: interactionType === 'SHORT_ANSWER' ? cleanedAcceptedAnswers : null,
     gradingRubric:
@@ -417,12 +471,13 @@ export function QuestionEditorPage() {
 
       const payload = {
         subjectId: effectiveSubjectId,
+        classId: effectiveClassId || null,
         type: coreType,
         interactionType,
         interactionConfig: effectiveInteractionConfig,
         rowVersion: isEditMode ? questionQuery.data?.rowVersion : undefined,
         explanation: qExplanation.trim() || null,
-        visibility: isAdmin ? qVisibility : undefined,
+        visibility: 'PRIVATE',
         content: serializedContent,
         difficulty: qDiff,
         options: isClassicChoice
@@ -473,7 +528,8 @@ export function QuestionEditorPage() {
           title: 'Đã lưu câu hỏi thành công',
         });
         setIsDirty(false);
-        navigate(savedId ? `/question-bank/${savedId}` : '/question-bank');
+        const classSuffix = effectiveClassId ? `?classId=${encodeURIComponent(effectiveClassId)}` : '';
+        navigate(savedId ? `/question-bank/${savedId}${classSuffix}` : `/question-bank${classSuffix}`);
       }
     },
     onError: (err) => {
@@ -491,12 +547,16 @@ export function QuestionEditorPage() {
     saveMut.mutate(mode);
   };
 
+  const bankReturnUrl = effectiveClassId
+    ? `/question-bank?classId=${encodeURIComponent(effectiveClassId)}`
+    : '/question-bank';
+
   const handleBack = () => {
     if (isDirty && !saveMut.isPending) {
       setLeaveConfirmOpen(true);
       return;
     }
-    navigate('/question-bank');
+    navigate(bankReturnUrl);
   };
 
   const handleSelectInteractionType = (nextType: InteractionType) => {
@@ -597,6 +657,8 @@ export function QuestionEditorPage() {
     }
   };
 
+  const requestedClass = classesQuery.data?.find(c => c.id === (isEditMode ? sourceQuestion?.classId : initialClassParam));
+  if (requestedClass?.status === 'ARCHIVED') return <ArchivedClassNotice />;
   if (subjectsQuery.isError) return <QueryError query={subjectsQuery} label="môn học" />;
   if (subjectsQuery.isLoading || (Boolean(sourceQuestionId) && questionQuery.isLoading)) {
     return (
@@ -690,24 +752,43 @@ export function QuestionEditorPage() {
           </span>
 
           <div className="flex min-w-0 w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-            <select
-              id="qe-subject"
-              aria-label="Môn học"
-              value={effectiveSubjectId}
-              disabled={isEditMode}
-              onChange={(e) => {
-                setSubjectId(e.target.value);
-                setTopicId('');
-                setIsDirty(true);
-              }}
-              className="h-9 w-full min-w-0 max-w-full truncate rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-50 disabled:text-slate-500 sm:w-auto sm:max-w-[210px]"
-            >
-              {availableSubjects.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} ({s.code})
-                </option>
-              ))}
-            </select>
+            {useClassSelector ? (
+              <select
+                id="qe-class"
+                aria-label="Lớp học"
+                value={effectiveClassId}
+                disabled={isEditMode}
+                onChange={(e) => {
+                  const nextCls = teachingClasses.find((c) => c.id === e.target.value);
+                  setClassId(e.target.value);
+                  if (nextCls?.subjectId) setSubjectId(nextCls.subjectId);
+                  setTopicId('');
+                  setIsDirty(true);
+                }}
+                className="h-9 w-full min-w-0 max-w-full truncate rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-50 disabled:text-slate-500 sm:w-auto sm:max-w-[230px]"
+              >
+                <ClassOptions classes={teachingClasses} admin={isAdmin} userId={user?.id} />
+              </select>
+            ) : (
+              <select
+                id="qe-subject"
+                aria-label="Môn học"
+                value={effectiveSubjectId}
+                disabled={isEditMode}
+                onChange={(e) => {
+                  setSubjectId(e.target.value);
+                  setTopicId('');
+                  setIsDirty(true);
+                }}
+                className="h-9 w-full min-w-0 max-w-full truncate rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-50 disabled:text-slate-500 sm:w-auto sm:max-w-[210px]"
+              >
+                {availableSubjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.code})
+                  </option>
+                ))}
+              </select>
+            )}
 
             <select
               id="qe-topic"
@@ -769,41 +850,6 @@ export function QuestionEditorPage() {
                 );
               })}
             </div>
-
-            {isAdmin && (
-              <div
-                className="inline-flex h-9 items-center gap-0.5 rounded-xl border border-slate-200 bg-slate-50/70 px-1"
-                role="group"
-                aria-label="Phạm vi sử dụng"
-              >
-                {(
-                  [
-                    ['PRIVATE', 'Riêng tư'],
-                    ['SHARED', 'Dùng chung'],
-                  ] as const
-                ).map(([val, label]) => {
-                  const selected = qVisibility === val;
-                  return (
-                    <button
-                      key={val}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => {
-                        setQVisibility(val);
-                        setIsDirty(true);
-                      }}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                        selected
-                          ? 'bg-emerald-600 text-white shadow-2xs'
-                          : 'text-slate-600 hover:bg-white hover:text-slate-900'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
           </div>
         </div>
 
@@ -1498,7 +1544,8 @@ export function QuestionEditorPage() {
                 onClick={() => {
                   const targetId = sessionPreviewItem.id;
                   setSessionPreviewItem(null);
-                  navigate(`/question-bank/${targetId}`);
+                  const classSuffix = effectiveClassId ? `?classId=${encodeURIComponent(effectiveClassId)}` : '';
+                  navigate(`/question-bank/${targetId}${classSuffix}`);
                 }}
               >
                 Mở trang chi tiết
@@ -1519,7 +1566,7 @@ export function QuestionEditorPage() {
         onClose={() => setLeaveConfirmOpen(false)}
         onConfirm={() => {
           setLeaveConfirmOpen(false);
-          navigate('/question-bank');
+          navigate(bankReturnUrl);
         }}
       />
     </div>

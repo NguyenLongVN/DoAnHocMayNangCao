@@ -20,6 +20,7 @@ export interface UseExamLockdownOptions {
   requireFullscreen: boolean;
   trackFocusLoss?: boolean;
   blockClipboard: boolean;
+  preventScreenshot?: boolean;
   detectDevTools?: boolean;
   trackResizeAnomaly?: boolean;
   blurGraceSeconds?: number;
@@ -29,6 +30,8 @@ export interface UseExamLockdownOptions {
   onSessionConflict?: () => void;
   onFocusViolation?: () => void;
   onBlockedShortcut?: (label: string) => void;
+  onPrivacyShieldTrigger?: (reason: 'blur' | 'hidden' | 'fullscreen' | 'screenshot', autoHideAfterMs?: number) => void;
+  onWindowRestored?: () => void;
 }
 
 export function createBlurGraceTracker(
@@ -88,6 +91,7 @@ export function useExamLockdown({
   requireFullscreen,
   trackFocusLoss = false,
   blockClipboard,
+  preventScreenshot = false,
   detectDevTools = false,
   trackResizeAnomaly = false,
   blurGraceSeconds = 3,
@@ -97,6 +101,8 @@ export function useExamLockdown({
   onSessionConflict,
   onBlockedShortcut,
   onFocusViolation,
+  onPrivacyShieldTrigger,
+  onWindowRestored,
 }: UseExamLockdownOptions) {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
     typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false,
@@ -115,6 +121,9 @@ export function useExamLockdown({
     typeof window !== 'undefined' ? window.innerWidth * window.innerHeight : 1,
   );
   const lastDevtoolsReportRef = useRef<number>(0);
+  const lastScreenshotReportRef = useRef<number>(0);
+  const lastScreenshotToastRef = useRef<number>(0);
+  const lastWatermarkTamperRef = useRef<number>(0);
   const filePickerActiveRef = useRef(false);
   const filePickerSafetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -191,6 +200,15 @@ export function useExamLockdown({
     [enabled, attemptId, flushEvents],
   );
 
+  const recordWatermarkTamper = useCallback(() => {
+    if (!enabled || !preventScreenshot || !attemptId) return;
+    const now = Date.now();
+    if (now - lastWatermarkTamperRef.current < 3500) return;
+    lastWatermarkTamperRef.current = now;
+    onBlockedShortcut?.('Phát hiện can thiệp lớp watermark bảo vệ đề thi.');
+    void recordViolation('WATERMARK_TAMPER', { reason: 'dom_tamper' });
+  }, [enabled, preventScreenshot, attemptId, onBlockedShortcut, recordViolation]);
+
   const requestFullscreen = useCallback(async () => {
     try {
       if (document.documentElement.requestFullscreen) {
@@ -254,6 +272,7 @@ export function useExamLockdown({
       const fs = Boolean(document.fullscreenElement);
       setIsFullscreen(fs);
       if (requireFullscreen && !fs && !isFilePickerExempt()) {
+        if (preventScreenshot) onPrivacyShieldTrigger?.('fullscreen');
         void recordViolation('EXIT_FULLSCREEN');
       } else if (fs) {
         baselineAreaRef.current = window.innerWidth * window.innerHeight;
@@ -261,19 +280,24 @@ export function useExamLockdown({
     };
 
     const onVisibilityChange = () => {
-      if (trackFocusLoss && document.hidden && !isFilePickerExempt()) {
-        void recordViolation('TAB_HIDDEN');
+      if (document.hidden && !isFilePickerExempt()) {
+        if (preventScreenshot) onPrivacyShieldTrigger?.('hidden');
+        if (trackFocusLoss) void recordViolation('TAB_HIDDEN');
+      } else if (!document.hidden && preventScreenshot) {
+        onWindowRestored?.();
       }
     };
 
     const onWindowBlur = () => {
-      if (trackFocusLoss && !isFilePickerExempt()) {
-        blurTracker.handleBlur();
+      if (!isFilePickerExempt()) {
+        if (preventScreenshot) onPrivacyShieldTrigger?.('blur');
+        if (trackFocusLoss) blurTracker.handleBlur();
       }
     };
 
     const onWindowFocus = () => {
       blurTracker.handleFocus();
+      if (preventScreenshot) onWindowRestored?.();
       if (filePickerActiveRef.current) {
         baselineAreaRef.current = window.innerWidth * window.innerHeight;
         scheduleReleaseFilePicker(1200);
@@ -311,26 +335,70 @@ export function useExamLockdown({
     };
 
     const onContextMenu = (e: MouseEvent) => {
-      if (!blockClipboard) return;
+      if (!blockClipboard && !preventScreenshot) return;
       e.preventDefault();
+    };
+
+    const onDragStart = (e: DragEvent) => {
+      if (!preventScreenshot) return;
+      e.preventDefault();
+    };
+
+    const triggerScreenshotAttempt = (keyLabel: string, clearClipboard = false) => {
+      if (clearClipboard) {
+        try {
+          void navigator.clipboard?.writeText?.('');
+        } catch {
+          // Ignore clipboard write refusal
+        }
+      }
+      onPrivacyShieldTrigger?.('screenshot', 1800);
+      const now = Date.now();
+      if (now - lastScreenshotToastRef.current >= 1000) {
+        lastScreenshotToastRef.current = now;
+        onBlockedShortcut?.('Phát hiện thao tác chụp hoặc in màn hình. Nội dung đã được tạm ẩn.');
+      }
+      if (now - lastScreenshotReportRef.current >= 3000) {
+        lastScreenshotReportRef.current = now;
+        void recordViolation('SCREENSHOT_ATTEMPT', { key: keyLabel });
+      }
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
+      const code = (e.code || '').toLowerCase();
       const mod = e.ctrlKey || e.metaKey;
 
+      const isPrintScreen = e.key === 'PrintScreen' || code === 'printscreen';
+      const isPrintOrSaveShortcut = mod && (key === 'p' || key === 's');
       const isDevtools =
         e.key === 'F12' ||
         (mod && e.shiftKey && (key === 'i' || key === 'j' || key === 'c'));
 
-      if (detectDevTools && isDevtools) {
+      if (preventScreenshot && (isPrintScreen || isPrintOrSaveShortcut)) {
         e.preventDefault();
-        onBlockedShortcut?.('Không được mở công cụ nhà phát triển khi làm bài.');
-        void recordViolation('DEVTOOLS_SUSPECTED', { key: e.key });
+        triggerScreenshotAttempt(e.key || e.code, isPrintScreen || (mod && e.shiftKey && key === 's'));
         return;
       }
 
-      if ((requireFullscreen || blockClipboard || detectDevTools) && e.key === 'PrintScreen') {
+      if ((detectDevTools || preventScreenshot) && isDevtools) {
+        e.preventDefault();
+        if (preventScreenshot) {
+          onPrivacyShieldTrigger?.('screenshot', 1800);
+          onBlockedShortcut?.('Không được mở công cụ nhà phát triển trong phòng thi bảo vệ.');
+          const now = Date.now();
+          if (now - lastScreenshotReportRef.current >= 3000) {
+            lastScreenshotReportRef.current = now;
+            void recordViolation('SCREENSHOT_ATTEMPT', { key: e.key });
+          }
+        } else {
+          onBlockedShortcut?.('Không được mở công cụ nhà phát triển khi làm bài.');
+          void recordViolation('DEVTOOLS_SUSPECTED', { key: e.key });
+        }
+        return;
+      }
+
+      if ((requireFullscreen || blockClipboard || detectDevTools) && isPrintScreen) {
         e.preventDefault();
         onBlockedShortcut?.('Phím chụp màn hình đã bị vô hiệu hóa.');
         void recordViolation('SHORTCUT_BLOCKED', { key: 'PrintScreen' });
@@ -341,6 +409,15 @@ export function useExamLockdown({
         e.preventDefault();
         onBlockedShortcut?.('Phím tắt sao chép/dán đã bị vô hiệu hóa.');
         void recordViolation('CLIPBOARD_ATTEMPT', { key: `${mod ? 'Ctrl+' : ''}${key}` });
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (!preventScreenshot) return;
+      const code = (e.code || '').toLowerCase();
+      if (e.key === 'PrintScreen' || code === 'printscreen') {
+        e.preventDefault();
+        triggerScreenshotAttempt('PrintScreen', true);
       }
     };
 
@@ -356,7 +433,9 @@ export function useExamLockdown({
     document.addEventListener('cut', onClipboard);
     document.addEventListener('paste', onClipboard);
     document.addEventListener('contextmenu', onContextMenu);
+    document.addEventListener('dragstart', onDragStart);
     window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
 
     return () => {
       blurTracker.dispose();
@@ -374,18 +453,23 @@ export function useExamLockdown({
       document.removeEventListener('cut', onClipboard);
       document.removeEventListener('paste', onClipboard);
       document.removeEventListener('contextmenu', onContextMenu);
+      document.removeEventListener('dragstart', onDragStart);
       window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
     };
   }, [
     enabled,
     requireFullscreen,
     trackFocusLoss,
     blockClipboard,
+    preventScreenshot,
     detectDevTools,
     trackResizeAnomaly,
     blurGraceSeconds,
     recordViolation,
     onBlockedShortcut,
+    onPrivacyShieldTrigger,
+    onWindowRestored,
   ]);
 
   return useMemo(() => ({
@@ -396,5 +480,6 @@ export function useExamLockdown({
     requestFullscreen,
     flushEvents,
     recordViolation,
-  }), [isFullscreen, violationScore, remainingViolations, pendingEventsCount, requestFullscreen, flushEvents, recordViolation]);
+    recordWatermarkTamper,
+  }), [isFullscreen, violationScore, remainingViolations, pendingEventsCount, requestFullscreen, flushEvents, recordViolation, recordWatermarkTamper]);
 }

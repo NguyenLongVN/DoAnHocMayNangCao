@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Clock,
+  EyeOff,
   Flag,
   Lock,
   Maximize2,
@@ -31,11 +32,13 @@ import {
 } from '../lib/examOfflineQueue';
 import { useExamLockdown } from '../hooks/useExamLockdown';
 import { useExamTimer } from '../hooks/useExamTimer';
+import { useAuthStore } from '../stores/authStore';
 import { useToastStore } from '../stores/toastStore';
 import { Badge, Button, Skeleton, Textarea } from '../components/ui/Primitives';
 import { Modal } from '../components/ui/Modal';
 import { ExamTopBar } from '../components/exam/ExamTopBar';
 import { ExamQuestionNavigator } from '../components/exam/ExamQuestionNavigator';
+import { ExamWatermark } from '../components/exam/ExamWatermark';
 import { RichContentRenderer } from '../components/assignment/RichContentRenderer';
 import { QuestionInteractionView } from '../components/question/QuestionInteractionView';
 import { hasSupervision, type Supervision } from '../components/exam/Supervision';
@@ -71,6 +74,13 @@ export interface AttemptPayload {
   attemptId: string;
   quizId: string;
   classId?: string;
+  title?: string;
+  purpose?: 'EXAM' | 'HOMEWORK' | string;
+  linkedAssignmentId?: string | null;
+  hasTimeLimit?: boolean;
+  durationMinutes?: number | null;
+  closeAt?: string | null;
+  showAnswersAfterSubmit?: boolean;
   status: string;
   attemptMode: 'GRADED' | 'PRACTICE';
   startedAt: string;
@@ -115,6 +125,7 @@ export function ExamAttemptPage() {
   const { attemptId = '' } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
   const pushToast = useToastStore((s) => s.push);
 
   const navState = useNavigationType() === 'POP'
@@ -174,16 +185,20 @@ export function ExamAttemptPage() {
   const submitRef = useRef<(reason?: 'USER_CLICK' | 'TIME_EXPIRED' | 'VIOLATION_LIMIT') => void>(() => {});
 
   const isGraded = attempt?.attemptMode === 'GRADED';
+  const isHomeworkAttempt = (attempt?.purpose ?? '').toUpperCase() === 'HOMEWORK';
   const hasExplicitSupervision = attempt?.supervision !== undefined;
-  const policyRequireFullscreen = hasExplicitSupervision ? Boolean(attempt?.supervision?.requireFullscreen) : isGraded;
-  const policyTrackFocusLoss = hasExplicitSupervision ? Boolean(attempt?.supervision?.trackFocusLoss) : isGraded;
-  const policyBlockClipboard = hasExplicitSupervision ? Boolean(attempt?.supervision?.blockClipboard) : isGraded;
-  const policyDetectDevTools = hasExplicitSupervision ? Boolean(attempt?.supervision?.detectDevTools) : isGraded;
-  const policyTrackResizeAnomaly = hasExplicitSupervision ? Boolean(attempt?.supervision?.trackResizeAnomaly) : isGraded;
+  const policyRequireFullscreen = !isHomeworkAttempt && (hasExplicitSupervision ? Boolean(attempt?.supervision?.requireFullscreen) : isGraded);
+  const policyTrackFocusLoss = !isHomeworkAttempt && (hasExplicitSupervision ? Boolean(attempt?.supervision?.trackFocusLoss) : isGraded);
+  const policyBlockClipboard = !isHomeworkAttempt && (hasExplicitSupervision ? Boolean(attempt?.supervision?.blockClipboard) : isGraded);
+  const policyPreventScreenshot = !isHomeworkAttempt && (hasExplicitSupervision ? Boolean(attempt?.supervision?.preventScreenshot) : false);
+  const policyDetectDevTools = !isHomeworkAttempt && (hasExplicitSupervision ? Boolean(attempt?.supervision?.detectDevTools) : isGraded);
+  const policyTrackResizeAnomaly = !isHomeworkAttempt && (hasExplicitSupervision ? Boolean(attempt?.supervision?.trackResizeAnomaly) : isGraded);
   const policyHasAnySupervision =
-    policyRequireFullscreen || policyTrackFocusLoss || policyBlockClipboard || policyDetectDevTools || policyTrackResizeAnomaly;
+    !isHomeworkAttempt &&
+    (policyRequireFullscreen || policyTrackFocusLoss || policyBlockClipboard || policyPreventScreenshot || policyDetectDevTools || policyTrackResizeAnomaly);
   const lockdownEnabled =
     enteredExam && isGraded && policyHasAnySupervision && attempt?.status === 'IN_PROGRESS' && !isSessionConflict;
+  const hasCountdownTimer = !isHomeworkAttempt || Boolean(attempt?.durationMinutes && attempt.durationMinutes > 0);
 
   const handleAutoSubmitted = useCallback(() => submitRef.current('VIOLATION_LIMIT'), []);
   const handleBlockedShortcut = useCallback((msg: string) =>
@@ -196,6 +211,40 @@ export function ExamAttemptPage() {
   const [focusWarning, setFocusWarning] = useState(false);
   const showFocusWarning = useCallback(() => setFocusWarning(true), []);
 
+  const [privacyShield, setPrivacyShield] = useState<{ reason: 'blur' | 'hidden' | 'fullscreen' | 'screenshot' } | null>(null);
+  const [windowFocusedForShield, setWindowFocusedForShield] = useState(true);
+  const shieldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handlePrivacyShieldTrigger = useCallback(
+    (reason: 'blur' | 'hidden' | 'fullscreen' | 'screenshot', autoHideAfterMs?: number) => {
+      if (shieldTimerRef.current) {
+        clearTimeout(shieldTimerRef.current);
+        shieldTimerRef.current = null;
+      }
+      setPrivacyShield({ reason });
+      if (reason !== 'screenshot') {
+        setWindowFocusedForShield(false);
+      }
+      if (autoHideAfterMs && autoHideAfterMs > 0) {
+        shieldTimerRef.current = setTimeout(() => {
+          shieldTimerRef.current = null;
+          setPrivacyShield((cur) => (cur?.reason === reason ? null : cur));
+        }, autoHideAfterMs);
+      }
+    },
+    [],
+  );
+
+  const handleWindowRestored = useCallback(() => {
+    setWindowFocusedForShield(true);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (shieldTimerRef.current) clearTimeout(shieldTimerRef.current);
+    };
+  }, []);
+
   const lockdown = useExamLockdown({
     onFocusViolation: showFocusWarning,
     attemptId,
@@ -204,6 +253,7 @@ export function ExamAttemptPage() {
     requireFullscreen: policyRequireFullscreen,
     trackFocusLoss: policyTrackFocusLoss,
     blockClipboard: policyBlockClipboard,
+    preventScreenshot: policyPreventScreenshot,
     detectDevTools: policyDetectDevTools,
     trackResizeAnomaly: policyTrackResizeAnomaly,
     blurGraceSeconds: 3,
@@ -212,6 +262,8 @@ export function ExamAttemptPage() {
     onAutoSubmitted: handleAutoSubmitted,
     onSessionConflict: handleSessionConflict,
     onBlockedShortcut: handleBlockedShortcut,
+    onPrivacyShieldTrigger: handlePrivacyShieldTrigger,
+    onWindowRestored: handleWindowRestored,
   });
 
   // Load state & hydrate savedAnswers + IndexedDB offline drafts on mount
@@ -257,16 +309,18 @@ export function ExamAttemptPage() {
         setSessionToken(data.sessionToken ?? null);
 
         const initialMode = data.attemptMode === 'PRACTICE';
-        const anySupervision = data.supervision ? hasSupervision(data.supervision) : !initialMode;
-        const requiresFs = data.supervision ? Boolean(data.supervision.requireFullscreen) : !initialMode;
+        const isHomework = (data.purpose ?? '').toUpperCase() === 'HOMEWORK';
+        const anySupervision = !isHomework && (data.supervision ? hasSupervision(data.supervision) : !initialMode);
+        const requiresFs = !isHomework && (data.supervision ? Boolean(data.supervision.requireFullscreen) : !initialMode);
         const alreadyFullscreen = typeof document !== 'undefined' && Boolean(document.fullscreenElement);
         const bypassSecondRulesGate =
-          !initialMode &&
+          isHomework ||
+          (!initialMode &&
           (!anySupervision ||
             !requiresFs ||
-            (rulesAcceptedFromClass && (!document.fullscreenEnabled || alreadyFullscreen)));
-        setPreExamGateOpen(!initialMode && anySupervision && !bypassSecondRulesGate);
-        setEnteredExam(initialMode || !anySupervision || bypassSecondRulesGate);
+            (rulesAcceptedFromClass && (!document.fullscreenEnabled || alreadyFullscreen))));
+        setPreExamGateOpen(!initialMode && !isHomework && anySupervision && !bypassSecondRulesGate);
+        setEnteredExam(isHomework || initialMode || !anySupervision || bypassSecondRulesGate);
 
         // Build draft map from server + IndexedDB offline queue
         const map: Record<string, AnswerDraft> = {};
@@ -436,13 +490,13 @@ export function ExamAttemptPage() {
   submitRef.current = (reason = 'TIME_EXPIRED') => void handleSubmitExam(reason);
 
   const remainingSec = useExamTimer({
-    enabled: Boolean(!loading && attempt && attempt.status === 'IN_PROGRESS' && !isSessionConflict),
+    enabled: Boolean(!loading && attempt && attempt.status === 'IN_PROGRESS' && !isSessionConflict && hasCountdownTimer),
     enteredExam,
     deadlineAt: attempt?.deadlineAt,
     serverTime: attempt?.serverTime ?? attempt?.server_time,
     receivedAt: attempt?.receivedAt,
     onTimeExpired: () => {
-      void handleSubmitExam('TIME_EXPIRED');
+      if (hasCountdownTimer) void handleSubmitExam('TIME_EXPIRED');
     },
   });
 
@@ -641,10 +695,42 @@ export function ExamAttemptPage() {
     !lockdown.isFullscreen &&
     !isSessionConflict;
 
+  const shieldActive =
+    enteredExam &&
+    isGraded &&
+    policyPreventScreenshot &&
+    attempt.status === 'IN_PROGRESS' &&
+    !isSessionConflict &&
+    Boolean(privacyShield);
+
+  const studentWatermarkLabel = user?.fullName?.trim()
+    ? `${user.fullName.trim()} (${user.email})`
+    : user?.email ?? 'Thí sinh SmartClass';
+
   return (
-    <div className="min-h-screen bg-[#F7F9FC] text-[#0F172A] select-none">
+    <div
+      className={`min-h-screen bg-[#F7F9FC] text-[#0F172A] select-none dark:bg-[#0B0F14] dark:text-slate-100 ${
+        policyPreventScreenshot ? 'exam-print-protected' : ''
+      }`}
+    >
+      {policyPreventScreenshot && (
+        <div className="exam-print-blocked-notice hidden" role="note">
+          Nội dung đề thi được bảo vệ, không cho phép in hoặc xuất tệp.
+        </div>
+      )}
+
+      <ExamWatermark
+        active={enteredExam && isGraded && !isHomeworkAttempt && policyPreventScreenshot && attempt.status === 'IN_PROGRESS' && !isSessionConflict}
+        studentLabel={studentWatermarkLabel}
+        attemptId={attemptId}
+        onTamper={() => lockdown.recordWatermarkTamper()}
+      />
+
       <ExamTopBar
         isGraded={isGraded}
+        purpose={attempt.purpose}
+        hasTimeLimit={hasCountdownTimer}
+        dueAt={attempt.closeAt}
         answeredCount={answeredCount}
         totalQuestions={questions.length}
         isOffline={isOffline}
@@ -658,14 +744,18 @@ export function ExamAttemptPage() {
       />
 
       {/* Main Split View: Navigator + Active Question */}
-      <main className="mx-auto grid max-w-6xl gap-6 p-4 sm:p-6 lg:grid-cols-4">
-        {isGraded && focusWarning && lockdown.remainingViolations > 0 && (
+      <main
+        className={`mx-auto grid max-w-6xl gap-6 p-4 sm:p-6 lg:grid-cols-4 transition duration-150 ${
+          shieldActive ? 'blur-md opacity-20 pointer-events-none' : ''
+        }`}
+      >
+        {isGraded && !isHomeworkAttempt && focusWarning && lockdown.remainingViolations > 0 && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 lg:col-span-4">
             <p>Bạn đã rời cửa sổ thi. Hệ thống đã ghi nhận lần này. Hãy giữ bài thi ở tab hiện tại.</p>
             <Button size="sm" variant="secondary" onClick={() => setFocusWarning(false)}>Đã hiểu</Button>
           </div>
         )}
-        {isGraded && lockdown.remainingViolations === 0 && (
+        {isGraded && !isHomeworkAttempt && lockdown.remainingViolations === 0 && (
           <div
             role="alert"
             className="lg:col-span-4 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm font-medium text-[#B91C1C]"
@@ -674,16 +764,16 @@ export function ExamAttemptPage() {
               : 'Đã đạt ngưỡng vi phạm. Bài làm được đánh dấu để giáo viên xem xét.'}
           </div>
         )}
-        <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-6 lg:order-1 lg:col-span-3">
+        <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-2xs dark:border-[#242B35] dark:bg-[#131A24] sm:p-6 lg:order-1 lg:col-span-3">
           {activeQ ? (
             <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-4">
-                <div className="flex items-center gap-2">
-                  <span className="text-lg font-bold text-[#0F172A]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] pb-4 dark:border-[#202733]">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-lg font-bold text-[#0F172A] dark:text-slate-100">
                     Câu {activeQ.position}
                   </span>
                   <Badge tone="neutral">{formatQuestionTypeLabel(activeInteractionType)}</Badge>
-                  <span className="text-xs text-[#64748B]">
+                  <span className="text-xs text-[#64748B] dark:text-slate-400">
                     (<span className="font-mono-num">{activeQ.maxPoints}</span> điểm)
                   </span>
                 </div>
@@ -789,7 +879,7 @@ export function ExamAttemptPage() {
                   placeholder="Nhập câu trả lời ngắn gọn, rõ ràng…"
                 />
               ) : (
-                <div className="space-y-2.5" role={activeQ.type === 'SINGLE' ? 'radiogroup' : 'group'}>
+                <div className="space-y-3" role={activeQ.type === 'SINGLE' ? 'radiogroup' : 'group'}>
                   {(activeQ.optionsSnapshot ?? []).map((opt, optIdx) => {
                     const displayLabel = String.fromCharCode(65 + optIdx);
                     const selected = (drafts[activeQ.id]?.selectedOptionIds ?? []).includes(opt.id);
@@ -798,8 +888,8 @@ export function ExamAttemptPage() {
                         key={opt.id}
                         className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors ${
                           selected
-                            ? 'border-[#1D4ED8] bg-[#EFF6FF]'
-                            : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]'
+                            ? 'border-indigo-500 bg-indigo-50/70 dark:border-indigo-500/60 dark:bg-indigo-500/15'
+                            : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] dark:border-[#242B35] dark:bg-[#151C27] dark:hover:bg-[#1D2738]'
                         }`}
                       >
                         <input
@@ -807,9 +897,9 @@ export function ExamAttemptPage() {
                           name={`q-${activeQ.id}`}
                           checked={selected}
                           onChange={() => toggleOption(activeQ, opt.id)}
-                          className="mt-1 h-4 w-4 accent-[#1D4ED8]"
+                          className="mt-1 h-4 w-4 accent-indigo-600"
                         />
-                        <div className="min-w-0 flex-1 text-sm text-[#0F172A]">
+                        <div className="min-w-0 flex-1 text-[15px] leading-relaxed text-[#0F172A] dark:text-slate-100">
                           <span className="font-bold">{displayLabel}.</span>{' '}
                           {opt.content.trim().startsWith('{"__rich":1,') ? (
                             <RichContentRenderer content={opt.content} classId={attempt.classId ?? ''} compact />
@@ -823,7 +913,7 @@ export function ExamAttemptPage() {
                 </div>
               )}
 
-              <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-4">
+              <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-4 dark:border-[#202733]">
                 <Button
                   variant="secondary"
                   disabled={currentIdx === 0}
@@ -900,6 +990,9 @@ export function ExamAttemptPage() {
                 {(policyTrackFocusLoss || policyBlockClipboard || policyDetectDevTools) && (
                   <li>• Không chuyển tab, mở công cụ nhà phát triển hoặc sao chép/dán nội dung theo quy định đề.</li>
                 )}
+                {policyPreventScreenshot && (
+                  <li>• Đề thi có gắn <strong>watermark truy vết</strong>, che mờ khi rời màn hình và chặn chụp/in màn hình.</li>
+                )}
                 <li>• Câu trả lời được tự động lưu liên tục vào bộ nhớ cục bộ và đồng bộ về máy chủ.</li>
                 {policyRequireFullscreen && !fsSupported && (
                   <li role="status" className="rounded-lg bg-amber-50 p-2.5 text-[#B45309]">
@@ -963,6 +1056,36 @@ export function ExamAttemptPage() {
                 </Button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Privacy Shield Overlay */}
+      {shieldActive && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/75 p-4 backdrop-blur-md overscroll-contain"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="privacy-shield-title"
+          data-testid="exam-privacy-shield"
+        >
+          <div className="max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-xl space-y-4 dark:border-[#242B35] dark:bg-[#131A24]">
+            <EyeOff className="mx-auto h-10 w-10 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+            <h2 id="privacy-shield-title" className="text-lg font-bold text-slate-900 dark:text-slate-100">
+              Nội dung bài thi đang được bảo vệ
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Nội dung bài thi tạm ẩn để bảo vệ đề thi. Vui lòng quay lại màn hình làm bài.
+            </p>
+            {(privacyShield?.reason === 'screenshot' || windowFocusedForShield) && (
+              <Button
+                variant="primary"
+                className="w-full"
+                onClick={() => setPrivacyShield(null)}
+              >
+                Tiếp tục làm bài
+              </Button>
+            )}
           </div>
         </div>
       )}

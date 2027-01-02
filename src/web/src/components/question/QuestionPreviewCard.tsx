@@ -135,7 +135,6 @@ export function QuestionPreviewCard({
   const interactionType = resolveInteractionType(question.interactionType, rawType, options);
   const typeLabel = formatQuestionTypeLabel(interactionType);
   const diffBadge = getDifficultyBadge(question.difficulty ?? 1);
-  const isShared = question.visibility === 'SHARED';
   const acceptedAnswers = normalizePreviewAcceptedAnswers(question.acceptedAnswers);
   const rubricText = normalizePreviewRubric(question.gradingRubric);
 
@@ -184,17 +183,6 @@ export function QuestionPreviewCard({
           <span className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${diffBadge.className}`}>
             {diffBadge.label}
           </span>
-          {question.visibility && (
-            <span
-              className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
-                isShared
-                  ? 'border-emerald-200/80 bg-emerald-50 text-emerald-700'
-                  : 'border-indigo-200/80 bg-indigo-50 text-indigo-700'
-              }`}
-            >
-              {isShared ? 'Dùng chung' : 'Riêng tư'}
-            </span>
-          )}
         </div>
 
         <button

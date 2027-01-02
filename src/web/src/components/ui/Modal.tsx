@@ -67,7 +67,7 @@ export function Modal({
       <div
         className={`w-full ${maxWidth} max-h-[90vh] flex flex-col rounded-2xl border border-[#E2E8F0] dark:border-[#282E36] bg-white dark:bg-[#131A24] shadow-xl`}
       >
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#202733] px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#E2E8F0] px-6 py-4 dark:border-[#202733]">
           <h2 id={titleId} className="text-base font-semibold text-[#0F172A] dark:text-white">
             {title}
           </h2>
@@ -75,14 +75,14 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Đóng hộp thoại"
-            className="rounded-lg p-1.5 text-[#475569] dark:text-slate-400 hover:bg-[#F1F5F9] dark:hover:bg-[#151C27] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]"
+            className="rounded-lg p-1.5 text-[#475569] hover:bg-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1] dark:text-slate-400 dark:hover:bg-[#151C27]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
+        <div className="max-h-[75vh] overflow-y-auto px-6 py-5">{children}</div>
         {footer && (
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E2E8F0] dark:border-[#202733] px-5 py-3">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-[#E2E8F0] px-6 py-3.5 dark:border-[#202733]">
             {footer}
           </div>
         )}

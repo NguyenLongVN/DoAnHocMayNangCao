@@ -19,6 +19,7 @@ interface BankQuestionRow {
 interface Props {
   open: boolean;
   subjectId: string;
+  classId?: string;
   existingSourceIds: Set<string>;
   onClose: () => void;
   onImport: (items: AssignmentQuestionDto[]) => void;
@@ -27,6 +28,7 @@ interface Props {
 export function QuestionBankPickerModal({
   open,
   subjectId,
+  classId,
   existingSourceIds,
   onClose,
   onImport,
@@ -36,9 +38,12 @@ export function QuestionBankPickerModal({
   const [selectedIds, setSelectedIds] = useState<Record<string, number>>({});
 
   const bankQuery = useQuery({
-    queryKey: ['questions', subjectId],
-    enabled: open && Boolean(subjectId),
-    queryFn: () => apiFetch<BankQuestionRow[]>(`/api/v1/questions?subjectId=${subjectId}`),
+    queryKey: ['questions', classId ?? '', subjectId],
+    enabled: open && Boolean(classId || subjectId),
+    queryFn: () =>
+      classId
+        ? apiFetch<BankQuestionRow[]>(`/api/v1/questions?classId=${classId}`)
+        : apiFetch<BankQuestionRow[]>(`/api/v1/questions?subjectId=${subjectId}`),
   });
 
   const filtered = useMemo(() => {

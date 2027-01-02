@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -23,6 +23,8 @@ export interface QuestionDetailDto extends QuestionPreviewData {
   subjectId: string;
   subjectCode?: string;
   subjectName?: string;
+  classId?: string | null;
+  className?: string | null;
   rowVersion: number;
   createdBy?: string;
   canEdit?: boolean;
@@ -33,6 +35,7 @@ export interface QuestionDetailDto extends QuestionPreviewData {
 export function QuestionDetailPage() {
   const { questionId } = useParams<{ questionId: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const pushToast = useToastStore((s) => s.push);
@@ -44,13 +47,16 @@ export function QuestionDetailPage() {
     queryFn: () => apiFetch<QuestionDetailDto>(`/api/v1/questions/${questionId}`),
   });
 
+  const effectiveClassId = searchParams.get('classId') ?? detailQuery.data?.classId ?? '';
+  const bankBackUrl = effectiveClassId ? `/question-bank?classId=${encodeURIComponent(effectiveClassId)}` : '/question-bank';
+
   const archiveMut = useMutation({
     mutationFn: () => apiFetch(`/api/v1/questions/${questionId}`, { method: 'DELETE' }),
     onSuccess: () => {
       setArchiveOpen(false);
       pushToast({ tone: 'success', title: 'Đã lưu trữ câu hỏi' });
       void qc.invalidateQueries({ queryKey: ['questions'] });
-      navigate('/question-bank');
+      navigate(bankBackUrl);
     },
     onError: (err) => {
       pushToast({
@@ -88,7 +94,7 @@ export function QuestionDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => navigate('/question-bank')}>
+          <Button variant="secondary" onClick={() => navigate(bankBackUrl)}>
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Quay lại Ngân hàng câu hỏi
           </Button>
@@ -104,13 +110,14 @@ export function QuestionDetailPage() {
   }
 
   const question = detailQuery.data;
-  const isAdmin = user?.sysRole === 'ADMIN';
-  const canEdit = question.canEdit ?? (isAdmin || question.createdBy === user?.id);
+  const canEdit = question.canEdit ?? (question.createdBy === user?.id);
   const firstTopicId = question.topics?.[0]?.topicId ?? '';
   const createQuery = new URLSearchParams();
+  if (effectiveClassId) createQuery.set('classId', effectiveClassId);
   if (question.subjectId) createQuery.set('subjectId', question.subjectId);
   if (firstTopicId) createQuery.set('topicId', firstTopicId);
   const createSuffix = createQuery.toString() ? `?${createQuery.toString()}` : '';
+  const editSuffix = effectiveClassId ? `?classId=${encodeURIComponent(effectiveClassId)}` : '';
 
   const duplicateQuery = new URLSearchParams(createQuery);
   duplicateQuery.set('duplicateFrom', question.id);
@@ -123,7 +130,7 @@ export function QuestionDetailPage() {
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
-              onClick={() => navigate('/question-bank')}
+              onClick={() => navigate(bankBackUrl)}
               aria-label="Quay lại Ngân hàng câu hỏi"
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
@@ -140,7 +147,7 @@ export function QuestionDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" className="hidden lg:inline-flex" variant="secondary" onClick={() => navigate('/question-bank')}>
+            <Button size="sm" className="hidden lg:inline-flex" variant="secondary" onClick={() => navigate(bankBackUrl)}>
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               Quay lại Ngân hàng câu hỏi
             </Button>
@@ -149,7 +156,7 @@ export function QuestionDetailPage() {
               <Button
                 size="sm"
                 variant="soft"
-                onClick={() => navigate(`/question-bank/${question.id}/edit`)}
+                onClick={() => navigate(`/question-bank/${question.id}/edit${editSuffix}`)}
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 Chỉnh sửa câu hỏi

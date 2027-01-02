@@ -79,7 +79,7 @@ export interface BuilderQuestionDraft {
   rowVersion?: number;
   /** True when inserted from QuestionBank (for badge & editability rules) */
   isFromBank?: boolean;
-  /** True when owned by another teacher (SHARED) so inline content cannot be patched */
+  /** True when owned by another teacher so inline content cannot be patched */
   isReadOnlyBank?: boolean;
   topicId: string;
   difficulty: number;
@@ -790,7 +790,7 @@ export function ExamQuestionCardEditor({
         <div className="space-y-3 rounded-xl border border-slate-200/70 bg-slate-50/50 p-4">
           <div className="flex items-center gap-1.5 text-xs text-slate-500">
             <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Câu hỏi dùng chung từ Ngân hàng câu hỏi (chỉ xem).</span>
+            <span>Câu hỏi từ Ngân hàng câu hỏi (chỉ xem).</span>
           </div>
           {draft.content || imageUrlValue || audioUrlValue ? (
             <RichContentRenderer content={serializeDraftContentFields(draft)} classId={classId} compact />
