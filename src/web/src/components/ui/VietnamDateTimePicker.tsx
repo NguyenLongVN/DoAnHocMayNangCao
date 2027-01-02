@@ -2,10 +2,13 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, Clock, X } from 'lucide-react';
 import { vietnamDateKey } from '../../lib/vietnamTime';
 
+export type VietnamPickerMode = 'datetime' | 'date' | 'time';
+
 export interface VietnamDateTimePickerProps {
   label?: string;
   value: string;
   onChange: (nextValue: string) => void;
+  mode?: VietnamPickerMode;
   disabled?: boolean;
   placeholder?: string;
   id?: string;
@@ -56,8 +59,30 @@ interface ParsedDateTime {
   minute: number; // 0..59
 }
 
-function parseLocalDateTimeString(value: string): ParsedDateTime | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value.trim());
+function parseLocalDateTimeString(value: string, mode: VietnamPickerMode = 'datetime'): ParsedDateTime | null {
+  const trimmed = value.trim();
+  if (mode === 'time') {
+    const tm = /^(\d{2}):(\d{2})$/.exec(trimmed);
+    if (!tm) return null;
+    const hour = Number(tm[1]);
+    const minute = Number(tm[2]);
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    const today = parseTodayVietnam();
+    return { year: today.year, monthIndex: today.monthIndex, day: today.day, hour, minute };
+  }
+  if (mode === 'date') {
+    const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+    if (dm) {
+      const year = Number(dm[1]);
+      const monthIndex = Number(dm[2]) - 1;
+      const day = Number(dm[3]);
+      if (monthIndex < 0 || monthIndex > 11) return null;
+      const maxDay = getDaysInMonth(year, monthIndex);
+      if (day < 1 || day > maxDay) return null;
+      return { year, monthIndex, day, hour: 0, minute: 0 };
+    }
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(trimmed);
   if (!m) return null;
   const year = Number(m[1]);
   const monthIndex = Number(m[2]) - 1;
@@ -91,9 +116,15 @@ function parseTodayVietnam(): { year: number; monthIndex: number; day: number; k
   };
 }
 
-export function formatDisplayVietnamDateTime(value: string): string {
-  const parsed = parseLocalDateTimeString(value);
+export function formatDisplayVietnamDateTime(value: string, mode: VietnamPickerMode = 'datetime'): string {
+  const parsed = parseLocalDateTimeString(value, mode);
   if (!parsed) return '';
+  if (mode === 'date') {
+    return `${pad2(parsed.day)}/${pad2(parsed.monthIndex + 1)}/${pad4(parsed.year)}`;
+  }
+  if (mode === 'time') {
+    return `${pad2(parsed.hour)}:${pad2(parsed.minute)}`;
+  }
   return `${pad2(parsed.day)}/${pad2(parsed.monthIndex + 1)}/${pad4(parsed.year)} ${pad2(parsed.hour)}:${pad2(parsed.minute)}`;
 }
 
@@ -158,8 +189,9 @@ export function VietnamDateTimePicker({
   label = 'Hạn nộp bài tập',
   value,
   onChange,
+  mode = 'datetime',
   disabled = false,
-  placeholder = 'Chọn ngày và giờ (dd/MM/yyyy HH:mm)',
+  placeholder,
   id,
 }: VietnamDateTimePickerProps) {
   const autoId = useId();
@@ -167,12 +199,20 @@ export function VietnamDateTimePicker({
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
+  const resolvedPlaceholder =
+    placeholder ??
+    (mode === 'date'
+      ? 'Chọn ngày (dd/MM/yyyy)'
+      : mode === 'time'
+        ? 'Chọn giờ (HH:mm)'
+        : 'Chọn ngày và giờ (dd/MM/yyyy HH:mm)');
+
   const [open, setOpen] = useState(false);
   const [openUpwards, setOpenUpwards] = useState(false);
   const [alignRight, setAlignRight] = useState(false);
 
   const todayVn = parseTodayVietnam();
-  const initial = parseLocalDateTimeString(value);
+  const initial = parseLocalDateTimeString(value, mode);
 
   const [viewYear, setViewYear] = useState(initial?.year ?? todayVn.year);
   const [viewMonthIndex, setViewMonthIndex] = useState(initial?.monthIndex ?? todayVn.monthIndex);
@@ -184,7 +224,7 @@ export function VietnamDateTimePicker({
 
   const openPicker = () => {
     if (disabled) return;
-    const current = parseLocalDateTimeString(value);
+    const current = parseLocalDateTimeString(value, mode);
     const today = parseTodayVietnam();
     const y = current?.year ?? today.year;
     const m = current?.monthIndex ?? today.monthIndex;
@@ -245,7 +285,7 @@ export function VietnamDateTimePicker({
   }, [todayVn.year, viewYear]);
 
   const selectedKey = `${pad4(draftYear)}-${pad2(draftMonthIndex + 1)}-${pad2(draftDay)}`;
-  const displayValue = formatDisplayVietnamDateTime(value);
+  const displayValue = formatDisplayVietnamDateTime(value, mode);
 
   const handlePrevMonth = () => {
     if (viewMonthIndex === 0) {
@@ -276,9 +316,16 @@ export function VietnamDateTimePicker({
   };
 
   const handleApply = () => {
+    if (mode === 'time') {
+      onChange(`${pad2(draftHour)}:${pad2(draftMinute)}`);
+      setOpen(false);
+      triggerRef.current?.focus();
+      return;
+    }
     const maxDay = getDaysInMonth(draftYear, draftMonthIndex);
     const safeDay = Math.min(draftDay, maxDay);
-    const formatted = `${pad4(draftYear)}-${pad2(draftMonthIndex + 1)}-${pad2(safeDay)}T${pad2(draftHour)}:${pad2(draftMinute)}`;
+    const datePart = `${pad4(draftYear)}-${pad2(draftMonthIndex + 1)}-${pad2(safeDay)}`;
+    const formatted = mode === 'date' ? datePart : `${datePart}T${pad2(draftHour)}:${pad2(draftMinute)}`;
     onChange(formatted);
     setOpen(false);
     triggerRef.current?.focus();
@@ -311,8 +358,12 @@ export function VietnamDateTimePicker({
               : 'border-slate-300 bg-white hover:border-indigo-300 dark:border-[#282E36] dark:bg-[#0B0F14] dark:hover:border-indigo-500/50')
           }
         >
-          <span className="flex min-w-0 items-center gap-2">
-            <Calendar className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+          <span className="flex min-w-0 items-center gap-2 pr-6">
+            {mode === 'time' ? (
+              <Clock className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+            ) : (
+              <Calendar className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+            )}
             <span
               className={
                 displayValue
@@ -320,7 +371,7 @@ export function VietnamDateTimePicker({
                   : 'truncate text-slate-400 dark:text-slate-500'
               }
             >
-              {displayValue || placeholder}
+              {displayValue || resolvedPlaceholder}
             </span>
           </span>
         </button>
@@ -349,8 +400,10 @@ export function VietnamDateTimePicker({
             openUpwards ? 'bottom-full mb-2' : 'top-full mt-2'
           } ${alignRight ? 'right-0' : 'left-0'}`}
         >
-          {/* Month & Year Navigation */}
-          <div className="flex items-center justify-between gap-1.5 pb-3">
+          {/* Month & Year Navigation + Calendar (hidden in time-only mode) */}
+          {mode !== 'time' && (
+            <>
+              <div className="flex items-center justify-between gap-1.5 pb-3">
             <button
               type="button"
               aria-label="Tháng trước"
@@ -438,9 +491,12 @@ export function VietnamDateTimePicker({
               );
             })}
           </div>
+            </>
+          )}
 
-          {/* 24-Hour Time Picker */}
-          <div className="mt-3 border-t border-slate-100 pt-3 dark:border-[#282E36]">
+          {/* 24-Hour Time Picker (hidden in date-only mode) */}
+          {mode !== 'date' && (
+          <div className={mode === 'time' ? '' : 'mt-3 border-t border-slate-100 pt-3 dark:border-[#282E36]'}>
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
                 <Clock className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
@@ -483,6 +539,7 @@ export function VietnamDateTimePicker({
               </div>
             </div>
           </div>
+          )}
 
           {/* Confirm / Cancel */}
           <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-3 dark:border-[#282E36]">

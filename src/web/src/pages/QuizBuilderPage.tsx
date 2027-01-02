@@ -33,8 +33,10 @@ import { useToastStore } from '../stores/toastStore';
 import { parseRichContent, serializeRichContent } from '../lib/richContent';
 import type { ClassItemDto } from '../components/layout/AppShell';
 import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../components/ui/Primitives';
+import { VietnamDateTimePicker } from '../components/ui/VietnamDateTimePicker';
 import { ConfirmDialog, Modal } from '../components/ui/Modal';
 import { ManualGradingPanel } from '../components/quiz/ManualGradingPanel';
+import { QuizSubmissionsPanel } from '../components/quiz/QuizSubmissionsPanel';
 import { CloneQuizModal } from '../components/exam/CloneQuizModal';
 import {
   builderKindToInteractionType,
@@ -1307,27 +1309,39 @@ export function QuizBuilderPage() {
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >
-            Chấm câu tự luận
+            Bài nộp &amp; Chấm điểm
           </button>
         </div>
       )}
 
       <fieldset className="min-w-0" disabled={archived || (activePanel !== 'grading' && !isDraftEditable)}>
-        {activePanel === 'grading' && isEditMode ? (
-          <ManualGradingPanel
-            classId={effectiveClassId}
-            isLoading={manualQueueQuery.isLoading}
-            items={manualQueueQuery.data ?? []}
-            gradeInputs={gradeInputs}
-            isSubmitting={gradeAnswerMut.isPending}
-            onChangeInput={(answerId, next) =>
-              setGradeInputs((prev) => ({ ...prev, [answerId]: next }))
-            }
-            onInvalidPoints={(maxPoints) =>
-              pushToast({ tone: 'warning', title: `Điểm phải nằm trong [0, ${maxPoints}]` })
-            }
-            onSaveGrade={(payload) => gradeAnswerMut.mutate(payload)}
-          />
+        {activePanel === 'grading' && isEditMode && quizId ? (
+          <div className="space-y-6">
+            <QuizSubmissionsPanel quizId={quizId} readOnly={archived} />
+            {(manualQueueQuery.data?.length ?? 0) > 0 && (
+              <details className="rounded-xl border border-[#E2E8F0] bg-white p-4 dark:border-[#242B35] dark:bg-[#131A24]">
+                <summary className="cursor-pointer text-sm font-semibold text-[#0F172A] dark:text-slate-100">
+                  Hàng đợi chấm nhanh câu tự luận ({manualQueueQuery.data?.length ?? 0} câu chờ chấm)
+                </summary>
+                <div className="mt-4">
+                  <ManualGradingPanel
+                    classId={effectiveClassId}
+                    isLoading={manualQueueQuery.isLoading}
+                    items={manualQueueQuery.data ?? []}
+                    gradeInputs={gradeInputs}
+                    isSubmitting={gradeAnswerMut.isPending}
+                    onChangeInput={(answerId, next) =>
+                      setGradeInputs((prev) => ({ ...prev, [answerId]: next }))
+                    }
+                    onInvalidPoints={(maxPoints) =>
+                      pushToast({ tone: 'warning', title: `Điểm phải nằm trong [0, ${maxPoints}]` })
+                    }
+                    onSaveGrade={(payload) => gradeAnswerMut.mutate(payload)}
+                  />
+                </div>
+              </details>
+            )}
+          </div>
         ) : (
           <div className="space-y-6">
             {isEditMode && !isDraftEditable && (
@@ -1640,17 +1654,17 @@ export function QuizBuilderPage() {
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <Input
+                <VietnamDateTimePicker
                   label="Thời gian mở đề (tùy chọn)"
-                  type="datetime-local"
                   value={openAt}
-                  onChange={(e) => setOpenAt(e.target.value)}
+                  onChange={setOpenAt}
+                  disabled={archived}
                 />
-                <Input
+                <VietnamDateTimePicker
                   label="Thời gian đóng đề (tùy chọn)"
-                  type="datetime-local"
                   value={closeAt}
-                  onChange={(e) => setCloseAt(e.target.value)}
+                  onChange={setCloseAt}
+                  disabled={archived}
                 />
               </div>
 

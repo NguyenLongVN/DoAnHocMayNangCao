@@ -491,13 +491,13 @@ export function StudentSchedulePage() {
             aria-haspopup="dialog"
             aria-label="Chọn tuần"
             onClick={openWeekPicker}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-transparent px-2.5 py-1.5 text-sm font-semibold text-[#0F172A] transition-colors hover:border-[#CBD5E1] hover:bg-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-transparent px-2.5 py-1.5 text-sm font-semibold text-slate-900 transition-colors hover:border-indigo-200 hover:bg-indigo-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-slate-100 dark:hover:border-indigo-500/40 dark:hover:bg-[#1D2633]"
           >
             <span>
               Tuần {formatDayShort(weekDays[0])} – {formatDayShort(weekDays[6])}
             </span>
             <ChevronDown
-              className={`h-4 w-4 text-[#64748B] transition-transform duration-150 ${weekPickerOpen ? 'rotate-180' : ''}`}
+              className={`h-4 w-4 text-slate-500 transition-transform duration-150 dark:text-slate-400 ${weekPickerOpen ? 'rotate-180' : ''}`}
               aria-hidden="true"
             />
           </button>
@@ -506,7 +506,7 @@ export function StudentSchedulePage() {
             <div
               role="dialog"
               aria-label="Lịch chọn tuần"
-              className="absolute right-0 z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#E2E8F0] bg-white p-3.5 shadow-xl sm:w-80"
+              className="absolute right-0 z-50 mt-2 w-[min(320px,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl dark:border-[#282E36] dark:bg-[#131A24]"
             >
               {/* Month & Year Header */}
               <div className="flex items-center justify-between gap-1.5 pb-3">
@@ -514,7 +514,7 @@ export function StudentSchedulePage() {
                   type="button"
                   aria-label="Tháng trước"
                   onClick={() => shiftPickerMonth(-1)}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#475569] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-50 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-[#282E36] dark:text-slate-300 dark:hover:bg-[#1D2633]"
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -524,7 +524,7 @@ export function StudentSchedulePage() {
                     aria-label="Chọn tháng"
                     value={pickerMonth}
                     onChange={(e) => setPickerMonth(Number(e.target.value))}
-                    className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2 text-xs font-semibold text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                    className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-[#282E36] dark:bg-[#0B0F14] dark:text-slate-100"
                   >
                     {Array.from({ length: 12 }, (_, m) => (
                       <option key={m} value={m}>
@@ -536,7 +536,7 @@ export function StudentSchedulePage() {
                     aria-label="Chọn năm"
                     value={pickerYear}
                     onChange={(e) => setPickerYear(Number(e.target.value))}
-                    className="h-8 rounded-lg border border-[#E2E8F0] bg-white px-2 text-xs font-semibold text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8]"
+                    className="h-8 rounded-lg border border-slate-200 bg-white px-2 font-mono-num text-xs font-semibold text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-[#282E36] dark:bg-[#0B0F14] dark:text-slate-100"
                   >
                     {pickerYearOptions.map((y) => (
                       <option key={y} value={y}>
@@ -550,14 +550,14 @@ export function StudentSchedulePage() {
                   type="button"
                   aria-label="Tháng sau"
                   onClick={() => shiftPickerMonth(1)}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2E8F0] text-[#475569] transition-colors hover:bg-[#F8FAFC] hover:text-[#0F172A]"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:bg-slate-50 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-[#282E36] dark:text-slate-300 dark:hover:bg-[#1D2633]"
                 >
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
 
               {/* Weekday Labels (Mon -> Sun) */}
-              <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-[#64748B]">
+              <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-slate-400 dark:text-slate-500">
                 {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((lbl) => (
                   <div key={lbl} className="py-1">
                     {lbl}
@@ -575,8 +575,8 @@ export function StudentSchedulePage() {
                   const isSelectedDay = inSelectedWeek && cell.key === selectedDayKey;
 
                   const weekBandClass = inSelectedWeek
-                    ? `bg-[#EFF6FF] ${cell.colIndex === 0 ? 'rounded-l-lg' : ''} ${
-                        cell.colIndex === 6 ? 'rounded-r-lg' : ''
+                    ? `bg-indigo-50 dark:bg-indigo-950/40 ${cell.colIndex === 0 ? 'rounded-l-xl' : ''} ${
+                        cell.colIndex === 6 ? 'rounded-r-xl' : ''
                       }`
                     : '';
 
@@ -587,22 +587,22 @@ export function StudentSchedulePage() {
                         aria-label={formatVietnamDate(cell.date)}
                         aria-pressed={isSelectedDay}
                         onClick={() => handleSelectCalendarDate(cell.date, cell.key)}
-                        className={`relative flex h-8 w-8 items-center justify-center rounded-lg text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] ${
+                        className={`relative flex h-9 w-9 items-center justify-center rounded-xl font-mono-num text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                           isSelectedDay
-                            ? 'bg-[#1D4ED8] font-bold text-white shadow-xs'
+                            ? 'bg-indigo-600 font-bold text-white shadow-xs hover:bg-indigo-700'
                             : isToday
-                              ? 'border border-[#1D4ED8] font-bold text-[#1D4ED8] hover:bg-[#DBEAFE]'
+                              ? 'border-2 border-indigo-500 font-bold text-indigo-700 hover:bg-indigo-50 dark:border-indigo-400 dark:text-indigo-300 dark:hover:bg-indigo-950/40'
                               : inSelectedWeek
-                                ? 'font-semibold text-[#1E40AF] hover:bg-[#DBEAFE]'
+                                ? 'font-semibold text-indigo-700 hover:bg-indigo-100/80 dark:text-indigo-300 dark:hover:bg-indigo-900/50'
                                 : cell.isCurrentMonth
-                                  ? 'font-medium text-[#0F172A] hover:bg-[#F1F5F9]'
-                                  : 'text-[#94A3B8] hover:bg-[#F8FAFC]'
+                                  ? 'font-medium text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 dark:text-slate-200 dark:hover:bg-[#1D2633]'
+                                  : 'text-slate-300 hover:bg-slate-50 hover:text-slate-500 dark:text-slate-600 dark:hover:bg-[#1D2633]/60'
                         }`}
                       >
                         {cell.dayNum}
                         {isToday && !isSelectedDay && (
                           <span
-                            className="absolute bottom-1 h-1 w-1 rounded-full bg-[#1D4ED8]"
+                            className="absolute bottom-1 h-1 w-1 rounded-full bg-indigo-600 dark:bg-indigo-400"
                             aria-hidden="true"
                           />
                         )}
@@ -613,8 +613,8 @@ export function StudentSchedulePage() {
               </div>
 
               {/* Footer */}
-              <div className="mt-3 flex items-center justify-between border-t border-[#E2E8F0] pt-2.5 text-xs">
-                <span className="text-[#64748B]">
+              <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs dark:border-[#282E36]">
+                <span className="font-mono-num text-slate-500 dark:text-slate-400">
                   {formatVietnamDate(weekDays[0])} – {formatVietnamDate(weekDays[6])}
                 </span>
                 <button
@@ -624,7 +624,7 @@ export function StudentSchedulePage() {
                     setSelectedDayKey(todayKey);
                     setWeekPickerOpen(false);
                   }}
-                  className="rounded-lg bg-[#EFF6FF] px-2.5 py-1 font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE]"
+                  className="rounded-xl bg-indigo-50 px-3 py-1 font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-950/40 dark:text-indigo-300 dark:hover:bg-indigo-900/50"
                 >
                   Hôm nay
                 </button>
