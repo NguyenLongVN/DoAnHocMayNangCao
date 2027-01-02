@@ -80,7 +80,7 @@ public sealed record UpdateAssignmentRequest(
     bool? ShowAnswersAfterSubmit = null);
 
 public sealed record SubmitAssignmentRequest(string? TextContent, string? AttachmentKey, string? AttachmentMime);
-public sealed record GradeSubmissionRequest(decimal? Score, string? Feedback);
+public sealed record GradeSubmissionRequest(decimal? Score, string? Feedback, bool? PublishGrades = null);
 
 internal sealed partial class MaterialAndAssignmentService(
     ClassroomDbContext db,
@@ -93,6 +93,7 @@ internal sealed partial class MaterialAndAssignmentService(
     IHomeworkQuizSyncService homeworkQuizSync,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
+    INotificationSender notifications,
     ILogger<MaterialAndAssignmentService> logger)
 {
     private const long MaxMaterialBytes = 50L * 1024 * 1024;
@@ -1009,10 +1010,14 @@ internal sealed partial class MaterialAndAssignmentService(
         if (!req.Score.HasValue || req.Score < 0 || req.Score > assignment.MaxScore)
             throw new BadRequestException($"score must be within [0, {assignment.MaxScore}].");
 
+        var visibleBefore = CanShowResult(assignment, submission);
         var oldScore = submission.Score;
+        var oldFeedback = submission.Feedback;
         submission.Score = Math.Round(req.Score.Value, 2);
         submission.Feedback = req.Feedback?.Trim();
         submission.Status = "GRADED";
+        submission.NeedsManualGrading = false;
+        submission.GradesPublished = req.PublishGrades ?? (assignment.PublishGradesPolicy != "MANUAL");
         submission.GradedBy = teacherId;
         submission.GradedAt = DateTimeOffset.UtcNow;
         submission.UpdatedAt = DateTimeOffset.UtcNow;
@@ -1039,6 +1044,56 @@ internal sealed partial class MaterialAndAssignmentService(
             backgroundJobs.Enqueue<IAiAnalysisDispatcher>(d => d.DispatchJobToAiServiceAsync(jobId, CancellationToken.None));
         }
 
+        var contentChanged = oldScore != submission.Score
+            || !string.Equals(oldFeedback ?? string.Empty, submission.Feedback ?? string.Empty, StringComparison.Ordinal);
+        await TrySendAssignmentGradedNotificationAsync(assignment, submission, visibleBefore, contentChanged, ct);
+
         return submission;
+    }
+
+    private async Task TrySendAssignmentGradedNotificationAsync(
+        Assignment assignment,
+        Submission submission,
+        bool visibleBefore,
+        bool contentChanged,
+        CancellationToken ct)
+    {
+        var visibleAfter = CanShowResult(assignment, submission);
+        if (!visibleAfter) return;
+
+        bool isUpdate;
+        if (!visibleBefore)
+            isUpdate = false;
+        else if (contentChanged)
+            isUpdate = true;
+        else
+            return;
+
+        var isExam = string.Equals(assignment.AssignmentType, "EXAM", StringComparison.OrdinalIgnoreCase);
+        var title = isUpdate
+            ? (isExam ? "Điểm bài kiểm tra đã được cập nhật" : "Điểm bài tập đã được cập nhật")
+            : (isExam ? "Đã có điểm bài kiểm tra" : "Đã có điểm bài tập");
+        var body = isUpdate
+            ? $"Kết quả bài \"{assignment.Title}\" vừa được giáo viên cập nhật. Nhấn để xem chi tiết."
+            : $"Bài \"{assignment.Title}\" đã có điểm. Nhấn để xem chi tiết kết quả.";
+        var payload = new
+        {
+            classId = assignment.ClassId,
+            assignmentId = assignment.Id,
+            assignmentType = isExam ? "EXAM" : "HOMEWORK"
+        };
+
+        try
+        {
+            await notifications.SendAsync(submission.StudentId, "ASSIGNMENT_GRADED", title, body, payload, ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(
+                ex,
+                "Failed to send ASSIGNMENT_GRADED notification for SubmissionId={SubmissionId} StudentId={StudentId}",
+                submission.Id,
+                submission.StudentId);
+        }
     }
 }

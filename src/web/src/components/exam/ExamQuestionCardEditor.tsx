@@ -463,6 +463,7 @@ interface Props {
   topics: BuilderTopicOption[];
   draft: BuilderQuestionDraft;
   disabled?: boolean;
+  hideTopicSelector?: boolean;
   onChange: (next: BuilderQuestionDraft) => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
@@ -494,6 +495,7 @@ export function ExamQuestionCardEditor({
   topics,
   draft,
   disabled = false,
+  hideTopicSelector = false,
   onChange,
   onMoveUp,
   onMoveDown,
@@ -660,21 +662,23 @@ export function ExamQuestionCardEditor({
             </span>
           )}
 
-          <select
-            aria-label={`Chủ đề câu ${displayNumber}`}
-            disabled={readOnlyContent}
-            value={draft.topicId}
-            onChange={(e) => onChange({ ...draft, topicId: e.target.value })}
-            className="h-9 sm:h-10 w-full min-w-0 max-w-full truncate rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15 disabled:opacity-60 sm:w-auto sm:min-w-[160px] sm:max-w-[220px]"
-          >
-            <option value="">{mode === 'quiz' ? '-- Chọn chủ đề (*) --' : '-- Chủ đề (tùy chọn) --'}</option>
-            {topics.map((t) => (
-              <option key={t.id} value={t.id}>
-                {'— '.repeat(Math.max(0, (t.depth ?? 1) - 1))}
-                {t.name}
-              </option>
-            ))}
-          </select>
+          {!hideTopicSelector && (
+            <select
+              aria-label={`Chủ đề câu ${displayNumber}`}
+              disabled={readOnlyContent}
+              value={draft.topicId}
+              onChange={(e) => onChange({ ...draft, topicId: e.target.value })}
+              className="h-9 sm:h-10 w-full min-w-0 max-w-full truncate rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15 disabled:opacity-60 sm:w-auto sm:min-w-[160px] sm:max-w-[220px]"
+            >
+              <option value="">{mode === 'quiz' ? '-- Chọn chủ đề (*) --' : '-- Chủ đề (tùy chọn) --'}</option>
+              {topics.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {'— '.repeat(Math.max(0, (t.depth ?? 1) - 1))}
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
 
           <QuestionTypePicker
             disabled={readOnlyContent}

@@ -71,6 +71,11 @@ public interface IClassMembershipChecker
         Guid? subjectId = null,
         CancellationToken cancellationToken = default);
 
+    Task<bool> CanReadSubjectAsync(
+        Guid userId,
+        Guid subjectId,
+        CancellationToken cancellationToken = default);
+
     Task<bool> IsClassArchivedAsync(
         ClassResourceType resourceType,
         Guid? guidResourceId,

@@ -16,7 +16,7 @@ import { useToastStore } from '../stores/toastStore';
 import { Button, EmptyState, Input, ListSkeleton, Skeleton } from '../components/ui/Primitives';
 import { ConfirmDialog, Modal } from '../components/ui/Modal';
 
-interface SubjectDto { id: string; code: string; name: string; }
+interface SubjectDto { id: string; code: string; name: string; canWrite?: boolean; }
 interface TopicDto { id: string; parentId?: string | null; name: string; slug: string; depth: number; isActive: boolean; }
 interface QuestionDto { id: string; type: string; interactionType?: string | null; content: string; difficulty: number; version: number; rowVersion: number; status: string; visibility?: string; createdBy?: string; }
 
@@ -188,7 +188,6 @@ export function QuestionBankPage() {
     const qs = selectedClassId ? `?classId=${encodeURIComponent(selectedClassId)}` : '';
     return `/question-bank/${qId}${suffix}${qs}`;
   };
-
   const filteredQuestions = (questionsQuery.data ?? []).filter((q) => {
     const normType = resolveInteractionType(q.interactionType, q.type);
     if (qFilterType !== 'ALL') {
@@ -237,7 +236,6 @@ export function QuestionBankPage() {
             >
               <ClassOptions classes={teachingClasses} admin={isAdmin} userId={user?.id} />
             </select>
-
             <div className="relative" ref={actionsMenuRef}>
               <Button
                 variant="secondary"

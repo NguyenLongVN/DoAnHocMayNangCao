@@ -58,6 +58,10 @@ type CreateClassPayload = Omit<Schemas['CreateClassRequest'], 'subjectId'> & {
 const DEFAULT_MAX_ACTIVE_CLASSES = 20;
 
 export function ClassesPage() {
+  return <TeacherOrStudentClassesPage />;
+}
+
+function TeacherOrStudentClassesPage() {
   const user = useAuthStore((s) => s.user);
   const pushToast = useToastStore((s) => s.push);
   const location = useLocation();

@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Modules.Auth.Domain;
 using Modules.Classroom.Domain;
 using Modules.Exam.Domain;
 using Modules.LearningPath.Domain;
@@ -31,6 +33,8 @@ internal static class DevelopmentSeed
         await db.SaveChangesAsync();
 
         await SeedMath11DemoClassAsync(db, mathSamples);
+        await SeedScheduleDemoEventsAsync(db);
+        await SeedClassroomStudentsAsync(db);
         await transaction.CommitAsync();
     }
 
@@ -38,6 +42,87 @@ internal static class DevelopmentSeed
     {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes("smartclass-math11-demo:" + key));
         return new Guid(hash[..16]);
+    }
+
+    private static async Task SeedScheduleDemoEventsAsync(AppDbContext db)
+    {
+        var vnOffset = TimeSpan.FromHours(7);
+        var mathSubjectId = await db.Subjects.AsNoTracking()
+            .Where(s => s.Code == "MATH")
+            .Select(s => s.Id)
+            .FirstOrDefaultAsync();
+        var csSubjectId = await db.Subjects.AsNoTracking()
+            .Where(s => s.Code == "CS")
+            .Select(s => s.Id)
+            .FirstOrDefaultAsync();
+
+        var mathClass = mathSubjectId == Guid.Empty
+            ? null
+            : await db.Classes.AsNoTracking()
+                .Where(c => c.Status == "ACTIVE" && c.SubjectId == mathSubjectId)
+                .OrderBy(c => c.CreatedAt)
+                .FirstOrDefaultAsync();
+        var csClass = csSubjectId == Guid.Empty
+            ? null
+            : await db.Classes.AsNoTracking()
+                .Where(c => c.Status == "ACTIVE" && c.SubjectId == csSubjectId)
+                .OrderBy(c => c.CreatedAt)
+                .FirstOrDefaultAsync();
+
+        if (mathClass is null && csClass is null)
+            return;
+
+        // 4 consecutive weeks starting Monday 28/12/2026 (Vietnam time +07:00)
+        var baseMondayVn = new DateTime(2026, 12, 28, 0, 0, 0, DateTimeKind.Unspecified);
+        var slots = new (string SlotKey, bool IsCs, int DayOffset, int Hour, int Minute, string Title, string Description)[]
+        {
+            ("mon-am", false, 0, 8, 0, "Luyện tập Hàm số lượng giác", "Thực hành xác định tập xác định, tính tuần hoàn và giải phương trình lượng giác cơ bản."),
+            ("mon-pm", true, 0, 14, 0, "Thực hành truy vấn SQL cơ bản", "Viết câu lệnh SELECT, WHERE, ORDER BY và JOIN trên mô hình cơ sở dữ liệu mẫu."),
+            ("tue-am", true, 1, 8, 30, "Cơ sở dữ liệu quan hệ & Khóa", "Ôn tập khái niệm bảng, khóa chính, khóa ngoại và toàn vẹn tham chiếu."),
+            ("wed-pm", false, 2, 14, 30, "Luyện tập Hàm số bậc nhất & Đồ thị", "Xác định hệ số góc, vẽ đồ thị và tìm giao điểm hai đường thẳng."),
+            ("thu-am", false, 3, 9, 30, "Bài tập Dãy số & Cấp số cộng", "Tìm số hạng tổng quát và tính tổng n số hạng đầu của cấp số cộng."),
+            ("fri-pm", true, 4, 15, 30, "Thiết kế lược đồ CSDL Thư viện", "Chuẩn hóa bảng Sách, Độc giả, Phiếu mượn và các ràng buộc quan hệ."),
+            ("sat-ev", false, 5, 19, 0, "Tổng ôn cuối tuần chuyên đề Đại số", "Hệ thống hóa kiến thức trọng tâm trong tuần và tự kiểm tra các dạng bài thường gặp.")
+        };
+
+        for (var week = 0; week < 4; week++)
+        {
+            var weekStart = baseMondayVn.AddDays(week * 7);
+            foreach (var slot in slots)
+            {
+                var targetClass = slot.IsCs ? (csClass ?? mathClass!) : (mathClass ?? csClass!);
+                var dueVn = new DateTimeOffset(weekStart.AddDays(slot.DayOffset).AddHours(slot.Hour).AddMinutes(slot.Minute), vnOffset);
+                var dueUtc = dueVn.ToUniversalTime();
+                var assignId = SeedGuid($"schedule-demo:w{week}:{slot.SlotKey}");
+
+                if (await db.Assignments.AnyAsync(a => a.Id == assignId))
+                    continue;
+
+                db.Assignments.Add(WithId(new Assignment
+                {
+                    ClassId = targetClass.Id,
+                    CreatedBy = targetClass.OwnerTeacherId,
+                    Title = $"[Tuần {week + 1}] {slot.Title}",
+                    AssignmentType = "HOMEWORK",
+                    Description = slot.Description,
+                    Instructions = $"Hoàn thành nội dung '{slot.Title}' đúng thời hạn để củng cố kiến thức tuần {week + 1}.",
+                    MaxScore = 10.00m,
+                    OpenAt = dueUtc.AddDays(-3),
+                    DueAt = dueUtc,
+                    CloseAt = dueUtc.AddDays(3),
+                    AllowLate = true,
+                    ShowCorrectAnswers = true,
+                    PublishGradesPolicy = "AFTER_GRADING",
+                    Status = "PUBLISHED",
+                    IsActive = true,
+                    RowVersion = 1,
+                    CreatedAt = dueUtc.AddDays(-4),
+                    UpdatedAt = dueUtc.AddDays(-4)
+                }, assignId));
+            }
+        }
+
+        await db.SaveChangesAsync();
     }
 
     private static T WithId<T>(T entity, Guid id) where T : class
@@ -371,5 +456,123 @@ internal static class DevelopmentSeed
                 db.TopicPrerequisites.Add(new TopicPrerequisite { TopicId = topic.Id, PrerequisiteTopicId = previous.Id });
             previous = topic;
         }
+    }
+
+    private static async Task SeedClassroomStudentsAsync(AppDbContext db)
+    {
+        const int targetStudentsPerClass = 20;
+
+        var group11A1 = new (string Email, string FullName)[]
+        {
+            ("smartclass.student001@example.com", "Nguyễn Văn An"),
+            ("smartclass.student002@example.com", "Trần Minh Đức"),
+            ("smartclass.student003@example.com", "Lê Hoàng Nam"),
+            ("smartclass.student004@example.com", "Phạm Ngọc Anh"),
+            ("smartclass.student005@example.com", "Đỗ Minh Quân"),
+            ("smartclass.student006@example.com", "Hoàng Thu Hà"),
+            ("smartclass.student007@example.com", "Vũ Đức Anh"),
+            ("smartclass.student008@example.com", "Nguyễn Khánh Linh"),
+            ("smartclass.student009@example.com", "Trần Hải Đăng"),
+            ("smartclass.student010@example.com", "Phạm Gia Huy"),
+            ("smartclass.student011@example.com", "Bùi Phương Thảo"),
+            ("smartclass.student012@example.com", "Đặng Quốc Bảo"),
+            ("smartclass.student013@example.com", "Ngô Ngọc Diệp"),
+            ("smartclass.student014@example.com", "Dương Tuấn Kiệt"),
+            ("smartclass.student015@example.com", "Võ Thanh Trúc"),
+            ("smartclass.student016@example.com", "Lý Gia Bảo"),
+            ("smartclass.student017@example.com", "Phan Minh Châu"),
+            ("smartclass.student018@example.com", "Huỳnh Nhật Minh"),
+        };
+
+        var group11A3 = new (string Email, string FullName)[]
+        {
+            ("smartclass.student021@example.com", "Nguyễn Hữu Phúc"),
+            ("smartclass.student022@example.com", "Trần Ngọc Bích"),
+            ("smartclass.student023@example.com", "Lê Minh Khang"),
+            ("smartclass.student024@example.com", "Phạm Bảo Trâm"),
+            ("smartclass.student025@example.com", "Đỗ Anh Tuấn"),
+            ("smartclass.student026@example.com", "Hoàng Lan Phương"),
+            ("smartclass.student027@example.com", "Vũ Quang Vinh"),
+            ("smartclass.student028@example.com", "Nguyễn Thùy Dương"),
+            ("smartclass.student029@example.com", "Trần Hoàng Long"),
+            ("smartclass.student030@example.com", "Phạm Quỳnh Như"),
+            ("smartclass.student031@example.com", "Bùi Trung Hiếu"),
+            ("smartclass.student032@example.com", "Đặng Mai Hương"),
+            ("smartclass.student033@example.com", "Ngô Đức Thịnh"),
+            ("smartclass.student034@example.com", "Dương Khánh Vy"),
+            ("smartclass.student035@example.com", "Võ Thành Đạt"),
+            ("smartclass.student036@example.com", "Lý Tường Vi"),
+            ("smartclass.student037@example.com", "Phan Trọng Nghĩa"),
+            ("smartclass.student038@example.com", "Huỳnh Mỹ Duyên"),
+            ("smartclass.student039@example.com", "Cao Minh Trí"),
+        };
+
+        // Shared 11A1 student cohort for both Toán 11A1 and Tin học 11A1
+        await EnsureClassStudentQuotaAsync(db, "Toán 11A1 - Học kỳ I", group11A1, targetStudentsPerClass);
+        await EnsureClassStudentQuotaAsync(db, "Tin học 11A1 - Học kỳ I", group11A1, targetStudentsPerClass);
+        await EnsureClassStudentQuotaAsync(db, "Toán 11A3", group11A3, targetStudentsPerClass);
+    }
+
+    private static async Task EnsureClassStudentQuotaAsync(
+        AppDbContext db,
+        string className,
+        (string Email, string FullName)[] candidates,
+        int targetStudentCount)
+    {
+        var cls = await db.Classes.AsNoTracking()
+            .Where(c => c.Name == className)
+            .OrderBy(c => c.CreatedAt)
+            .FirstOrDefaultAsync();
+        if (cls is null)
+            return;
+
+        var activeStudentCount = await db.ClassMembers.AsNoTracking()
+            .CountAsync(m => m.ClassId == cls.Id && m.Role == "STUDENT" && m.Status == "ACTIVE");
+
+        if (activeStudentCount >= targetStudentCount)
+            return;
+
+        var hasher = new PasswordHasher<User>();
+        var now = DateTimeOffset.UtcNow;
+
+        for (var i = 0; i < candidates.Length && activeStudentCount < targetStudentCount; i++)
+        {
+            var (email, fullName) = candidates[i];
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email);
+            if (user is null)
+            {
+                user = WithId(new User
+                {
+                    Email = email,
+                    GoogleSub = "dev:" + email,
+                    EmailVerified = true,
+                    SysRole = "STUDENT",
+                    FullName = fullName,
+                    Status = "ACTIVE",
+                    CreatedAt = now.AddDays(-25),
+                    UpdatedAt = now
+                }, SeedGuid($"demo-student:{email}"));
+                user.PasswordHash = hasher.HashPassword(user, "Demo@123456");
+                db.Users.Add(user);
+            }
+
+            var hasMembership = await db.ClassMembers.AnyAsync(m => m.ClassId == cls.Id && m.UserId == user.Id);
+            if (!hasMembership)
+            {
+                db.ClassMembers.Add(WithId(new ClassMember
+                {
+                    ClassId = cls.Id,
+                    UserId = user.Id,
+                    Role = "STUDENT",
+                    Status = "ACTIVE",
+                    JoinedAt = now.AddDays(-15 + (i % 10)),
+                    CreatedAt = now.AddDays(-15 + (i % 10)),
+                    UpdatedAt = now
+                }, SeedGuid($"member:{cls.Id}:{user.Id}")));
+                activeStudentCount++;
+            }
+        }
+
+        await db.SaveChangesAsync();
     }
 }

@@ -41,8 +41,27 @@ it.each([true, false])('shows the generic response and only a supplied dev link 
     method: 'POST', body: JSON.stringify({ email: 'an@example.org' }),
   }));
   const link = screen.queryByText('Đặt lại mật khẩu ngay');
-  if (dev) expect(link).toHaveAttribute('href', '/reset-password?token=test');
-  else expect(link).toBeNull();
+  if (dev) {
+    expect(link).toHaveAttribute('href', '/reset-password?token=test');
+    expect(screen.getByRole('heading', { name: /Dev Mode/i })).toBeInTheDocument();
+  } else {
+    expect(link).toBeNull();
+    expect(screen.getByRole('heading', { name: /Đã tiếp nhận yêu cầu/i })).toBeInTheDocument();
+  }
+});
+
+it('displays backend errors instead of false success when forgot-password request fails', async () => {
+  vi.spyOn(api, 'apiFetch').mockRejectedValue({
+    statusCode: 500,
+    errorCode: 'INTERNAL_ERROR',
+    message: 'Lỗi hệ thống tạm thời',
+    requestId: 'req-1',
+  });
+  render(<MemoryRouter><ForgotPasswordPage /></MemoryRouter>);
+  enter('Email', 'an@gmail.com');
+  fireEvent.click(screen.getByText('Gửi yêu cầu đặt lại mật khẩu'));
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: /Đã tiếp nhận yêu cầu/i })).toBeNull();
 });
 
 function renderReset(query = '?token=abc') {

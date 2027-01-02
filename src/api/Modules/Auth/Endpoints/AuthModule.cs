@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Modules.Auth.Application;
 using Modules.Auth.Infrastructure;
@@ -50,6 +51,7 @@ public static class AuthModule
         });
         services.AddScoped<IGoogleOAuthVerifier, GoogleOAuthVerifier>();
         services.AddScoped<AuthService>();
+        services.TryAddSingleton<ISmtpMailTransport, SystemSmtpMailTransport>();
         services.AddSingleton<ResetEmailSender>();
         services.AddSingleton<IEmailSender>(sp => sp.GetRequiredService<ResetEmailSender>());
         services.AddHostedService(sp => sp.GetRequiredService<ResetEmailSender>());
@@ -63,6 +65,7 @@ public static class AuthModule
     {
         var env = endpoints.ServiceProvider.GetRequiredService<IHostEnvironment>();
         var config = endpoints.ServiceProvider.GetRequiredService<IConfiguration>();
+        var rateLimitPrefix = ResolveRateLimitPrefix(config, env);
 
         var authGroup = endpoints.MapGroup("/api/v1/auth").WithTags("Auth");
 
@@ -84,7 +87,7 @@ public static class AuthModule
             AuthService service, IConnectionMultiplexer redis, CancellationToken ct) =>
         {
             var userId = http.User.GetUserId();
-            await LimitAsync(http, redis, $"change-password:{userId}");
+            await LimitAsync(http, redis, rateLimitPrefix, $"change-password:{userId}");
             await service.ChangePasswordAsync(userId, req, http.Connection.RemoteIpAddress, ct);
             return Results.Ok(new { message = "Đã cập nhật mật khẩu." });
         }).RequireAuthorization(PolicyNames.RequireUser);
@@ -92,7 +95,7 @@ public static class AuthModule
         authGroup.MapPost("/register", async (RegisterRequest req, HttpContext http, AuthService service,
             IConnectionMultiplexer redis, CancellationToken ct) =>
         {
-            await LimitAsync(http, redis, "register");
+            await LimitAsync(http, redis, rateLimitPrefix, "register");
             var (response, refresh, expires) = await service.RegisterAsync(req, http.Connection.RemoteIpAddress, ct);
             SetRefreshCookie(http, refresh, expires, true);
             return Results.Created("/api/v1/users/me", response);
@@ -101,7 +104,7 @@ public static class AuthModule
         authGroup.MapPost("/login", async (LoginRequest req, HttpContext http, AuthService service,
             IConnectionMultiplexer redis, CancellationToken ct) =>
         {
-            await LimitAsync(http, redis, "password");
+            await LimitAsync(http, redis, rateLimitPrefix, "password");
             var (response, refresh, expires) = await service.LoginAsync(req, http.Connection.RemoteIpAddress, ct);
             SetRefreshCookie(http, refresh, expires, true);
             return Results.Ok(response);
@@ -117,16 +120,12 @@ public static class AuthModule
             IConnectionMultiplexer redis,
             CancellationToken ct) =>
         {
-            var ipStr = http.Connection.RemoteIpAddress?.ToString()
-                        ?? (env.IsDevelopment() ? http.Request.Headers["X-Forwarded-For"].FirstOrDefault() : null)
-                        ?? "local";
-            var rateKey = $"ratelimit:login:{ipStr}";
-            var dbRedis = redis.GetDatabase();
-            var attempts = await dbRedis.StringIncrementAsync(rateKey);
-            if (attempts == 1)
-                await dbRedis.KeyExpireAsync(rateKey, TimeSpan.FromMinutes(1));
-            if (attempts > 10)
-                throw new RateLimitException("Too many login attempts from this IP. Limit is 10 per minute.");
+            var ipStr = ResolveGoogleRateLimitIp(http, env);
+            await EnforceFixedWindowRateLimitAsync(
+                redis,
+                $"{rateLimitPrefix}ratelimit:login:{ipStr}",
+                10,
+                "Too many login attempts from this IP. Limit is 10 per minute.");
 
             var ip = http.Connection.RemoteIpAddress;
             var ua = http.Request.Headers.UserAgent.ToString();
@@ -145,16 +144,12 @@ public static class AuthModule
             IConnectionMultiplexer redis,
             CancellationToken ct) =>
         {
-            var ipStr = http.Connection.RemoteIpAddress?.ToString()
-                        ?? (env.IsDevelopment() ? http.Request.Headers["X-Forwarded-For"].FirstOrDefault() : null)
-                        ?? "local";
-            var rateKey = $"ratelimit:google-complete:{ipStr}";
-            var dbRedis = redis.GetDatabase();
-            var attempts = await dbRedis.StringIncrementAsync(rateKey);
-            if (attempts == 1)
-                await dbRedis.KeyExpireAsync(rateKey, TimeSpan.FromMinutes(1));
-            if (attempts > 10)
-                throw new RateLimitException("Vui lòng thử lại sau một phút.");
+            var ipStr = ResolveGoogleRateLimitIp(http, env);
+            await EnforceFixedWindowRateLimitAsync(
+                redis,
+                $"{rateLimitPrefix}ratelimit:google-complete:{ipStr}",
+                10,
+                "Vui lòng thử lại sau một phút.");
 
             var ip = http.Connection.RemoteIpAddress;
             var ua = http.Request.Headers.UserAgent.ToString();
@@ -626,12 +621,30 @@ public static class AuthModule
         }
     }
 
-    private static async Task LimitAsync(HttpContext http, IConnectionMultiplexer redis, string route)
+    private static string ResolveRateLimitPrefix(IConfiguration config, IHostEnvironment env) =>
+        !env.IsProduction() ? (config["Auth:RateLimitKeyPrefix"] ?? string.Empty) : string.Empty;
+
+    private static string ResolveGoogleRateLimitIp(HttpContext http, IHostEnvironment env) =>
+        http.Connection.RemoteIpAddress?.ToString()
+        ?? (env.IsDevelopment() ? http.Request.Headers["X-Forwarded-For"].FirstOrDefault() : null)
+        ?? "local";
+
+    private static Task LimitAsync(HttpContext http, IConnectionMultiplexer redis, string rateLimitPrefix, string route)
     {
-        var key = $"ratelimit:{route}:{http.Connection.RemoteIpAddress}";
-        const string script = "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n";
-        if ((long)await redis.GetDatabase().ScriptEvaluateAsync(script, [key]) > 10)
-            throw new RateLimitException("Vui lòng thử lại sau một phút.");
+        var key = $"{rateLimitPrefix}ratelimit:{route}:{http.Connection.RemoteIpAddress}";
+        return EnforceFixedWindowRateLimitAsync(redis, key, 10, "Vui lòng thử lại sau một phút.");
+    }
+
+    private static async Task EnforceFixedWindowRateLimitAsync(
+        IConnectionMultiplexer redis,
+        string rateKey,
+        int limit,
+        string errorMessage)
+    {
+        const string script =
+            "local n=redis.call('INCR',KEYS[1]); if n==1 or redis.call('TTL',KEYS[1])<0 then redis.call('EXPIRE',KEYS[1],60) end; return n";
+        if ((long)await redis.GetDatabase().ScriptEvaluateAsync(script, [rateKey]) > limit)
+            throw new RateLimitException(errorMessage);
     }
 
     private static bool IsSafeAvatarFileName(string? fileName)

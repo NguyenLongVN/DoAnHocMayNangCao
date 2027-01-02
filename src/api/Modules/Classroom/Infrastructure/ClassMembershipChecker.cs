@@ -81,6 +81,37 @@ internal sealed class ClassMembershipChecker(IConfiguration configuration) : ICl
             cancellationToken: cancellationToken));
     }
 
+    public async Task<bool> CanReadSubjectAsync(
+        Guid userId,
+        Guid subjectId,
+        CancellationToken cancellationToken = default)
+    {
+        var connString = configuration.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connString))
+            return false;
+
+        await using var conn = new NpgsqlConnection(connString);
+        await conn.OpenAsync(cancellationToken);
+
+        const string sql = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM class_members cm
+                JOIN classes c ON c.id = cm.class_id
+                WHERE cm.user_id = @UserId
+                  AND cm.role = 'TEACHER'
+                  AND cm.status = 'ACTIVE'
+                  AND c.status IN ('ACTIVE', 'ARCHIVED')
+                  AND c.subject_id = @SubjectId
+            );
+            """;
+
+        return await conn.ExecuteScalarAsync<bool>(new CommandDefinition(
+            sql,
+            new { UserId = userId, SubjectId = subjectId },
+            cancellationToken: cancellationToken));
+    }
+
     public async Task<bool> IsClassArchivedAsync(
         ClassResourceType resourceType,
         Guid? guidResourceId,

@@ -13,6 +13,7 @@ import {
   Send,
 } from 'lucide-react';
 import { apiFetch, isApiError } from '../lib/api-client';
+import { useBackNavigation } from '../lib/navigation';
 import { formatStatusLabel } from '../lib/displayLabels';
 import { formatDateTimeVi } from '../lib/pkce';
 import {
@@ -25,6 +26,7 @@ import type { ClassItemDto } from '../components/layout/AppShell';
 import type { AssignmentDetailResponse, AssignmentRecordDto } from '../types/assignment';
 import { Badge, Button, EmptyState, Input, Skeleton } from '../components/ui/Primitives';
 import { ConfirmDialog } from '../components/ui/Modal';
+import { VietnamDateTimePicker } from '../components/ui/VietnamDateTimePicker';
 import { RichContentEditor } from '../components/assignment/RichContentEditor';
 import { RichContentRenderer } from '../components/assignment/RichContentRenderer';
 import { AssignmentGradingPanel } from '../components/assignment/AssignmentGradingPanel';
@@ -89,6 +91,10 @@ export function SimpleAssignmentEditorPage() {
     searchParams.get('classId') ||
     detailQuery.data?.assignment.classId ||
     '';
+
+  const backNav = useBackNavigation(
+    effectiveClassId ? `/classes/${effectiveClassId}?tab=assignments` : '/classes',
+  );
 
   const classQuery = useQuery({
     queryKey: ['class', effectiveClassId],
@@ -307,7 +313,8 @@ export function SimpleAssignmentEditorPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center">
           <Link
-            to={effectiveClassId ? `/classes/${effectiveClassId}?tab=assignments` : '/classes'}
+            to={backNav.to}
+            onClick={backNav.onClick}
             className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-indigo-700 hover:underline"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -454,11 +461,11 @@ export function SimpleAssignmentEditorPage() {
 
           {/* Due date */}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label="Hạn hoàn thành (tùy chọn)"
-              type="datetime-local"
+            <VietnamDateTimePicker
+              label="Hạn nộp bài tập"
               value={dueAt}
-              onChange={(e) => setDueAt(e.target.value)}
+              onChange={setDueAt}
+              disabled={isArchived}
             />
             <div className="flex items-center pt-6">
               <label className="flex items-center gap-2 text-sm text-[#0F172A]">

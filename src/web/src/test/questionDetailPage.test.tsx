@@ -30,6 +30,9 @@ describe('QuestionDetailPage & QuestionBankPage Xem navigation', () => {
 
   it('renders QuestionDetailPage, toggles "Hiện đáp án & giải thích", and navigates to edit & create', async () => {
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
+      if (path === '/api/v1/classes') {
+        return [{ id: 'cls-cs-1', subjectId: 'subj-cs', ownerTeacherId: 'teacher-1', name: 'Tin học 11A1', subjectName: 'Tin học', status: 'ACTIVE', membershipStatus: 'ACTIVE' }];
+      }
       if (path === '/api/v1/subjects') {
         return [{ id: 'subj-cs', code: 'CS', name: 'Tin học' }];
       }
@@ -49,6 +52,7 @@ describe('QuestionDetailPage & QuestionBankPage Xem navigation', () => {
           difficulty: 2,
           visibility: 'SHARED',
           canEdit: true,
+          canWrite: true,
           explanation: 'COUNT(*) trả về tổng số dòng thỏa điều kiện.',
           options: [
             { id: 'o1', label: 'A', content: 'COUNT()', text: 'COUNT()', isCorrect: true, position: 1, order: 1 },
@@ -137,6 +141,7 @@ describe('QuestionDetailPage & QuestionBankPage Xem navigation', () => {
           difficulty: 1,
           visibility: 'SHARED',
           canEdit: false,
+          canWrite: true,
           explanation: 'Dùng ORDER BY để sắp xếp tăng/giảm dần.',
           acceptedAnswers: '["ORDER BY"]',
           gradingRubric: '{"criteria":"Đúng cú pháp ORDER BY"}',

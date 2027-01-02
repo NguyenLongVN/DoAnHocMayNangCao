@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clock, FileText, Users } from 'lucide-react';
 import { API_BASE_URL, apiFetch, isApiError } from '../../lib/api-client';
@@ -17,6 +17,24 @@ interface Props {
 }
 
 type FilterMode = 'ALL' | 'SUBMITTED' | 'UNSUBMITTED' | 'NEEDS_MANUAL' | 'GRADED';
+
+type OverviewSubmission = NonNullable<
+  AssignmentOverviewResponse['students'][number]['latestSubmission']
+>;
+
+function getInitialPublishGrades(
+  sub: OverviewSubmission | null | undefined,
+  policy?: string | null,
+): boolean {
+  if (sub && sub.status === 'GRADED' && !sub.needsManualGrading) {
+    return Boolean(sub.gradesPublished);
+  }
+  return (policy ?? '').trim().toUpperCase() !== 'MANUAL';
+}
+
+function getSubmissionKey(sub: OverviewSubmission | null | undefined): string {
+  return sub ? `${sub.id}:${sub.version}` : 'none';
+}
 
 function SubmissionFile({ submissionId, answerId, name, bytes, status }: {
   submissionId: string; answerId?: string; name: string; bytes?: number | null; status: string;
@@ -84,10 +102,15 @@ export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props
     return rows.find((r) => r.studentId === selectedStudentId) ?? null;
   }, [overviewQuery.data?.students, selectedStudentId]);
 
-  const selectStudent = (studentId: string) => {
-    setSelectedStudentId(studentId);
-    const st = overviewQuery.data?.students.find((r) => r.studentId === studentId);
-    const sub = st?.latestSubmission;
+  const lastHydratedRef = useRef<{
+    studentId: string | null;
+    submissionKey: string;
+  }>({ studentId: null, submissionKey: '' });
+
+  const hydrateSubmissionForm = (
+    sub: OverviewSubmission | null | undefined,
+    policy?: string | null,
+  ) => {
     if (sub) {
       const nextMap: Record<string, { score: string; feedback: string }> = {};
       for (const a of sub.answers) {
@@ -99,8 +122,49 @@ export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props
       setAnswerGrades(nextMap);
       setOverallFeedback(sub.feedback ?? '');
       setLegacyScore(sub.score !== null && sub.score !== undefined ? String(sub.score) : '');
-      setPublishGrades(true);
+      setPublishGrades(getInitialPublishGrades(sub, policy));
+      return;
     }
+    setAnswerGrades({});
+    setOverallFeedback('');
+    setLegacyScore('');
+    setPublishGrades(getInitialPublishGrades(null, policy));
+  };
+
+  useEffect(() => {
+    const overviewData = overviewQuery.data;
+    if (!overviewData || !selectedStudent) return;
+    const nextSubKey = getSubmissionKey(selectedStudent.latestSubmission);
+    if (
+      lastHydratedRef.current.studentId === selectedStudent.studentId &&
+      lastHydratedRef.current.submissionKey === nextSubKey
+    ) {
+      return;
+    }
+    lastHydratedRef.current = {
+      studentId: selectedStudent.studentId,
+      submissionKey: nextSubKey,
+    };
+    hydrateSubmissionForm(
+      selectedStudent.latestSubmission,
+      overviewData.assignment.publishGradesPolicy,
+    );
+  }, [overviewQuery.data, selectedStudent]);
+
+  const selectStudent = (studentId: string) => {
+    setSelectedStudentId(studentId);
+    if (studentId === selectedStudent?.studentId) {
+      return;
+    }
+    const st = overviewQuery.data?.students.find((r) => r.studentId === studentId);
+    lastHydratedRef.current = {
+      studentId,
+      submissionKey: getSubmissionKey(st?.latestSubmission),
+    };
+    hydrateSubmissionForm(
+      st?.latestSubmission,
+      overviewQuery.data?.assignment.publishGradesPolicy,
+    );
   };
 
   const missing = selectedStudent?.latestSubmission?.answers.filter(a =>
@@ -157,6 +221,7 @@ export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props
         body: JSON.stringify({
           score: Number(legacyScore),
           feedback: overallFeedback.trim() || null,
+          publishGrades,
         }),
       });
     },
@@ -506,25 +571,35 @@ export function AssignmentGradingPanel({ assignmentId, readOnly = false }: Props
                   {sub.fileName && <SubmissionFile submissionId={sub.id}
                     name={sub.fileName} bytes={sub.fileSizeBytes} status={sub.scanStatus} />}
                   {!readOnly && (
-                    <div className="flex flex-wrap items-end gap-3 pt-2">
-                      <Input
-                        label="Điểm"
-                        type="number"
-                        step="0.25"
-                        value={legacyScore}
-                        onChange={(e) => setLegacyScore(e.target.value)}
-                        className="w-28"
-                      />
-                      <div className="flex-1 min-w-[200px]">
+                    <div className="space-y-3 pt-2">
+                      <div className="flex flex-wrap items-end gap-3">
                         <Input
-                          label="Nhận xét"
-                          value={overallFeedback}
-                          onChange={(e) => setOverallFeedback(e.target.value)}
+                          label="Điểm"
+                          type="number"
+                          step="0.25"
+                          value={legacyScore}
+                          onChange={(e) => setLegacyScore(e.target.value)}
+                          className="w-28"
                         />
+                        <div className="flex-1 min-w-[200px]">
+                          <Input
+                            label="Nhận xét"
+                            value={overallFeedback}
+                            onChange={(e) => setOverallFeedback(e.target.value)}
+                          />
+                        </div>
+                        <Button disabled={!!sub.fileName && sub.scanStatus !== 'CLEAN'} loading={legacyGradeMut.isPending} onClick={() => legacyGradeMut.mutate()}>
+                          Lưu điểm
+                        </Button>
                       </div>
-                      <Button disabled={!!sub.fileName && sub.scanStatus !== 'CLEAN'} loading={legacyGradeMut.isPending} onClick={() => legacyGradeMut.mutate()}>
-                        Lưu điểm
-                      </Button>
+                      <label className="flex items-center gap-2 text-xs text-[#334155] dark:text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={publishGrades}
+                          onChange={(e) => setPublishGrades(e.target.checked)}
+                        />
+                        Công bố điểm cho học sinh
+                      </label>
                     </div>
                   )}
                 </div>

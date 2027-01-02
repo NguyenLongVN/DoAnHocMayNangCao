@@ -202,6 +202,7 @@ public sealed partial class Step4ExamCoreTests
         var (otherTeacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"edit_t2{tag}@gmail.com", "TEACHER");
         var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"edit_s{tag}@gmail.com");
         var (_, topicId, id, _) = await SetupClassAndQuestionsAsync(teacher, student, tag);
+        (await otherTeacher.PostAsJsonAsync("/api/v1/classes", new { subjectId = SubjectConfiguration.MathSubjectId, name = $"Other {tag}" })).EnsureSuccessStatusCode();
         var url = $"/api/v1/questions/{id}";
         var detail = await Json(await teacher.GetAsync(url));
         Assert.True(detail.TryGetProperty("subjectId", out _));

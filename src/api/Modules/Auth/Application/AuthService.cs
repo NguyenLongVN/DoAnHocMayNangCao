@@ -6,6 +6,8 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Modules.Auth.Domain;
 using Modules.Auth.Infrastructure;
@@ -40,7 +42,9 @@ internal sealed partial class AuthService(
     IConnectionMultiplexer redis,
     IGoogleOAuthVerifier googleVerifier,
     IAuditLogger auditLogger,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    IHostEnvironment? env = null,
+    ILogger<AuthService>? logger = null)
 {
     private const string PkcePrefix = "oauth:pkce:";
     private const string PendingGoogleRegPrefix = "oauth:google:pending:";

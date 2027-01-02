@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Modules.Exam.Domain;
 using Modules.Exam.Infrastructure;
 using Npgsql;
@@ -123,6 +124,8 @@ internal sealed partial class ExamService(
     IObjectStorageService storage,
     IBackgroundJobClient backgroundJobs,
     IAuditLogger auditLogger,
+    INotificationSender notifications,
+    ILogger<ExamService> logger,
     IConfiguration configuration) : IExamSubmissionContract
 {
     [GeneratedRegex(@"\s+")]

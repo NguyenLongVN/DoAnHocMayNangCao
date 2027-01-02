@@ -25,6 +25,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiFetch, isApiError, type Schemas } from '../lib/api-client';
+import { useBackNavigation } from '../lib/navigation';
 import { formatUserFriendlyError, formatQuestionTypeLabel, formatStatusLabel } from '../lib/displayLabels';
 import { formatDateTimeVi, formatScore } from '../lib/pkce';
 import { useAuthStore } from '../stores/authStore';
@@ -248,6 +249,10 @@ export function QuizBuilderPage() {
     previewQuery.data?.quiz.classId ||
     '';
 
+  const backNav = useBackNavigation(
+    effectiveClassId ? `/classes/${effectiveClassId}?tab=quizzes` : '/classes',
+  );
+
   const classQuery = useQuery({
     queryKey: ['class', effectiveClassId],
     enabled: Boolean(effectiveClassId),
@@ -304,6 +309,9 @@ export function QuizBuilderPage() {
 
   const [sections, setSections] = useState<ExamSection[]>(() => [{ id: 'sec-1', title: 'Phần 1', instructions: '' }]);
   const [activeSectionId, setActiveSectionId] = useState('sec-1');
+  const [quizTopicId, setQuizTopicId] = useState('');
+  const [hasLegacyMultiTopics, setHasLegacyMultiTopics] = useState(false);
+  const [allowPerQuestionTopic, setAllowPerQuestionTopic] = useState(false);
   const [manualDrafts, setManualDrafts] = useState<BuilderQuestionDraft[]>([]);
   const [dirtyBankQuestionIds, setDirtyBankQuestionIds] = useState<Set<string>>(() => new Set());
 
@@ -451,9 +459,22 @@ export function QuizBuilderPage() {
       setActiveSectionId(finalSections[0].id);
       setManualDrafts(hydratedDrafts);
       setDirtyBankQuestionIds(new Set());
+
+      const distinctTopicIds = Array.from(new Set(hydratedDrafts.map((d) => d.topicId).filter(Boolean)));
+      if (distinctTopicIds.length > 1) {
+        setHasLegacyMultiTopics(true);
+        setAllowPerQuestionTopic(true);
+        setQuizTopicId('');
+      } else {
+        setHasLegacyMultiTopics(false);
+        setAllowPerQuestionTopic(false);
+        setQuizTopicId(distinctTopicIds[0] ?? '');
+      }
     } else {
       setManualDrafts([]);
       setDirtyBankQuestionIds(new Set());
+      setHasLegacyMultiTopics(false);
+      setAllowPerQuestionTopic(false);
     }
   }, [previewQuery.data, user?.id, user?.sysRole]);
 
@@ -523,8 +544,9 @@ export function QuizBuilderPage() {
         continue;
       }
 
-      if (!d.topicId && !(d.existingTopics && d.existingTopics.length > 0)) {
-        throw new Error(`Câu ${num}: vui lòng chọn chủ đề kiến thức.`);
+      const effectiveDraftTopicId = d.topicId || quizTopicId || defaultTopicId;
+      if (!effectiveDraftTopicId && !(d.existingTopics && d.existingTopics.length > 0)) {
+        throw new Error(`Câu ${num}: vui lòng chọn Chủ đề bài kiểm tra.`);
       }
       if (!d.content.trim()) {
         throw new Error(`Câu ${num}: vui lòng nhập nội dung câu hỏi.`);
@@ -604,7 +626,7 @@ export function QuizBuilderPage() {
         topics:
           d.existingTopics && d.existingTopics.length > 1
             ? d.existingTopics
-            : [{ topicId: d.topicId || d.existingTopics![0].topicId, weight: 1.0 }],
+            : [{ topicId: effectiveDraftTopicId || d.existingTopics![0].topicId, weight: 1.0 }],
       };
 
       if (validateOnly) continue;
@@ -927,11 +949,29 @@ export function QuizBuilderPage() {
   });
 
   const defaultTopicId = topicsQuery.data?.[0]?.id ?? '';
+  const activeQuizTopicId = quizTopicId || (!hasLegacyMultiTopics ? defaultTopicId : '');
+  const activeTopicName = (topicsQuery.data ?? []).find((t) => t.id === activeQuizTopicId)?.name;
+
+  useEffect(() => {
+    if (!isEditMode && !quizTopicId && defaultTopicId) {
+      setQuizTopicId(defaultTopicId);
+    }
+  }, [isEditMode, quizTopicId, defaultTopicId]);
+
+  const handleQuizTopicChange = (nextTopicId: string) => {
+    setQuizTopicId(nextTopicId);
+    if (!nextTopicId || hasLegacyMultiTopics || allowPerQuestionTopic) return;
+    // Sync inline/new questions with the shared quiz topic; keep Question Bank source metadata intact.
+    setManualDrafts((prev) =>
+      prev.map((d) => (d.isFromBank ? d : { ...d, topicId: nextTopicId })),
+    );
+  };
+
   const activeSection = sections.find((s) => s.id === activeSectionId) ?? sections[0];
   const activeSectionDrafts = manualDrafts.filter((d) => d.sectionId === activeSection?.id);
 
   const addInlineQuestion = (kind: BuilderQuestionKind) => {
-    const draft = createDefaultDraft(kind, activeSection.id, defaultTopicId);
+    const draft = createDefaultDraft(kind, activeSection.id, activeQuizTopicId || defaultTopicId);
     setManualDrafts((prev) => [...prev, draft]);
   };
 
@@ -977,6 +1017,7 @@ export function QuizBuilderPage() {
       rowVersion: undefined,
       isFromBank: false,
       isReadOnlyBank: false,
+      topicId: src.topicId || activeQuizTopicId || defaultTopicId,
       options: src.options.map((o) => ({ ...o, id: undefined })),
       acceptedAnswers: [...src.acceptedAnswers],
     };
@@ -1021,7 +1062,7 @@ export function QuizBuilderPage() {
       rowVersion: detail?.rowVersion ?? item.rowVersion ?? 1,
       isFromBank: true,
       isReadOnlyBank: !isOwned,
-      topicId: detail?.topics?.[0]?.topicId ?? defaultTopicId,
+      topicId: detail?.topics?.[0]?.topicId ?? (activeQuizTopicId || defaultTopicId),
       existingTopics: detail?.topics,
       difficulty: detail?.difficulty ?? item.difficulty ?? 1,
       kind: detectBuilderKind(detail?.type ?? item.type, opts, detail?.interactionType ?? item.interactionType),
@@ -1090,7 +1131,8 @@ export function QuizBuilderPage() {
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-3">
             <Link
-              to={effectiveClassId ? `/classes/${effectiveClassId}?tab=${isHomeworkMode ? 'assignments' : 'quizzes'}` : '/classes'}
+              to={isHomeworkMode && effectiveClassId ? `/classes/${effectiveClassId}?tab=assignments` : backNav.to}
+              onClick={isHomeworkMode ? undefined : backNav.onClick}
               aria-label="Quay lại lớp học"
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 hover:text-indigo-600 dark:border-[#282E36] dark:bg-[#151C27] dark:text-slate-300"
             >
@@ -1412,6 +1454,58 @@ export function QuizBuilderPage() {
                   placeholder="Đọc kỹ câu hỏi trước khi chọn đáp án…"
                 />
               </div>
+
+              {selectionMode === 'MANUAL' && (
+                <div className="space-y-1.5 rounded-xl border border-indigo-100 bg-indigo-50/40 p-3.5 dark:border-indigo-500/25 dark:bg-indigo-950/20">
+                  <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                    <label htmlFor="quiz-shared-topic" className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                      Chủ đề bài kiểm tra
+                    </label>
+                    {activeTopicName && !hasLegacyMultiTopics && (
+                      <span className="inline-flex items-center rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                        Đang áp dụng: {activeTopicName}
+                      </span>
+                    )}
+                  </div>
+                  <select
+                    id="quiz-shared-topic"
+                    aria-label="Chủ đề bài kiểm tra"
+                    disabled={isLockedStructure}
+                    value={activeQuizTopicId}
+                    onChange={(e) => handleQuizTopicChange(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/15 disabled:opacity-60 dark:border-[#282E36] dark:bg-[#121822] dark:text-slate-100"
+                  >
+                    <option value="">
+                      {hasLegacyMultiTopics ? '-- Chọn chủ đề cho câu hỏi thêm mới (giữ nguyên câu cũ) --' : '-- Chọn chủ đề bài kiểm tra --'}
+                    </option>
+                    {(topicsQuery.data ?? []).map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {'— '.repeat(Math.max(0, (t.depth ?? 1) - 1))}
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                  {hasLegacyMultiTopics ? (
+                    <p role="status" className="text-xs text-amber-800 dark:text-amber-300">
+                      Đề kiểm tra này đang có nhiều chủ đề ở các câu hỏi cũ. Chủ đề cũ của từng câu được giữ nguyên; chủ đề chọn ở đây chỉ áp dụng cho câu hỏi thêm mới.
+                    </p>
+                  ) : (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Chủ đề này được áp dụng cho các câu hỏi trong bài kiểm tra.
+                    </p>
+                  )}
+                  <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    <input
+                      type="checkbox"
+                      disabled={isLockedStructure}
+                      checked={allowPerQuestionTopic}
+                      onChange={(e) => setAllowPerQuestionTopic(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 accent-indigo-600"
+                    />
+                    <span>Cho phép chọn chủ đề riêng cho từng câu</span>
+                  </label>
+                </div>
+              )}
 
               {isHomeworkMode ? (
                 <>
@@ -1758,6 +1852,7 @@ export function QuizBuilderPage() {
                             topics={topicsQuery.data ?? []}
                             draft={draft}
                             disabled={isLockedStructure}
+                            hideTopicSelector={!allowPerQuestionTopic}
                             onChange={(next) => updateDraft(draft.localId, next)}
                             onMoveUp={() => moveDraftInSection(draft.localId, -1)}
                             onMoveDown={() => moveDraftInSection(draft.localId, 1)}

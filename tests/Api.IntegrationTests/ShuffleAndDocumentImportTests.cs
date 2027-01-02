@@ -214,6 +214,7 @@ public sealed partial class Step4ExamCoreTests
         var tag = Guid.NewGuid().ToString("N")[..8];
         var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"imp_t{tag}@gmail.com", "TEACHER");
         var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"imp_s{tag}@gmail.com");
+        (await teacher.PostAsJsonAsync("/api/v1/classes", new { subjectId = SubjectConfiguration.CsSubjectId, name = $"Import CS {tag}" })).EnsureSuccessStatusCode();
 
         // 1. STUDENT forbidden (403)
         var docxBytes = BuildSampleDocx();

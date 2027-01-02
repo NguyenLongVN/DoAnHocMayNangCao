@@ -6,12 +6,14 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CalendarClock, CheckCircle2, Clock, Download, FileText, PlayCircle, Save, Send, Upload, X } from 'lucide-react';
 import { API_BASE_URL, apiFetch, isApiError } from '../lib/api-client';
+import { useBackNavigation } from '../lib/navigation';
 import { formatQuestionTypeLabel, formatStatusLabel } from '../lib/displayLabels';
 import { formatDateTimeVi, formatScore } from '../lib/pkce';
 import { parseRichContent, serializeRichContent } from '../lib/richContent';
 import {
   getHomeworkProgressDisplay,
   getHomeworkProgressStatus,
+  isHomeworkGraded,
 } from '../lib/homeworkProgress';
 import {
   checkDocumentHeader,
@@ -42,6 +44,23 @@ interface LocalAnswerState {
   attachmentMime?: string | null;
   fileSizeBytes?: number | null;
   clientSeq: number;
+}
+
+function getHiddenScoreReason(
+  assignment: AssignmentRecordDto,
+  isHomework: boolean,
+  submissionStatus?: string | null,
+): string {
+  const policy = (assignment.publishGradesPolicy ?? '').trim().toUpperCase();
+  if (policy === 'NEVER') return 'Bài này không công bố điểm';
+  const isClosed =
+    assignment.status === 'CLOSED' ||
+    (Boolean(assignment.closeAt) && new Date(assignment.closeAt!).getTime() <= Date.now());
+  if (policy === 'AFTER_CLOSE' && !isClosed) return 'Điểm được xem sau khi bài đóng';
+  if (isHomework && (submissionStatus ?? '').trim().toUpperCase() !== 'GRADED') {
+    return 'Đang chờ giáo viên chấm';
+  }
+  return 'Điểm chưa được công bố';
 }
 
 export function AssignmentWorkPage() {
@@ -370,6 +389,17 @@ export function AssignmentWorkPage() {
     }
   };
 
+  const backFallback = workQuery.data?.assignment
+    ? `/classes/${workQuery.data.assignment.classId}?tab=${
+        (workQuery.data.assignment.assignmentType
+          ? workQuery.data.assignment.assignmentType === 'HOMEWORK'
+          : (workQuery.data.questions?.length ?? 0) === 0)
+          ? 'assignments'
+          : 'quizzes'
+      }`
+    : '/classes';
+  const backNav = useBackNavigation(backFallback);
+
   if (workQuery.isLoading) {
     return (
       <div className="mx-auto max-w-4xl space-y-4">
@@ -625,7 +655,10 @@ export function AssignmentWorkPage() {
         hasDraft: Boolean(draftSubmission),
       })
     : 'CHUA_LAM';
-  const homeworkProgressDisplay = getHomeworkProgressDisplay(homeworkProgressStatus);
+  const homeworkGraded = isHomework
+    ? isHomeworkGraded({ submissions: submittedVersions })
+    : false;
+  const homeworkProgressDisplay = getHomeworkProgressDisplay(homeworkProgressStatus, homeworkGraded);
   const validHomeworkSubmission =
     isHomework && homeworkProgressStatus === 'DA_LAM'
       ? submittedVersions.find(
@@ -654,7 +687,8 @@ export function AssignmentWorkPage() {
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          to={`/classes/${assignment.classId}?tab=${!isHomework ? 'quizzes' : 'assignments'}`}
+          to={backNav.to}
+          onClick={backNav.onClick}
           className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-sm font-medium text-[#334155] hover:bg-[#F8FAFC]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -677,12 +711,13 @@ export function AssignmentWorkPage() {
         <h1 className="text-2xl font-bold text-[#0F172A]">{assignment.title}</h1>
         <AnalysisScope />
         {assignment.description && <p className="text-sm text-[#475569]">{assignment.description}</p>}
-        <div className="flex flex-wrap gap-4 text-xs text-[#64748B]">
-          {!isHomework && (
-            <span>
-              Điểm tối đa: <strong className="font-mono-num text-[#0F172A]">{assignment.maxScore}</strong>
-            </span>
-          )}
+        <div className="flex flex-wrap gap-4 text-xs text-[#64748B] dark:text-slate-400">
+          <span>
+            Điểm tối đa:{' '}
+            <strong className="font-mono-num text-[#0F172A] dark:text-slate-100">
+              {formatScore(assignment.maxScore)}
+            </strong>
+          </span>
           <span>Hạn hoàn thành: {formatDateTimeVi(assignment.dueAt)}</span>
           {assignment.closeAt && <span>Đóng bài: {formatDateTimeVi(assignment.closeAt)}</span>}
           {draftSubmission && (
@@ -737,9 +772,11 @@ export function AssignmentWorkPage() {
               )}
             </div>
           </div>
-          {latest?.score != null && latest.gradesPublished && (
+          {latest?.score != null ? (
             <div className="space-y-4">
-              <h3 className="font-semibold">Điểm bài kiểm tra · {latest.score}/{assignment.maxScore}</h3>
+              <h3 className="font-semibold text-[#0F172A] dark:text-slate-100">
+                Điểm bài kiểm tra · {formatScore(latest.score)}/{formatScore(assignment.maxScore)}
+              </h3>
               {latest.feedback && <p>Nhận xét của giáo viên · {latest.feedback}</p>}
               {questions.map((q, index) => {
                 const answer = latest.answers.find(a => a.assignmentQuestionId === q.id);
@@ -754,9 +791,11 @@ export function AssignmentWorkPage() {
                       (answer.structuredAnswer.orderedIds?.length ?? 0) > 0 ||
                       answer.structuredAnswer.fileKey),
                 );
-                return <article key={q.id} className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+                return <article key={q.id} className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 dark:border-[#282E36] dark:bg-[#131A24]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="font-medium">Câu {index + 1} · {answer?.awardedPoints ?? 0}/{q.maxPoints} điểm</h4>
+                    <h4 className="font-medium text-[#0F172A] dark:text-slate-100">
+                      Câu {index + 1} · {formatScore(answer?.awardedPoints ?? 0)}/{formatScore(q.maxPoints)} điểm
+                    </h4>
                     <Badge tone="neutral">{formatQuestionTypeLabel(it)}</Badge>
                   </div>
                   {it !== 'FILL_BLANK' && <RichContentRenderer content={q.content} classId={assignment.classId} />}
@@ -797,10 +836,15 @@ export function AssignmentWorkPage() {
                 </article>;
               })}
             </div>
+          ) : (
+            <div className="rounded-xl border border-[#CBD5E1] bg-white/80 px-4 py-3 text-sm text-[#334155] dark:border-[#282E36] dark:bg-[#131A24] dark:text-slate-200">
+              {getHiddenScoreReason(assignment, false, latest?.status)}
+            </div>
           )}
           <div>
             <Link
-              to={`/classes/${assignment.classId}?tab=quizzes`}
+              to={backNav.to}
+              onClick={backNav.onClick}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-2 text-sm font-medium text-white hover:bg-[#1E40AF]"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -818,22 +862,35 @@ export function AssignmentWorkPage() {
 
           {isHomework ? (
             validHomeworkSubmission ? (
-              <div className="space-y-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-4">
+              <div className="space-y-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-4 dark:border-emerald-500/30 dark:bg-[#0F1B1A]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-[#15803D]">
+                  <div className="inline-flex items-center gap-2 text-sm font-semibold text-[#15803D] dark:text-emerald-300">
                     <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                     <span>Đã nộp</span>
                   </div>
                   {validHomeworkSubmission.scanStatus === 'PENDING' && <Badge tone="warning">Đang kiểm tra an toàn</Badge>}
                   {validHomeworkSubmission.submittedAt && (
-                    <span className="text-xs text-[#166534]">
+                    <span className="text-xs text-[#166534] dark:text-emerald-200/80">
                       Nộp lúc: {formatDateTimeVi(validHomeworkSubmission.submittedAt)}
                     </span>
                   )}
                 </div>
 
+                {validHomeworkSubmission.score != null ? (
+                  <div className="rounded-lg border border-[#BBF7D0] bg-white px-4 py-3 dark:border-[#282E36] dark:bg-[#131A24]">
+                    <p className="text-xs font-medium text-[#64748B] dark:text-slate-400">Điểm bài tập</p>
+                    <p className="mt-0.5 font-mono-num text-xl font-bold text-[#0F172A] dark:text-slate-100">
+                      {formatScore(validHomeworkSubmission.score)} / {formatScore(assignment.maxScore)}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-[#CBD5E1] bg-white/90 px-3.5 py-2.5 text-sm text-[#334155] dark:border-[#282E36] dark:bg-[#131A24] dark:text-slate-200">
+                    {getHiddenScoreReason(assignment, true, validHomeworkSubmission.status)}
+                  </div>
+                )}
+
                 {validHomeworkSubmission.textContent && (
-                  <div className="rounded-lg border border-[#DCFCE7] bg-white p-3">
+                  <div className="rounded-lg border border-[#DCFCE7] bg-white p-3 dark:border-[#282E36] dark:bg-[#131A24]">
                     <RichContentRenderer
                       content={validHomeworkSubmission.textContent}
                       classId={assignment.classId}
@@ -843,10 +900,54 @@ export function AssignmentWorkPage() {
                 )}
 
                 {validHomeworkSubmission.feedback && (
-                  <div className="rounded-lg border border-[#BBF7D0] bg-white p-3 text-xs text-[#166534]">
+                  <div className="rounded-lg border border-[#BBF7D0] bg-white p-3 text-xs text-[#166534] dark:border-emerald-500/30 dark:bg-[#131A24] dark:text-emerald-200">
                     <strong>Nhận xét của giáo viên:</strong> {validHomeworkSubmission.feedback}
                   </div>
                 )}
+
+                {validHomeworkSubmission.score != null &&
+                  validHomeworkSubmission.answers &&
+                  validHomeworkSubmission.answers.length > 0 && (
+                    <div className="space-y-2.5 pt-1">
+                      <h3 className="text-sm font-semibold text-[#0F172A] dark:text-slate-100">
+                        Chi tiết từng câu
+                      </h3>
+                      {validHomeworkSubmission.answers.map((ans, idx) => {
+                        const qObj = questions.find((q) => q.id === ans.assignmentQuestionId);
+                        return (
+                          <article
+                            key={ans.id ?? `${ans.assignmentQuestionId}-${idx}`}
+                            className="space-y-1.5 rounded-lg border border-[#E2E8F0] bg-white p-3.5 text-sm dark:border-[#282E36] dark:bg-[#131A24]"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-[#0F172A] dark:text-slate-100">
+                                Câu {qObj?.position ?? idx + 1}
+                              </span>
+                              {ans.awardedPoints != null && (
+                                <span className="font-mono-num text-xs font-semibold text-[#0F172A] dark:text-slate-100">
+                                  {formatScore(ans.awardedPoints)}/{formatScore(ans.maxPointsSnapshot)} điểm
+                                </span>
+                              )}
+                            </div>
+                            {(qObj?.content || ans.contentSnapshot) && (
+                              <div className="text-xs text-[#475569] dark:text-slate-300">
+                                <RichContentRenderer
+                                  content={qObj?.content ?? ans.contentSnapshot}
+                                  classId={assignment.classId}
+                                  compact
+                                />
+                              </div>
+                            )}
+                            {ans.feedback && (
+                              <p className="rounded-md bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#334155] dark:bg-[#151C27] dark:text-slate-200">
+                                <strong>Nhận xét:</strong> {ans.feedback}
+                              </p>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
               </div>
             ) : (() => {
               const requireFileSubmission = Boolean(assignment.requireFileSubmission);

@@ -6,7 +6,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN apk upgrade --no-cache
+RUN apk update \
+    && apk upgrade --no-cache \
+    && apk add --no-cache --upgrade "sqlite-libs>=3.54.1-r2" \
+    && rm -rf /var/cache/apk/*
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt \

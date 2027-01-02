@@ -37,13 +37,28 @@ public sealed partial class SensitiveDataRedactor : ILogEventEnricher, IDestruct
         "downloadurl",
         "x-amz-signature",
         "x-amz-credential",
-        "sig"
+        "sig",
+        "resetlink",
+        "reset_link",
+        "devresetlink",
+        "dev_reset_link",
+        "resettoken",
+        "reset_token",
+        "registrationtoken",
+        "registration_token",
+        "smtppassword",
+        "smtp_password"
     };
 
     [GeneratedRegex(
-        "\"(?<key>correct_option_ids|correctOptionIds|accepted_answers|acceptedAnswers|selected_option_ids|selectedOptionIds|text_answer|textAnswer|authorization|cookie|password|signingKey|internalToken|accessKeyId|secretAccessKey|uploadUrl|downloadUrl)\"\\s*:\\s*(?<val>\"(?:\\\\.|[^\"\\\\])*\"|\\[[^\\]]*\\]|null|\\d+|true|false)",
+        "\"(?<key>correct_option_ids|correctOptionIds|accepted_answers|acceptedAnswers|selected_option_ids|selectedOptionIds|text_answer|textAnswer|authorization|cookie|password|signingKey|internalToken|accessKeyId|secretAccessKey|uploadUrl|downloadUrl|resetLink|devResetLink|resetToken|registrationToken|smtpPassword)\"\\s*:\\s*(?<val>\"(?:\\\\.|[^\"\\\\])*\"|\\[[^\\]]*\\]|null|\\d+|true|false)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SensitiveJsonFieldRegex();
+
+    [GeneratedRegex(
+        "(?<prefix>[?&]token=)[^&\\s\"']+",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex SensitiveQueryTokenRegex();
 
     public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)
     {
@@ -109,8 +124,8 @@ public sealed partial class SensitiveDataRedactor : ILogEventEnricher, IDestruct
     {
         return value switch
         {
-            ScalarValue { Value: string str } when SensitiveJsonFieldRegex().IsMatch(str)
-                => new ScalarValue(SensitiveJsonFieldRegex().Replace(str, "\"${key}\":\"[REDACTED]\"")),
+            ScalarValue { Value: string str } when SensitiveJsonFieldRegex().IsMatch(str) || SensitiveQueryTokenRegex().IsMatch(str)
+                => new ScalarValue(SanitizeString(str)),
 
             StructureValue sv => new StructureValue(
                 sv.Properties.Select(p => IsSensitiveKey(p.Name)
@@ -134,4 +149,10 @@ public sealed partial class SensitiveDataRedactor : ILogEventEnricher, IDestruct
     }
 
     private static bool IsSensitiveKey(string key) => SensitiveKeys.Contains(key);
+
+    private static string SanitizeString(string input)
+    {
+        var redactedJson = SensitiveJsonFieldRegex().Replace(input, "\"${key}\":\"[REDACTED]\"");
+        return SensitiveQueryTokenRegex().Replace(redactedJson, "${prefix}[REDACTED]");
+    }
 }

@@ -211,9 +211,29 @@ PY
             steps {
                 sh '''#!/usr/bin/env bash
                     set -euo pipefail
-                    dotnet restore src/api/Api.Host/Api.Host.csproj
-                    dotnet build src/api/Api.Host/Api.Host.csproj -c Release --no-restore
-                    dotnet test tests/Api.IntegrationTests/Api.IntegrationTests.csproj -c Release --verbosity minimal
+                    export MSBUILDDEBUGPATH="/tmp/msbuild-debug-${BUILD_NUMBER:-local}"
+                    rm -rf "${MSBUILDDEBUGPATH}"
+                    mkdir -p "${MSBUILDDEBUGPATH}"
+                    cleanup_msbuild() {
+                        local rc=$?
+                        if [ "$rc" -ne 0 ] && compgen -G "${MSBUILDDEBUGPATH}/MSBuild_*.failure.txt" >/dev/null; then
+                            echo "=== Redacted MSBuild failure diagnostics ===" >&2
+                            for f in "${MSBUILDDEBUGPATH}"/MSBuild_*.failure.txt; do
+                                echo "--- $(basename "$f") ---" >&2
+                                grep -viE '(password|secret|token|signingkey|api_key|connectionstring)' "$f" \
+                                    | sed -E 's/([Pp]assword|[Ss]ecret|[Tt]oken|[Kk]ey)=[^;," ]*/\1=REDACTED/g' \
+                                    | head -n 40 >&2 || true
+                            done
+                        fi
+                        dotnet build-server shutdown >/dev/null 2>&1 || true
+                        rm -rf "${MSBUILDDEBUGPATH}"
+                    }
+                    trap cleanup_msbuild EXIT
+
+                    dotnet build-server shutdown || true
+                    dotnet restore src/api/AiClassroom.sln --disable-build-servers
+                    dotnet build src/api/AiClassroom.sln -c Release --no-restore --disable-build-servers -m:1 -nr:false -p:UseSharedCompilation=false
+                    dotnet test tests/Api.IntegrationTests/Api.IntegrationTests.csproj -c Release --no-build --disable-build-servers --verbosity minimal
                 '''
             }
         }
@@ -230,8 +250,9 @@ PY
                     export AI_INTERNAL_API_KEY="ci_internal_ai_token_value"
                     export AI_ANON_SALT="ci_anon_salt_value"
 
-                    dotnet restore src/api/Api.Host/Api.Host.csproj
-                    dotnet run --project src/api/Api.Host/Api.Host.csproj -c Release --no-launch-profile -- --migrate-only
+                    dotnet restore src/api/Api.Host/Api.Host.csproj --disable-build-servers
+                    dotnet build src/api/Api.Host/Api.Host.csproj -c Release --no-restore --disable-build-servers -m:1 -nr:false -p:UseSharedCompilation=false
+                    dotnet run --project src/api/Api.Host/Api.Host.csproj -c Release --no-build --no-launch-profile -- --migrate-only
 
                     python3 -m venv .ci_ai_venv
                     # shellcheck disable=SC1091
@@ -356,7 +377,7 @@ PY
                         echo "WARNING: VITE_GOOGLE_CLIENT_ID / GOOGLE_CLIENT_ID is empty; Google OAuth button will be disabled in built web image." >&2
                     fi
 
-                    docker compose -f "${COMPOSE_PROD}" -f "${COMPOSE_BUILD}" build api ai-service web
+                    docker compose -f "${COMPOSE_PROD}" -f "${COMPOSE_BUILD}" build --pull --no-cache api ai-service web
 
                     for repo in smartclasshub-api smartclasshub-ai smartclasshub-web; do
                         ref="${DOCKER_REGISTRY_NAMESPACE}/${repo}:${IMAGE_TAG}"
