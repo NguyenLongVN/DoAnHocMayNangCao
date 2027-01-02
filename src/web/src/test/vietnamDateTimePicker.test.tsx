@@ -223,4 +223,41 @@ describe('VietnamDateTimePicker', () => {
       status: 'PUBLISHED',
     });
   });
+
+  it('supports date-only and time-only modes with dd/MM/yyyy and HH:mm formatting', () => {
+    function ModeTest() {
+      const [d, setD] = useState('2027-02-15');
+      const [t, setT] = useState('08:05');
+      return (
+        <div>
+          <VietnamDateTimePicker mode="date" label="Ngày học" value={d} onChange={setD} />
+          <VietnamDateTimePicker mode="time" label="Giờ bắt đầu" value={t} onChange={setT} />
+          <span data-testid="date-out">{d}</span>
+          <span data-testid="time-out">{t}</span>
+        </div>
+      );
+    }
+
+    render(<ModeTest />);
+
+    const dateBtn = screen.getByRole('button', { name: /Ngày học/i });
+    const timeBtn = screen.getByRole('button', { name: /Giờ bắt đầu/i });
+    expect(dateBtn).toHaveTextContent('15/02/2027');
+    expect(timeBtn).toHaveTextContent('08:05');
+
+    // Date-only mode hides time dropdowns
+    fireEvent.click(dateBtn);
+    expect(screen.queryByLabelText('Giờ')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '20/02/2027' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }));
+    expect(screen.getByTestId('date-out')).toHaveTextContent('2027-02-20');
+
+    // Time-only mode hides calendar and keeps 24h format
+    fireEvent.click(timeBtn);
+    expect(screen.queryByLabelText('Chọn tháng')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Giờ'), { target: { value: '19' } });
+    fireEvent.change(screen.getByLabelText('Phút'), { target: { value: '45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }));
+    expect(screen.getByTestId('time-out')).toHaveTextContent('19:45');
+  });
 });

@@ -1134,6 +1134,14 @@ function QuizzesTab({ classId, subjectId, isTeacher, readOnly }: { classId: stri
                       {q.status === 'DRAFT' ? 'Soạn / Sửa đề' : 'Xem chi tiết / Thu hồi'}
                     </Link>
                     )}
+                    {q.status !== 'DRAFT' && (
+                      <Link
+                        to={`/quizzes/${q.id}/manage?classId=${classId}&subjectId=${subjectId}&panel=grading`}
+                        className="inline-flex h-8 items-center rounded-md bg-indigo-600 px-3 text-xs font-medium text-white hover:bg-indigo-700"
+                      >
+                        Bài nộp &amp; Chấm bài
+                      </Link>
+                    )}
                     <Button
                       size="sm"
                       variant="secondary"

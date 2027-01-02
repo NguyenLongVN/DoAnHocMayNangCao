@@ -32,6 +32,7 @@ import type {
 } from '../types/assignment';
 import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../components/ui/Primitives';
 import { ConfirmDialog, Modal } from '../components/ui/Modal';
+import { VietnamDateTimePicker } from '../components/ui/VietnamDateTimePicker';
 import { QuestionBankPickerModal } from '../components/assignment/QuestionBankPickerModal';
 import { AssignmentGradingPanel } from '../components/assignment/AssignmentGradingPanel';
 import { RichContentRenderer } from '../components/assignment/RichContentRenderer';
@@ -885,23 +886,23 @@ export function AssignmentBuilderPage() {
                   onChange={(e) => setMaxScore(Number(e.target.value))}
                 />
 
-                <Input
+                <VietnamDateTimePicker
                   label="Thời gian mở bài (tùy chọn)"
-                  type="datetime-local"
                   value={openAt}
-                  onChange={(e) => setOpenAt(e.target.value)}
+                  onChange={setOpenAt}
+                  disabled={isArchived}
                 />
-                <Input
+                <VietnamDateTimePicker
                   label="Hạn nộp bài"
-                  type="datetime-local"
                   value={dueAt}
-                  onChange={(e) => setDueAt(e.target.value)}
+                  onChange={setDueAt}
+                  disabled={isArchived}
                 />
-                <Input
+                <VietnamDateTimePicker
                   label="Thời gian đóng nộp (tùy chọn)"
-                  type="datetime-local"
                   value={closeAt}
-                  onChange={(e) => setCloseAt(e.target.value)}
+                  onChange={setCloseAt}
+                  disabled={isArchived}
                 />
                 <div className="flex items-center pt-6">
                   <label className="flex items-center gap-2 text-sm text-slate-900">

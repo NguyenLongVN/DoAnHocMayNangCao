@@ -202,6 +202,10 @@ public static class ExamModule
             Results.Ok(await svc.GetManualGradingQueueAsync(quizId, http.User.GetUserId(), ct)))
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
+        quizGroup.MapGet("/submissions", async (Guid quizId, HttpContext http, ExamService svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetQuizSubmissionsOverviewAsync(quizId, http.User.GetUserId(), ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
         var attemptGroup = endpoints.MapGroup("/api/v1/attempts/{attemptId:guid}")
             .WithTags("Attempts")
             .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>();
@@ -257,6 +261,14 @@ public static class ExamModule
             CancellationToken ct) =>
             Results.Ok(await antiCheat.GetAttemptResultAsync(attemptId, http.User.GetUserId(), ct)))
             .RequireAuthorization(PolicyNames.RequireClassMember);
+
+        attemptGroup.MapGet("/review", async (
+            Guid attemptId,
+            HttpContext http,
+            ExamService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.GetAttemptTeacherReviewAsync(attemptId, http.User.GetUserId(), ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         attemptGroup.MapPost("/heartbeat", async (
             Guid attemptId,
