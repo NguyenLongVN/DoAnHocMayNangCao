@@ -79,6 +79,9 @@ describe('QuestionDetailPage & QuestionBankPage Xem navigation', () => {
     );
 
     expect(await screen.findByRole('heading', { name: 'Chi tiết câu hỏi' })).toBeInTheDocument();
+    const backButtons = screen.getAllByRole('button', { name: 'Quay lại Ngân hàng câu hỏi' });
+    expect(backButtons).toHaveLength(1);
+    expect(backButtons[0]).not.toHaveTextContent('Quay lại Ngân hàng câu hỏi');
     expect(screen.getByText('Hàm nào dùng để đếm số bản ghi trong SQL?')).toBeInTheDocument();
     expect(screen.getByText('Tin học')).toBeInTheDocument();
     expect(screen.getByText('Truy vấn SQL')).toBeInTheDocument();

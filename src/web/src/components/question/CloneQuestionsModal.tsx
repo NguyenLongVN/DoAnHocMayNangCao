@@ -272,7 +272,7 @@ export function CloneQuestionsModal({
                   <option value="ALL">Mọi độ khó</option>
                   <option value="1">Dễ</option>
                   <option value="2">Trung bình</option>
-                  <option value="3+">Khó (3+)</option>
+                  <option value="3+">Khó</option>
                 </select>
                 <select
                   aria-label="Lọc loại câu lớp nguồn"

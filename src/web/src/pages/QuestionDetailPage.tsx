@@ -155,11 +155,6 @@ export function QuestionDetailPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" className="hidden lg:inline-flex" variant="secondary" onClick={backNav.goBack}>
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              Quay lại Ngân hàng câu hỏi
-            </Button>
-
             {!canWrite && (
               <span className="inline-flex h-8 items-center rounded-full border border-amber-200 bg-amber-50 px-3 text-xs font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200">
                 Chỉ xem

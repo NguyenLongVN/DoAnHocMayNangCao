@@ -84,6 +84,7 @@ it('filters class questions by difficulty and clears an empty search', async () 
     if (path.startsWith('/api/v1/questions?classId=')) return [
       { id: '1', type: 'SINGLE', difficulty: 1, content: 'Câu A', visibility: 'PRIVATE' },
       { id: '2', type: 'SHORT', difficulty: 2, content: 'Câu B', visibility: 'PRIVATE' },
+      { id: '3', type: 'SINGLE', difficulty: 3, content: 'Câu C', visibility: 'PRIVATE' },
     ];
     return [];
   });
@@ -94,6 +95,11 @@ it('filters class questions by difficulty and clears an empty search', async () 
   expect(screen.queryByLabelText('Phạm vi câu hỏi')).toBeNull();
   expect(screen.queryByText('Dùng chung')).toBeNull();
   expect(screen.queryByText('Riêng tư')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Khó (3+)' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Khó' }));
+  expect(screen.queryByText('Câu A')).toBeNull();
+  expect(screen.queryByText('Câu B')).toBeNull();
+  expect(screen.getByText('Câu C')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Trung bình' }));
   expect(screen.queryByText('Câu A')).toBeNull();
   expect(screen.getByText('Câu B')).toBeVisible();
@@ -101,4 +107,5 @@ it('filters class questions by difficulty and clears an empty search', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Xóa bộ lọc' }));
   expect(screen.getByText('Câu A')).toBeVisible();
   expect(screen.getByText('Câu B')).toBeVisible();
+  expect(screen.getByText('Câu C')).toBeVisible();
 });

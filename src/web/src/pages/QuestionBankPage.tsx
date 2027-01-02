@@ -412,7 +412,7 @@ export function QuestionBankPage() {
                   ['ALL', 'Tất cả độ khó'],
                   ['1', 'Dễ'],
                   ['2', 'Trung bình'],
-                  ['3+', 'Khó (3+)'],
+                  ['3+', 'Khó'],
                 ] as const
               ).map(([val, label]) => (
                 <button
