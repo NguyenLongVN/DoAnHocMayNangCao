@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Mail;
+using System.Net.Mime;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
@@ -15,6 +17,7 @@ using Microsoft.Extensions.Logging;
 using Modules.Auth.Application;
 using Serilog.Events;
 using Serilog.Parsing;
+using Shared.Kernel.Email;
 using Shared.Kernel.Logging;
 
 namespace Api.IntegrationTests;
@@ -376,8 +379,12 @@ public sealed class ResetEmailSenderTests
 
         var sentMail = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(email, sentMail.Recipient);
-        Assert.Contains("http://localhost:5173/reset-password?token=", sentMail.Body);
-        var match = Regex.Match(sentMail.Body, @"http://localhost:5173/reset-password\?token=([^\s]+)");
+        Assert.Contains("http://localhost:5173/reset-password?token=", sentMail.TextBody);
+        Assert.Contains("http://localhost:5173/reset-password?token=", sentMail.HtmlBody);
+        Assert.Contains("Xin chào Gmail User,", sentMail.HtmlBody);
+        Assert.Contains("Đặt lại mật khẩu", sentMail.HtmlBody);
+        Assert.Equal(sentMail.TextBody, sentMail.Body);
+        var match = Regex.Match(sentMail.TextBody, @"http://localhost:5173/reset-password\?token=([^\s]+)");
         Assert.True(match.Success);
         var resetToken = match.Groups[1].Value;
 
@@ -426,5 +433,177 @@ public sealed class ResetEmailSenderTests
         var client = appFactory.CreateClient();
         var forgot = await client.PostAsJsonAsync("/api/v1/auth/forgot-password", new { email = "offline_redis@gmail.com" });
         Assert.Equal(HttpStatusCode.OK, forgot.StatusCode);
+    }
+
+    [Fact]
+    public void PasswordResetEmailTemplate_RendersResponsiveHtmlAndPlainTextWithVietnameseContent()
+    {
+        const string resetUrl = "https://smartclasshub.id.vn/reset-password?token=demo_token_abc123";
+        var rendered = PasswordResetEmailTemplate.Render(
+            resetUrl,
+            "https://smartclasshub.id.vn",
+            "Nguyễn Minh Anh",
+            15);
+
+        Assert.Equal("SmartClass – Đặt lại mật khẩu", rendered.Subject);
+
+        // HTML structure & branding
+        Assert.Contains("<!DOCTYPE html>", rendered.HtmlBody);
+        Assert.Contains("lang=\"vi\"", rendered.HtmlBody);
+        Assert.Contains("charset=\"UTF-8\"", rendered.HtmlBody);
+        Assert.Contains("role=\"presentation\"", rendered.HtmlBody);
+        Assert.Contains("#4F46E5", rendered.HtmlBody);
+        Assert.Contains("v:roundrect", rendered.HtmlBody);
+        Assert.Contains("SmartClass", rendered.HtmlBody);
+        Assert.Contains("Xin chào Nguyễn Minh Anh,", rendered.HtmlBody);
+        Assert.Contains("Đặt lại mật khẩu tài khoản", rendered.HtmlBody);
+        Assert.Contains("Đặt lại mật khẩu", rendered.HtmlBody);
+        Assert.Contains("15 phút", rendered.HtmlBody);
+        Assert.Contains("chỉ sử dụng được một lần", rendered.HtmlBody);
+        Assert.Contains("Nếu bạn không thực hiện yêu cầu này", rendered.HtmlBody);
+        Assert.Contains(resetUrl, rendered.HtmlBody);
+        Assert.Contains("https://smartclasshub.id.vn", rendered.HtmlBody);
+
+        // Security hygiene: no scripts, external stylesheets, images, or tracking pixels
+        Assert.DoesNotContain("<script", rendered.HtmlBody, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<link ", rendered.HtmlBody, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<img ", rendered.HtmlBody, StringComparison.OrdinalIgnoreCase);
+
+        // Plain-text fallback
+        Assert.Contains("SmartClass", rendered.TextBody);
+        Assert.Contains("Xin chào Nguyễn Minh Anh,", rendered.TextBody);
+        Assert.Contains("15 phút", rendered.TextBody);
+        Assert.Contains("một lần", rendered.TextBody);
+        Assert.Contains(resetUrl, rendered.TextBody);
+        Assert.Contains("https://smartclasshub.id.vn", rendered.TextBody);
+        Assert.DoesNotContain("<table", rendered.TextBody, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void EmailTemplateLayout_HtmlEncodesDynamicDataAndRejectsUnsafeUrls()
+    {
+        const string xssName = "<script>alert('xss')</script> & \"An\"";
+        const string resetUrl = "https://smartclasshub.id.vn/reset-password?token=tok_1&lang=vi";
+
+        var rendered = PasswordResetEmailTemplate.Render(
+            resetUrl,
+            "https://smartclasshub.id.vn",
+            xssName,
+            15);
+
+        Assert.DoesNotContain("<script>", rendered.HtmlBody, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt; &amp; &quot;An&quot;", rendered.HtmlBody);
+        Assert.Contains("https://smartclasshub.id.vn/reset-password?token=tok_1&amp;lang=vi", rendered.HtmlBody);
+
+        Assert.Throws<ArgumentException>(() =>
+            PasswordResetEmailTemplate.Render("javascript:alert(1)", "https://smartclasshub.id.vn"));
+        Assert.Throws<ArgumentException>(() =>
+            PasswordResetEmailTemplate.Render(resetUrl, "ftp://smartclasshub.id.vn"));
+    }
+
+    [Fact]
+    public void SystemSmtpMailTransport_BuildMailMessage_ProducesUtf8MultipartAlternativeMime()
+    {
+        const string resetUrl = "https://smartclasshub.id.vn/reset-password?token=mime_check_tok_987";
+        var rendered = PasswordResetEmailTemplate.Render(
+            resetUrl,
+            "https://smartclasshub.id.vn",
+            "Trần Quốc Bảo",
+            15);
+
+        var settings = new SmtpMailSettings(
+            "smtp.gmail.com",
+            587,
+            "noreply@smartclasshub.id.vn",
+            "app-pass",
+            "noreply@smartclasshub.id.vn");
+        var msg = new SmtpMailMessage(
+            "baotran@gmail.com",
+            rendered.Subject,
+            rendered.TextBody,
+            rendered.HtmlBody,
+            "corr-mime",
+            "msgid001");
+
+        using var mail = SystemSmtpMailTransport.BuildMailMessage(settings, msg);
+        Assert.Equal("noreply@smartclasshub.id.vn", mail.From!.Address);
+        Assert.Equal("SmartClass", mail.From.DisplayName);
+        Assert.Equal(Encoding.UTF8, mail.SubjectEncoding);
+        Assert.Equal(2, mail.AlternateViews.Count);
+        Assert.Equal(MediaTypeNames.Text.Plain, mail.AlternateViews[0].ContentType.MediaType);
+        Assert.Equal(MediaTypeNames.Text.Html, mail.AlternateViews[1].ContentType.MediaType);
+        Assert.False(string.IsNullOrWhiteSpace(mail.Headers["Message-ID"]));
+
+        var pickupDir = Path.Combine(Path.GetTempPath(), $"smartclass-eml-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(pickupDir);
+        try
+        {
+            using var client = new SmtpClient
+            {
+                DeliveryMethod = SmtpDeliveryMethod.SpecifiedPickupDirectory,
+                PickupDirectoryLocation = pickupDir
+            };
+            client.Send(mail);
+
+            var emlPath = Assert.Single(Directory.GetFiles(pickupDir, "*.eml"));
+            var rawEml = File.ReadAllText(emlPath, Encoding.UTF8);
+
+            Assert.Contains("MIME-Version: 1.0", rawEml);
+            Assert.Contains("Content-Type: multipart/alternative", rawEml);
+            Assert.Contains("Content-Type: text/plain; charset=utf-8", rawEml);
+            Assert.Contains("Content-Type: text/html; charset=utf-8", rawEml);
+            Assert.Contains("Message-ID:", rawEml);
+
+            var plainIdx = rawEml.IndexOf("Content-Type: text/plain; charset=utf-8", StringComparison.OrdinalIgnoreCase);
+            var htmlIdx = rawEml.IndexOf("Content-Type: text/html; charset=utf-8", StringComparison.OrdinalIgnoreCase);
+            Assert.True(plainIdx > 0 && htmlIdx > plainIdx, "Plain text fallback must precede HTML part per RFC 2046.");
+        }
+        finally
+        {
+            Directory.Delete(pickupDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ProcessQueueItemAsync_PersonalizedHtmlAndPlainText_NeverLogsTokenOrHtml()
+    {
+        var logger = new ListLogger<ResetEmailSender>();
+        var transport = new StubTransport((_, _, _) => Task.CompletedTask);
+        var sender = new ResetEmailSender(
+            BuildConfig(new()
+            {
+                ["Smtp:Host"] = "smtp.gmail.com",
+                ["Smtp:Port"] = "587",
+                ["Smtp:Username"] = "sender@gmail.com",
+                ["Smtp:Password"] = "app-pass",
+                ["Smtp:FromEmail"] = "sender@gmail.com"
+            }),
+            new TestHostEnv(Environments.Production),
+            logger,
+            transport,
+            [TimeSpan.FromMilliseconds(5)],
+            TimeSpan.FromSeconds(5));
+
+        const string secretToken = "SecretResetTok_XYZ789";
+        await sender.ProcessQueueItemAsync(
+            new ResetEmailSender.EmailQueueItem(
+                "user@gmail.com",
+                $"https://smartclasshub.id.vn/reset-password?token={secretToken}",
+                DateTimeOffset.UtcNow.AddMinutes(10),
+                "corr-html-1",
+                "msg-html-1",
+                "Lê Thu Hà",
+                "https://smartclasshub.id.vn"),
+            CancellationToken.None);
+
+        var sent = Assert.Single(transport.SentMessages);
+        Assert.Contains("Xin chào Lê Thu Hà,", sent.HtmlBody);
+        Assert.Contains("Xin chào Lê Thu Hà,", sent.TextBody);
+        Assert.Contains(secretToken, sent.HtmlBody);
+        Assert.Contains(secretToken, sent.TextBody);
+
+        Assert.DoesNotContain(logger.Entries, e => e.Message.Contains(secretToken, StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Entries, e => e.Message.Contains("Lê Thu Hà", StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Entries, e => e.Message.Contains("<!DOCTYPE html>", StringComparison.Ordinal));
     }
 }

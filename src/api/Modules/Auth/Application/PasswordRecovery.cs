@@ -135,7 +135,7 @@ internal sealed partial class AuthService
             "RESET_TOKEN_GENERATED EventName=RESET_TOKEN_GENERATED CorrelationId={CorrelationId} UserId={UserId} ExpiresAtUtc={ExpiresAtUtc:O}",
             correlationId, user.Id, expiresAt);
 
-        return new(Sent, sender.SendResetLink(user.Email, raw));
+        return new(Sent, sender.SendResetLink(user.Email, raw, user.FullName));
     }
 
     private static BadRequestException InvalidReset() =>

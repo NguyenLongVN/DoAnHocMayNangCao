@@ -47,11 +47,15 @@ public sealed partial class SensitiveDataRedactor : ILogEventEnricher, IDestruct
         "registrationtoken",
         "registration_token",
         "smtppassword",
-        "smtp_password"
+        "smtp_password",
+        "htmlbody",
+        "html_body",
+        "textbody",
+        "text_body"
     };
 
     [GeneratedRegex(
-        "\"(?<key>correct_option_ids|correctOptionIds|accepted_answers|acceptedAnswers|selected_option_ids|selectedOptionIds|text_answer|textAnswer|authorization|cookie|password|signingKey|internalToken|accessKeyId|secretAccessKey|uploadUrl|downloadUrl|resetLink|devResetLink|resetToken|registrationToken|smtpPassword)\"\\s*:\\s*(?<val>\"(?:\\\\.|[^\"\\\\])*\"|\\[[^\\]]*\\]|null|\\d+|true|false)",
+        "\"(?<key>correct_option_ids|correctOptionIds|accepted_answers|acceptedAnswers|selected_option_ids|selectedOptionIds|text_answer|textAnswer|authorization|cookie|password|signingKey|internalToken|accessKeyId|secretAccessKey|uploadUrl|downloadUrl|resetLink|devResetLink|resetToken|registrationToken|smtpPassword|htmlBody|textBody)\"\\s*:\\s*(?<val>\"(?:\\\\.|[^\"\\\\])*\"|\\[[^\\]]*\\]|null|\\d+|true|false)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SensitiveJsonFieldRegex();
 

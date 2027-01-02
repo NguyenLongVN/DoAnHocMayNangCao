@@ -1,19 +1,21 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Mail;
+using System.Net.Mime;
 using System.Security.Authentication;
 using System.Text;
 using System.Threading.Channels;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Shared.Kernel.Email;
 
 namespace Modules.Auth.Application;
 
 internal interface IEmailSender
 {
     // Only returns a link in Development without SMTP.
-    string? SendResetLink(string recipient, string token);
+    string? SendResetLink(string recipient, string token, string? recipientName = null);
 }
 
 internal sealed record SmtpMailSettings(
@@ -26,9 +28,13 @@ internal sealed record SmtpMailSettings(
 internal sealed record SmtpMailMessage(
     string Recipient,
     string Subject,
-    string Body,
+    string TextBody,
+    string HtmlBody,
     string CorrelationId,
-    string EmailMessageId);
+    string EmailMessageId)
+{
+    public string Body => TextBody;
+}
 
 internal interface ISmtpMailTransport
 {
@@ -37,6 +43,43 @@ internal interface ISmtpMailTransport
 
 internal sealed class SystemSmtpMailTransport : ISmtpMailTransport
 {
+    internal static MailMessage BuildMailMessage(SmtpMailSettings settings, SmtpMailMessage message)
+    {
+        var safeRecipient = EmailTemplateLayout.SanitizeSingleLine(message.Recipient, nameof(message.Recipient));
+        var safeSubject = EmailTemplateLayout.SanitizeSingleLine(message.Subject, nameof(message.Subject));
+        var fromAddress = new MailAddress(settings.FromEmail, "SmartClass", Encoding.UTF8);
+
+        var mail = new MailMessage
+        {
+            From = fromAddress,
+            Subject = safeSubject,
+            SubjectEncoding = Encoding.UTF8,
+            BodyEncoding = Encoding.UTF8,
+            HeadersEncoding = Encoding.UTF8
+        };
+        mail.To.Add(safeRecipient);
+
+        var host = string.IsNullOrWhiteSpace(fromAddress.Host) ? "smartclasshub.id.vn" : fromAddress.Host;
+        mail.Headers.Add("Message-ID", $"<{message.EmailMessageId}.{Guid.NewGuid():N}@{host}>");
+
+        // RFC 2046 multipart/alternative: plain text fallback first, preferred HTML second.
+        var plainView = AlternateView.CreateAlternateViewFromString(
+            message.TextBody,
+            Encoding.UTF8,
+            MediaTypeNames.Text.Plain);
+        plainView.TransferEncoding = TransferEncoding.QuotedPrintable;
+
+        var htmlView = AlternateView.CreateAlternateViewFromString(
+            message.HtmlBody,
+            Encoding.UTF8,
+            MediaTypeNames.Text.Html);
+        htmlView.TransferEncoding = TransferEncoding.QuotedPrintable;
+
+        mail.AlternateViews.Add(plainView);
+        mail.AlternateViews.Add(htmlView);
+        return mail;
+    }
+
     public async Task SendAsync(SmtpMailSettings settings, SmtpMailMessage message, CancellationToken ct)
     {
         using var client = new SmtpClient(settings.Host, settings.Port)
@@ -47,16 +90,7 @@ internal sealed class SystemSmtpMailTransport : ISmtpMailTransport
             Credentials = new NetworkCredential(settings.Username, settings.Password),
             Timeout = 25_000
         };
-        using var mail = new MailMessage
-        {
-            From = new MailAddress(settings.FromEmail, "SmartClass", Encoding.UTF8),
-            Subject = message.Subject,
-            SubjectEncoding = Encoding.UTF8,
-            Body = message.Body,
-            BodyEncoding = Encoding.UTF8,
-            IsBodyHtml = false
-        };
-        mail.To.Add(message.Recipient);
+        using var mail = BuildMailMessage(settings, message);
         await client.SendMailAsync(mail, ct);
     }
 }
@@ -93,7 +127,9 @@ internal sealed class ResetEmailSender : BackgroundService, IEmailSender
         string Link,
         DateTimeOffset Deadline,
         string CorrelationId,
-        string EmailMessageId);
+        string EmailMessageId,
+        string? RecipientName = null,
+        string? WebsiteUrl = null);
 
     public ResetEmailSender(
         IConfiguration config,
@@ -201,7 +237,7 @@ internal sealed class ResetEmailSender : BackgroundService, IEmailSender
             null);
     }
 
-    public string? SendResetLink(string recipient, string token)
+    public string? SendResetLink(string recipient, string token, string? recipientName = null)
     {
         var correlationId = Activity.Current?.Id ?? Guid.NewGuid().ToString("N")[..12];
         var emailMessageId = Guid.NewGuid().ToString("N")[..16];
@@ -219,12 +255,13 @@ internal sealed class ResetEmailSender : BackgroundService, IEmailSender
             return null;
         }
 
+        var websiteUrl = uri.GetLeftPart(UriPartial.Authority);
         var link = $"{uri.GetLeftPart(UriPartial.Path).TrimEnd('/')}/reset-password?token={token}";
         if (eval.State == SmtpConfigState.Unconfigured && env.IsDevelopment())
         {
             logger.LogInformation(
                 "RESET_EMAIL_DEV_LINK_ISSUED EventName=RESET_EMAIL_DEV_LINK_ISSUED CorrelationId={CorrelationId} EmailMessageId={EmailMessageId} Recipient={Recipient} Origin={Origin} LinkPath=/reset-password?token=[REDACTED]",
-                correlationId, emailMessageId, maskedRecipient, uri.GetLeftPart(UriPartial.Authority));
+                correlationId, emailMessageId, maskedRecipient, websiteUrl);
             return link;
         }
 
@@ -236,8 +273,8 @@ internal sealed class ResetEmailSender : BackgroundService, IEmailSender
             return null;
         }
 
-        var deadline = DateTimeOffset.UtcNow.AddMinutes(15);
-        if (!queue.Writer.TryWrite(new EmailQueueItem(recipient, link, deadline, correlationId, emailMessageId)))
+        var deadline = DateTimeOffset.UtcNow.AddMinutes(PasswordResetEmailTemplate.DefaultExpiryMinutes);
+        if (!queue.Writer.TryWrite(new EmailQueueItem(recipient, link, deadline, correlationId, emailMessageId, recipientName, websiteUrl)))
         {
             logger.LogError(
                 "EMAIL_ENQUEUE_FAILED EventName=EMAIL_ENQUEUE_FAILED ErrorCode=QUEUE_CAPACITY_EXCEEDED CorrelationId={CorrelationId} EmailMessageId={EmailMessageId} Recipient={Recipient}",
@@ -299,11 +336,24 @@ internal sealed class ResetEmailSender : BackgroundService, IEmailSender
             return;
         }
 
+        var websiteUrl = !string.IsNullOrWhiteSpace(item.WebsiteUrl)
+            ? item.WebsiteUrl
+            : Uri.TryCreate(item.Link, UriKind.Absolute, out var linkUri)
+                ? linkUri.GetLeftPart(UriPartial.Authority)
+                : "https://smartclasshub.id.vn";
+
+        var rendered = PasswordResetEmailTemplate.Render(
+            item.Link,
+            websiteUrl,
+            item.RecipientName,
+            PasswordResetEmailTemplate.DefaultExpiryMinutes);
+
         var maxAttempts = retryDelays.Length + 1;
         var mailMessage = new SmtpMailMessage(
             item.Recipient,
-            "SmartClass – Đặt lại mật khẩu",
-            $"Để đặt lại mật khẩu SmartClass, hãy mở liên kết sau trong vòng 15 phút:\n{item.Link}\n\nLiên kết chỉ dùng một lần. Nếu bạn không yêu cầu, hãy bỏ qua email này.",
+            rendered.Subject,
+            rendered.TextBody,
+            rendered.HtmlBody,
             item.CorrelationId,
             item.EmailMessageId);
 
