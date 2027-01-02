@@ -1,10 +1,12 @@
 using System.Text.Json;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Modules.QuestionBank.Domain;
 using Modules.QuestionBank.Infrastructure;
 using Npgsql;
 using Shared.Kernel.Authorization;
+using Shared.Kernel.Contracts;
 using Shared.Kernel.Exceptions;
 using Shared.Kernel.Interactions;
 using Shared.Kernel.Results;
@@ -38,7 +40,8 @@ public sealed record CreateQuestionRequest(
     List<QuestionTopicInput> Topics,
     string? Visibility = null,
     string? InteractionType = null,
-    JsonElement? InteractionConfig = null);
+    JsonElement? InteractionConfig = null,
+    Guid? ClassId = null);
 
 public sealed record UpdateQuestionRequest(
     string Type,
@@ -52,11 +55,18 @@ public sealed record UpdateQuestionRequest(
     int RowVersion,
     string? Visibility = null,
     string? InteractionType = null,
-    JsonElement? InteractionConfig = null);
+    JsonElement? InteractionConfig = null,
+    Guid? ClassId = null);
+
+public sealed record CloneQuestionsFromClassRequest(
+    Guid SourceClassId,
+    Guid TargetClassId,
+    List<Guid> QuestionIds);
 
 internal sealed class QuestionBankService(
     QuestionBankDbContext db,
     IClassMembershipChecker membershipChecker,
+    IQuestionBankCloner cloner,
     IConnectionMultiplexer redis)
 {
     private sealed class SubjectAccessRow
@@ -332,33 +342,58 @@ internal sealed class QuestionBankService(
         }
     }
 
+    public Task<Guid> EnsureClassTeacherAsync(Guid classId, Guid callerId, CancellationToken ct)
+        => ResolveClassSubjectAsync(classId, callerId, ct, writing: true);
+
+    private async Task<Guid> ResolveClassSubjectAsync(Guid classId, Guid callerId, CancellationToken ct, bool writing = false)
+    {
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+
+        var subjectId = await conn.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+            "SELECT subject_id FROM classes WHERE id = @ClassId LIMIT 1;",
+            new { ClassId = classId },
+            cancellationToken: ct));
+
+        if (!subjectId.HasValue)
+            throw new NotFoundException("Không tìm thấy lớp học.");
+
+        if (!await membershipChecker.CanManageClassAsync(callerId, classId, ct))
+            throw new ForbiddenException("Bạn không có quyền thao tác với ngân hàng câu hỏi của lớp này.");
+        if (writing && await membershipChecker.IsClassArchivedAsync(ClassResourceType.Class, classId, null, ct))
+            throw new ConflictException("Lớp đã lưu trữ. Hãy khôi phục lớp trước khi chỉnh sửa.", ErrorCode.ClassArchived);
+
+        return subjectId.Value;
+    }
+
     public async Task<IReadOnlyList<Question>> GetQuestionsAsync(
-        Guid subjectId,
+        Guid? classId,
         Guid callerId,
-        bool isAdmin,
         CancellationToken ct)
     {
-        await EnsureCanReadSubjectAsync(callerId, isAdmin, isStudent: false, subjectId, ct);
-        return await db.Questions.AsNoTracking().VisibleTo(callerId, subjectId, isAdmin)
+        if (!classId.HasValue || classId.Value == Guid.Empty)
+            throw new BadRequestException("Bắt buộc truyền classId để tải ngân hàng câu hỏi của lớp.");
+
+        var resolvedSubjectId = await ResolveClassSubjectAsync(classId.Value, callerId, ct);
+
+        return await db.Questions.AsNoTracking()
+            .Where(q => q.ClassId == classId.Value && q.SubjectId == resolvedSubjectId && q.Status == "ACTIVE")
             .OrderByDescending(q => q.CreatedAt)
             .ToListAsync(ct);
     }
 
-    public async Task<object> GetEditableQuestionAsync(Guid id, Guid callerId, bool isAdmin, CancellationToken ct)
+    public async Task<object> GetEditableQuestionAsync(Guid id, Guid callerId, CancellationToken ct)
     {
         var q = await db.Questions.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.Status == "ACTIVE", ct)
             ?? throw new NotFoundException("Không tìm thấy câu hỏi.");
 
-        await EnsureCanReadSubjectAsync(callerId, isAdmin, isStudent: false, q.SubjectId, ct);
+        if (!q.ClassId.HasValue)
+            throw new ForbiddenException("Bạn không có quyền truy cập câu hỏi này.");
 
-        var isOwner = isAdmin || q.CreatedBy == callerId;
-        var isShared = string.Equals(q.Visibility, "SHARED", StringComparison.OrdinalIgnoreCase);
-        if (!isOwner && !isShared)
-            throw new NotFoundException("Không tìm thấy câu hỏi.");
-
-        var canWrite = isAdmin || await membershipChecker.IsActiveTeacherAsync(callerId, q.SubjectId, ct);
-        var canEdit = isAdmin || (q.CreatedBy == callerId && canWrite);
+        await ResolveClassSubjectAsync(q.ClassId.Value, callerId, ct);
+        var canEdit = !await membershipChecker.IsClassArchivedAsync(ClassResourceType.Class, q.ClassId, null, ct);
+        var canWrite = canEdit;
 
         var conn = (NpgsqlConnection)db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
@@ -367,6 +402,15 @@ internal sealed class QuestionBankService(
             "SELECT name AS Name, code AS Code FROM subjects WHERE id = @SubjectId LIMIT 1;",
             new { q.SubjectId },
             cancellationToken: ct));
+
+        string? className = null;
+        if (q.ClassId.HasValue)
+        {
+            className = await conn.ExecuteScalarAsync<string?>(new CommandDefinition(
+                "SELECT name FROM classes WHERE id = @ClassId LIMIT 1;",
+                new { ClassId = q.ClassId.Value },
+                cancellationToken: ct));
+        }
 
         var options = await db.QuestionOptions.AsNoTracking()
             .Where(o => o.QuestionId == q.Id)
@@ -406,6 +450,8 @@ internal sealed class QuestionBankService(
         {
             q.Id,
             q.SubjectId,
+            q.ClassId,
+            ClassName = className,
             SubjectCode = subject.Code ?? string.Empty,
             SubjectName = subject.Name ?? string.Empty,
             q.RowVersion,
@@ -458,23 +504,29 @@ internal sealed class QuestionBankService(
         }
     }
 
-    public async Task<Question> CreateQuestionAsync(Guid userId, bool isAdmin, CreateQuestionRequest req, CancellationToken ct)
+    public async Task<Question> CreateQuestionAsync(Guid userId, CreateQuestionRequest req, CancellationToken ct)
     {
-        await EnsureAdminOrActiveTeacherAsync(userId, isAdmin, req.SubjectId, ct);
+        if (!req.ClassId.HasValue || req.ClassId.Value == Guid.Empty)
+            throw new BadRequestException("Bắt buộc chọn lớp học (classId) khi tạo câu hỏi.");
 
         var (type, interactionType, normalizedConfigJson) = ValidateQuestionPayload(
             req.Type, req.InteractionType, req.InteractionConfig,
             req.Difficulty, req.AcceptedAnswers, req.GradingRubric, req.Options, req.Topics);
 
-        await EnsureTopicsBelongToSubjectAsync(req.SubjectId, req.Topics, ct);
+        var resolvedClassId = req.ClassId.Value;
+        var resolvedSubjectId = await ResolveClassSubjectAsync(resolvedClassId, userId, ct, writing: true);
+        const string visibility = "PRIVATE";
 
-        var visibility = isAdmin && string.Equals(req.Visibility?.Trim(), "SHARED", StringComparison.OrdinalIgnoreCase)
-            ? "SHARED"
-            : "PRIVATE";
+        var distinctTopicIds = req.Topics.Select(t => t.TopicId).Distinct().ToList();
+        var matchingTopicsCount = await db.Topics.AsNoTracking()
+            .CountAsync(t => distinctTopicIds.Contains(t.Id) && t.SubjectId == resolvedSubjectId, ct);
+        if (matchingTopicsCount != distinctTopicIds.Count)
+            throw new BusinessRuleException("Chủ đề kiến thức không thuộc môn học của câu hỏi.");
 
         var q = new Question
         {
-            SubjectId = req.SubjectId,
+            SubjectId = resolvedSubjectId,
+            ClassId = resolvedClassId,
             CreatedBy = userId,
             Type = type,
             InteractionType = interactionType,
@@ -516,24 +568,23 @@ internal sealed class QuestionBankService(
             });
         }
 
-        await db.SaveChangesAsync(ct);
+        await db.SaveClassWriteAsync(userId, q.ClassId!.Value, "QUESTION_CREATED", "QUESTION", q.Id, ct);
         return q;
     }
 
     public async Task<Question> UpdateQuestionAsync(
         Guid questionId,
         Guid callerId,
-        bool isAdmin,
         UpdateQuestionRequest req,
         CancellationToken ct)
     {
         var q = await db.Questions.FirstOrDefaultAsync(x => x.Id == questionId && x.Status == "ACTIVE", ct)
                 ?? throw new NotFoundException("Question not found.");
 
-        await EnsureAdminOrActiveTeacherAsync(callerId, isAdmin, q.SubjectId, ct);
+        if (!q.ClassId.HasValue)
+            throw new ForbiddenException("Bạn không có quyền chỉnh sửa câu hỏi này.");
 
-        if (!isAdmin && q.CreatedBy != callerId)
-            throw new ForbiddenException("You can only modify questions you created.");
+        var resolvedSubjectId = await ResolveClassSubjectAsync(q.ClassId.Value, callerId, ct, writing: true);
 
         if (req.RowVersion != q.RowVersion)
             throw new ConflictException("Concurrency conflict on question.", ErrorCode.ConcurrencyConflict);
@@ -564,12 +615,10 @@ internal sealed class QuestionBankService(
         q.Difficulty = req.Difficulty;
         q.AcceptedAnswers = req.AcceptedAnswers?.GetRawText();
         q.GradingRubric = req.GradingRubric?.GetRawText();
-        if (isAdmin && !string.IsNullOrWhiteSpace(req.Visibility))
-        {
-            q.Visibility = string.Equals(req.Visibility.Trim(), "SHARED", StringComparison.OrdinalIgnoreCase)
-                ? "SHARED"
-                : "PRIVATE";
-        }
+        q.Visibility = "PRIVATE";
+        if (req.ClassId.HasValue && req.ClassId.Value != q.ClassId.Value)
+            throw new BadRequestException("Không thể chuyển câu hỏi sang lớp khác. Hãy sử dụng chức năng sao chép.");
+        q.SubjectId = resolvedSubjectId;
         if (usedInExam) q.Version += 1;
 
         var oldOpts = await db.QuestionOptions.Where(o => o.QuestionId == questionId).ToListAsync(ct);
@@ -601,22 +650,97 @@ internal sealed class QuestionBankService(
             });
         }
 
-        await db.SaveChangesAsync(ct);
+        await db.SaveClassWriteAsync(callerId, q.ClassId!.Value, "QUESTION_UPDATED", "QUESTION", q.Id, ct);
         return q;
     }
 
-    public async Task ArchiveQuestionAsync(Guid questionId, Guid callerId, bool isAdmin, CancellationToken ct)
+    public async Task ArchiveQuestionAsync(Guid questionId, Guid callerId, CancellationToken ct)
     {
         var q = await db.Questions.FirstOrDefaultAsync(x => x.Id == questionId, ct)
                 ?? throw new NotFoundException("Question not found.");
 
-        await EnsureAdminOrActiveTeacherAsync(callerId, isAdmin, q.SubjectId, ct);
+        if (!q.ClassId.HasValue)
+            throw new ForbiddenException("Bạn không có quyền lưu trữ câu hỏi này.");
 
-        if (!isAdmin && q.CreatedBy != callerId)
-            throw new ForbiddenException("You can only archive questions you created.");
+        await ResolveClassSubjectAsync(q.ClassId.Value, callerId, ct, writing: true);
 
         q.Status = "ARCHIVED";
-        await db.SaveChangesAsync(ct);
+        await db.SaveClassWriteAsync(callerId, q.ClassId!.Value, "QUESTION_ARCHIVED", "QUESTION", q.Id, ct);
+    }
+
+    public async Task<object> CloneQuestionsFromClassAsync(
+        Guid callerId,
+        CloneQuestionsFromClassRequest req,
+        CancellationToken ct)
+    {
+        if (req.SourceClassId == Guid.Empty || req.TargetClassId == Guid.Empty)
+            throw new BadRequestException("Cần chọn lớp nguồn và lớp đích.");
+
+        if (req.SourceClassId == req.TargetClassId)
+            throw new BadRequestException("Lớp nguồn và lớp đích không được trùng nhau.");
+
+        var orderedDistinctIds = (req.QuestionIds ?? [])
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToList();
+        if (orderedDistinctIds.Count == 0)
+            throw new BadRequestException("Vui lòng chọn ít nhất 1 câu hỏi để sao chép.");
+        if (orderedDistinctIds.Count > 200)
+            throw new BadRequestException("Mỗi lần chỉ được sao chép tối đa 200 câu hỏi.");
+
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+
+        var classes = (await conn.QueryAsync<(Guid Id, Guid SubjectId, string Status)>(new CommandDefinition(
+            """
+            SELECT id AS Id, subject_id AS SubjectId, status AS Status
+            FROM classes
+            WHERE id = ANY(@Ids);
+            """,
+            new { Ids = new[] { req.SourceClassId, req.TargetClassId } },
+            cancellationToken: ct))).ToDictionary(x => x.Id);
+
+        if (!classes.TryGetValue(req.SourceClassId, out var sourceClass) ||
+            !classes.TryGetValue(req.TargetClassId, out var targetClass))
+        {
+            throw new NotFoundException("Không tìm thấy lớp học nguồn hoặc lớp đích.");
+        }
+
+        var canSource = await membershipChecker.CanManageClassAsync(callerId, req.SourceClassId, ct);
+        var canTarget = await membershipChecker.CanManageClassAsync(callerId, req.TargetClassId, ct);
+        if (!canSource || !canTarget)
+            throw new ForbiddenException("Bạn phải là giáo viên sở hữu cả lớp nguồn và lớp đích để sao chép câu hỏi.");
+
+        if (!string.Equals(targetClass.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            throw new BadRequestException("Lớp đích đang ở trạng thái lưu trữ, không thể sao chép câu hỏi vào.");
+
+        if (sourceClass.SubjectId != targetClass.SubjectId)
+            throw new BadRequestException("Chỉ hỗ trợ sao chép câu hỏi giữa các lớp cùng môn học để bảo toàn cây chủ đề và đánh giá AI.");
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var idMap = await cloner.CloneQuestionsInTransactionAsync(
+            conn,
+            tx.GetDbTransaction(),
+            req.SourceClassId,
+            req.TargetClassId,
+            targetClass.SubjectId,
+            callerId,
+            orderedDistinctIds,
+            includeArchived: false,
+            ct);
+        foreach (var (originalId, copyId) in idMap)
+            await db.AuditClassWriteAsync(callerId, req.TargetClassId, "QUESTION_CLONED", "QUESTION",
+                copyId, ct, req.SourceClassId, new { originalId });
+        await tx.CommitAsync(ct);
+
+        var copiedQuestionIds = orderedDistinctIds.Select(id => idMap[id]).ToList();
+        return new
+        {
+            copiedCount = copiedQuestionIds.Count,
+            sourceClassId = req.SourceClassId,
+            targetClassId = req.TargetClassId,
+            copiedQuestionIds
+        };
     }
 
     private static (string CoreType, string InteractionType, string? NormalizedConfigJson) ValidateQuestionPayload(

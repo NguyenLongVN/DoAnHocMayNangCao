@@ -164,11 +164,23 @@ export function SummaryStrip({ label, items }: {
   items: { label: string; value: React.ReactNode }[];
 }) {
   return (
-    <dl aria-label={label} className={`summary-strip grid ${items.length === 3 ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'}`}>
-      {items.map(item => (
-        <div key={item.label} className="flex min-w-0 flex-col justify-between gap-1 px-3 py-3 sm:px-5">
-          <dt className="text-xs font-medium text-slate-600">{item.label}</dt>
-          <dd className="text-xl font-semibold tracking-tight tabular-nums sm:text-2xl">{item.value}</dd>
+    <dl
+      aria-label={label}
+      className={`summary-strip grid gap-4 ${
+        items.length === 3
+          ? 'grid-cols-1 sm:grid-cols-3'
+          : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4'
+      }`}
+    >
+      {items.map((item) => (
+        <div
+          key={item.label}
+          className="flex min-h-[96px] min-w-0 flex-col justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)] dark:border-[#242B35] dark:bg-[#131A24] sm:p-5"
+        >
+          <dt className="text-xs font-semibold text-slate-500 dark:text-slate-400">{item.label}</dt>
+          <dd className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-100">
+            {item.value}
+          </dd>
         </div>
       ))}
     </dl>
@@ -177,15 +189,18 @@ export function SummaryStrip({ label, items }: {
 
 export function ListSkeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div role="status" className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+    <div
+      role="status"
+      className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white dark:divide-[#202733] dark:border-[#242B35] dark:bg-[#131A24]"
+    >
       <span className="sr-only">Đang tải danh sách…</span>
       {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className="flex items-center gap-4 p-4">
-          <div className="flex-1 space-y-2">
+        <div key={index} className="flex items-center gap-4 p-5">
+          <div className="flex-1 space-y-2.5">
             <Skeleton className="h-3 w-1/3" />
             <Skeleton className="h-4 w-3/4" />
           </div>
-          <Skeleton className="h-8 w-16" />
+          <Skeleton className="h-8 w-20" />
         </div>
       ))}
     </div>
@@ -204,15 +219,15 @@ export function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] dark:border-[#282E36] bg-white dark:bg-[#131A24] px-6 py-10 text-center">
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#CBD5E1] bg-white px-6 py-12 text-center dark:border-[#282E36] dark:bg-[#131A24]">
       {icon && (
-        <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#F1F5F9] dark:bg-[#151C27] text-[#475569] dark:text-slate-300">
+        <div className="mb-3.5 flex h-12 w-12 items-center justify-center rounded-full bg-[#F1F5F9] text-[#475569] dark:bg-[#151C27] dark:text-slate-300">
           {icon}
         </div>
       )}
       <h3 className="text-base font-semibold text-[#0F172A] dark:text-white">{title}</h3>
-      <p className="mt-1 max-w-md text-sm text-[#475569] dark:text-slate-300 text-pretty">{description}</p>
-      {action && <div className="mt-4">{action}</div>}
+      <p className="mt-1.5 max-w-md text-sm text-[#475569] text-pretty dark:text-slate-300">{description}</p>
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }

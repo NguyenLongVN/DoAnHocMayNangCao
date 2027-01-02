@@ -30,8 +30,11 @@ describe('QuestionDetailPage & QuestionBankPage Xem navigation', () => {
 
   it('renders QuestionDetailPage, toggles "Hiện đáp án & giải thích", and navigates to edit & create', async () => {
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
-      if (path === '/api/v1/subjects?mine=true') {
-        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true }];
+      if (path === '/api/v1/classes') {
+        return [{ id: 'cls-cs-1', subjectId: 'subj-cs', ownerTeacherId: 'teacher-1', name: 'Tin học 11A1', subjectName: 'Tin học', status: 'ACTIVE', membershipStatus: 'ACTIVE' }];
+      }
+      if (path === '/api/v1/subjects') {
+        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học' }];
       }
       if (path === '/api/v1/subjects/subj-cs/topics') {
         return [{ id: 'top-sql', name: 'Truy vấn SQL', slug: 'sql', depth: 2, isActive: true }];
@@ -101,13 +104,16 @@ describe('QuestionDetailPage & QuestionBankPage Xem navigation', () => {
 
   it('navigates to QuestionDetailPage when clicking "Tạo câu hỏi mới" or from QuestionBankPage "Xem" link', async () => {
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
-      if (path === '/api/v1/subjects?mine=true') {
-        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true }];
+      if (path === '/api/v1/classes') {
+        return [{ id: 'cls-cs-1', subjectId: 'subj-cs', ownerTeacherId: 'teacher-1', name: 'Tin học 11A1', subjectName: 'Tin học', status: 'ACTIVE', membershipStatus: 'ACTIVE' }];
+      }
+      if (path === '/api/v1/subjects') {
+        return [{ id: 'subj-cs', code: 'CS', name: 'Tin học' }];
       }
       if (path === '/api/v1/subjects/subj-cs/topics') {
         return [{ id: 'top-sql', name: 'Truy vấn SQL', slug: 'sql', depth: 2, isActive: true }];
       }
-      if (path === '/api/v1/questions?subjectId=subj-cs') {
+      if (path === '/api/v1/questions?classId=cls-cs-1') {
         return [
           {
             id: 'q-shared-1',
@@ -160,7 +166,7 @@ describe('QuestionDetailPage & QuestionBankPage Xem navigation', () => {
     );
 
     const viewLink = await screen.findByRole('link', { name: 'Xem chi tiết câu hỏi' });
-    expect(viewLink).toHaveAttribute('href', '/question-bank/q-shared-1');
+    expect(viewLink).toHaveAttribute('href', '/question-bank/q-shared-1?classId=cls-cs-1');
     fireEvent.click(viewLink);
 
     expect(await screen.findByRole('heading', { name: 'Chi tiết câu hỏi' })).toBeInTheDocument();

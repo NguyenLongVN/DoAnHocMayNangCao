@@ -21,6 +21,7 @@ const QuestionBankPage = lazy(() => import('./pages/QuestionBankPage').then(m =>
 const QuestionDetailPage = lazy(() => import('./pages/QuestionDetailPage').then(m => ({ default: m.QuestionDetailPage })));
 const QuestionEditorPage = lazy(() => import('./pages/QuestionEditorPage').then(m => ({ default: m.QuestionEditorPage })));
 const QuizBuilderPage = lazy(() => import('./pages/QuizBuilderPage').then(m => ({ default: m.QuizBuilderPage })));
+const QuizDetailPage = lazy(() => import('./pages/QuizDetailPage').then(m => ({ default: m.QuizDetailPage })));
 const ExamsHubPage = lazy(() => import('./pages/ExamsHubPage').then(m => ({ default: m.ExamsHubPage })));
 const AssignmentBuilderPage = lazy(() => import('./pages/AssignmentBuilderPage').then(m => ({ default: m.AssignmentBuilderPage })));
 const ExamAttemptPage = lazy(() => import('./pages/ExamAttemptPage').then(m => ({ default: m.ExamAttemptPage })));
@@ -219,6 +220,7 @@ export function App() {
             <Route path="/classes" element={<ClassesPage />} />
             <Route path="/classes/:classId" element={<ClassDetailPage />} />
             <Route path="/classes/:classId/quizzes/new" element={<TeacherOrAdminGuard><QuizBuilderPage /></TeacherOrAdminGuard>} />
+            <Route path="/quizzes/:quizId" element={<QuizDetailPage />} />
             <Route path="/quizzes/:quizId/manage" element={<TeacherOrAdminGuard><QuizBuilderPage /></TeacherOrAdminGuard>} />
             <Route path="/classes/:classId/exams/new" element={<TeacherOrAdminGuard><LegacyExamCreateRedirect /></TeacherOrAdminGuard>} />
             <Route path="/exams/:assignmentId/manage" element={<TeacherOrAdminGuard><AssignmentBuilderPage /></TeacherOrAdminGuard>} />
@@ -234,14 +236,7 @@ export function App() {
             <Route path="/classes/:classId/learning-paths" element={<TeacherOrAdminGuard><TeacherLearningPathsPage /></TeacherOrAdminGuard>} />
             <Route path="/classes/:classId/dashboard" element={<TeacherOrAdminGuard><TeacherDashboardPage /></TeacherOrAdminGuard>} />
             <Route path="/profile" element={<ProfilePage />} />
-            <Route
-              path="/exams"
-              element={
-                <TeacherOrAdminGuard>
-                  <ExamsHubPage />
-                </TeacherOrAdminGuard>
-              }
-            />
+            <Route path="/exams" element={<ExamsHubPage />} />
             <Route
               path="/question-bank"
               element={

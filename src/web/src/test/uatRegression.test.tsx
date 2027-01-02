@@ -74,12 +74,15 @@ it('retains the first fill-in answer while typing and adding a variant', () => {
   expect(screen.getAllByRole('textbox')[0]).toHaveValue('Việt Nam');
 });
 
-it('filters shared and private questions and clears an empty search', async () => {
+it('filters class questions by difficulty and clears an empty search', async () => {
   useAuthStore.setState({ user: { id: 't', fullName: 'Cô An', email: 't@example.org', sysRole: 'TEACHER', status: 'ACTIVE' } });
   vi.spyOn(client, 'apiFetch').mockImplementation(async path => {
-    if (path === '/api/v1/subjects?mine=true') return [{ id: 'cs', code: 'CS', name: 'Tin học', canWrite: true }];
-    if (path.startsWith('/api/v1/questions?')) return [
-      { id: '1', type: 'SINGLE', difficulty: 1, content: 'Câu A', visibility: 'SHARED' },
+    if (path === '/api/v1/classes') {
+      return [{ id: 'cls-cs-1', subjectId: 'cs', ownerTeacherId: 't', name: 'Tin học 11A1', subjectName: 'Tin học', status: 'ACTIVE', membershipStatus: 'ACTIVE' }];
+    }
+    if (path === '/api/v1/subjects') return [{ id: 'cs', code: 'CS', name: 'Tin học' }];
+    if (path.startsWith('/api/v1/questions?classId=')) return [
+      { id: '1', type: 'SINGLE', difficulty: 1, content: 'Câu A', visibility: 'PRIVATE' },
       { id: '2', type: 'SHORT', difficulty: 2, content: 'Câu B', visibility: 'PRIVATE' },
     ];
     return [];
@@ -88,10 +91,10 @@ it('filters shared and private questions and clears an empty search', async () =
     <MemoryRouter><QuestionBankPage /></MemoryRouter>
   </QueryClientProvider>);
   await screen.findByText('Câu A');
-  const scope = screen.getByLabelText('Phạm vi câu hỏi');
-  fireEvent.change(scope, { target: { value: 'SHARED' } });
-  expect(screen.queryByText('Câu B')).toBeNull();
-  fireEvent.change(scope, { target: { value: 'PRIVATE' } });
+  expect(screen.queryByLabelText('Phạm vi câu hỏi')).toBeNull();
+  expect(screen.queryByText('Dùng chung')).toBeNull();
+  expect(screen.queryByText('Riêng tư')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Trung bình' }));
   expect(screen.queryByText('Câu A')).toBeNull();
   expect(screen.getByText('Câu B')).toBeVisible();
   fireEvent.change(screen.getByLabelText('Tìm nội dung câu hỏi'), { target: { value: 'khác' } });

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -24,6 +24,8 @@ export interface QuestionDetailDto extends QuestionPreviewData {
   subjectId: string;
   subjectCode?: string;
   subjectName?: string;
+  classId?: string | null;
+  className?: string | null;
   rowVersion: number;
   createdBy?: string;
   canEdit?: boolean;
@@ -35,6 +37,7 @@ export interface QuestionDetailDto extends QuestionPreviewData {
 export function QuestionDetailPage() {
   const { questionId } = useParams<{ questionId: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const pushToast = useToastStore((s) => s.push);
@@ -46,13 +49,16 @@ export function QuestionDetailPage() {
     queryFn: () => apiFetch<QuestionDetailDto>(`/api/v1/questions/${questionId}`),
   });
 
+  const effectiveClassId = searchParams.get('classId') ?? detailQuery.data?.classId ?? '';
+  const bankBackUrl = effectiveClassId ? `/question-bank?classId=${encodeURIComponent(effectiveClassId)}` : '/question-bank';
+
   const archiveMut = useMutation({
     mutationFn: () => apiFetch(`/api/v1/questions/${questionId}`, { method: 'DELETE' }),
     onSuccess: () => {
       setArchiveOpen(false);
       pushToast({ tone: 'success', title: 'Đã lưu trữ câu hỏi' });
       void qc.invalidateQueries({ queryKey: ['questions'] });
-      navigate('/question-bank');
+      navigate(bankBackUrl);
     },
     onError: (err) => {
       pushToast({
@@ -63,7 +69,7 @@ export function QuestionDetailPage() {
     },
   });
 
-  const backNav = useBackNavigation('/question-bank', {
+  const backNav = useBackNavigation(bankBackUrl, {
     disallowPreviousPatterns: [/^\/question-bank\/new$/, /^\/question-bank\/[^/]+(\/edit)?$/],
   });
 
@@ -111,13 +117,15 @@ export function QuestionDetailPage() {
 
   const question = detailQuery.data;
   const isAdmin = user?.sysRole === 'ADMIN';
-  const canWrite = isAdmin || question.canWrite === true;
+  const canWrite = question.canWrite ?? question.canEdit ?? true;
   const canEdit = canWrite && (question.canEdit ?? (isAdmin || question.createdBy === user?.id));
   const firstTopicId = question.topics?.[0]?.topicId ?? '';
   const createQuery = new URLSearchParams();
+  if (effectiveClassId) createQuery.set('classId', effectiveClassId);
   if (question.subjectId) createQuery.set('subjectId', question.subjectId);
   if (firstTopicId) createQuery.set('topicId', firstTopicId);
   const createSuffix = createQuery.toString() ? `?${createQuery.toString()}` : '';
+  const editSuffix = effectiveClassId ? `?classId=${encodeURIComponent(effectiveClassId)}` : '';
 
   const duplicateQuery = new URLSearchParams(createQuery);
   duplicateQuery.set('duplicateFrom', question.id);
@@ -162,7 +170,7 @@ export function QuestionDetailPage() {
               <Button
                 size="sm"
                 variant="soft"
-                onClick={() => navigate(`/question-bank/${question.id}/edit`)}
+                onClick={() => navigate(`/question-bank/${question.id}/edit${editSuffix}`)}
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                 Chỉnh sửa câu hỏi

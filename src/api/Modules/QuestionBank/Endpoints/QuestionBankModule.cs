@@ -29,9 +29,13 @@ public static class QuestionBankModule
             options.AddInterceptors(sp.GetRequiredService<ConcurrencySaveChangesInterceptor>());
         });
 
+        services.AddHttpClient("AiService");
         services.AddScoped<QuestionBankService>();
         services.AddScoped<DocumentQuestionImportService>();
+        services.AddScoped<IHybridAiExtractor, HttpHybridAiExtractor>();
+        services.AddScoped<HybridQuestionImportService>();
         services.AddScoped<IQuestionBankSnapshotReader, QuestionBankSnapshotReader>();
+        services.AddScoped<IQuestionBankCloner, QuestionBankCloner>();
         return services;
     }
 
@@ -124,15 +128,15 @@ public static class QuestionBankModule
         var qGroup = endpoints.MapGroup("/api/v1/questions").WithTags("Questions").RequireAuthorization(PolicyNames.RequireEducator);
 
         qGroup.MapGet("/", async (
-            Guid subjectId,
+            Guid? classId,
             HttpContext http,
             QuestionBankService svc,
             CancellationToken ct) =>
-            Results.Ok(await svc.GetQuestionsAsync(subjectId, http.User.GetUserId(), IsAdmin(http), ct)));
+            Results.Ok(await svc.GetQuestionsAsync(classId, http.User.GetUserId(), ct)));
 
         qGroup.MapGet("/{questionId:guid}", async (Guid questionId, HttpContext http,
             QuestionBankService svc, CancellationToken ct) =>
-            Results.Ok(await svc.GetEditableQuestionAsync(questionId, http.User.GetUserId(), IsAdmin(http), ct)));
+            Results.Ok(await svc.GetEditableQuestionAsync(questionId, http.User.GetUserId(), ct)));
 
         qGroup.MapPost("/media", async (
             IFormFile file,
@@ -190,7 +194,45 @@ public static class QuestionBankModule
             return Results.File(loaded.Value.Content, loaded.Value.ContentType);
         }).WithTags("Questions").RequireAuthorization(PolicyNames.RequireUser);
 
+        qGroup.MapGet("/import/template", (HybridQuestionImportService hybridImporter) =>
+        {
+            var bytes = hybridImporter.BuildSampleTemplateDocx();
+            return Results.File(
+                bytes,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "Mau_Cau_Hoi_SmartClass.docx");
+        });
+
+        qGroup.MapPost("/import/parse", async (
+            HttpRequest request,
+            HttpContext http,
+            HybridQuestionImportService hybridImporter,
+            CancellationToken ct) =>
+        {
+            if (!request.HasFormContentType)
+                return Results.BadRequest(new { errorCode = "INVALID_CONTENT_TYPE", message = "Yêu cầu multipart/form-data với tệp .docx hoặc .pdf." });
+
+            var form = await request.ReadFormAsync(ct);
+            if (!Guid.TryParse(form["classId"].ToString(), out var classId))
+                return Results.BadRequest(new { errorCode = "VALIDATION_ERROR", message = "Vui lòng truyền classId hợp lệ." });
+
+            var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
+            var mode = form["mode"].ToString();
+            return Results.Ok(await hybridImporter.ParseAsync(http.User.GetUserId(), classId, file, mode, ct));
+        }).DisableAntiforgery();
+
+        qGroup.MapPost("/import/commit", async (
+            CommitImportedQuestionsRequest req,
+            HttpContext http,
+            HybridQuestionImportService hybridImporter,
+            CancellationToken ct) =>
+        {
+            var result = await hybridImporter.CommitAsync(http.User.GetUserId(), req, ct);
+            return Results.Created($"/api/v1/questions?classId={req.ClassId}", result);
+        });
+
         qGroup.MapPost("/import-document", async (
+            Guid? classId,
             HttpRequest request,
             HttpContext http,
             QuestionBankService svc,
@@ -202,6 +244,13 @@ public static class QuestionBankModule
                 return Results.BadRequest(new { errorCode = "INVALID_CONTENT_TYPE", message = "Yêu cầu multipart/form-data với tệp .docx hoặc .pdf." });
 
             var form = await request.ReadFormAsync(ct);
+            var resolvedClassId = classId;
+            if (!resolvedClassId.HasValue && Guid.TryParse(form["classId"].ToString(), out var formClassId))
+                resolvedClassId = formClassId;
+
+            if (resolvedClassId.HasValue)
+                await svc.EnsureClassTeacherAsync(resolvedClassId.Value, http.User.GetUserId(), ct);
+
             var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
             var targetMode = form["targetMode"].ToString();
             return Results.Ok(await importer.ImportAsync(file, targetMode, ct));
@@ -213,8 +262,18 @@ public static class QuestionBankModule
             QuestionBankService svc,
             CancellationToken ct) =>
         {
-            var created = await svc.CreateQuestionAsync(http.User.GetUserId(), IsAdmin(http), req, ct);
+            var created = await svc.CreateQuestionAsync(http.User.GetUserId(), req, ct);
             return Results.Created($"/api/v1/questions/{created.Id}", created);
+        });
+
+        qGroup.MapPost("/clone-from-class", async (
+            CloneQuestionsFromClassRequest req,
+            HttpContext http,
+            QuestionBankService svc,
+            CancellationToken ct) =>
+        {
+            var result = await svc.CloneQuestionsFromClassAsync(http.User.GetUserId(), req, ct);
+            return Results.Created($"/api/v1/questions?classId={req.TargetClassId}", result);
         });
 
         qGroup.MapPatch("/{questionId:guid}", async (
@@ -223,7 +282,15 @@ public static class QuestionBankModule
             HttpContext http,
             QuestionBankService svc,
             CancellationToken ct) =>
-            Results.Ok(await svc.UpdateQuestionAsync(questionId, http.User.GetUserId(), IsAdmin(http), req, ct)));
+            Results.Ok(await svc.UpdateQuestionAsync(questionId, http.User.GetUserId(), req, ct)));
+
+        qGroup.MapPut("/{questionId:guid}", async (
+            Guid questionId,
+            UpdateQuestionRequest req,
+            HttpContext http,
+            QuestionBankService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.UpdateQuestionAsync(questionId, http.User.GetUserId(), req, ct)));
 
         qGroup.MapDelete("/{questionId:guid}", async (
             Guid questionId,
@@ -231,7 +298,7 @@ public static class QuestionBankModule
             QuestionBankService svc,
             CancellationToken ct) =>
         {
-            await svc.ArchiveQuestionAsync(questionId, http.User.GetUserId(), IsAdmin(http), ct);
+            await svc.ArchiveQuestionAsync(questionId, http.User.GetUserId(), ct);
             return Results.NoContent();
         });
 

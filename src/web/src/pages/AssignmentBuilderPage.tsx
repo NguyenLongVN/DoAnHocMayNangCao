@@ -14,6 +14,7 @@ import {
   FileUp,
   Lock,
   Plus,
+  RotateCcw,
   Save,
   Send,
   Shuffle,
@@ -30,7 +31,7 @@ import type {
   AssignmentRecordDto,
 } from '../types/assignment';
 import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../components/ui/Primitives';
-import { Modal } from '../components/ui/Modal';
+import { ConfirmDialog, Modal } from '../components/ui/Modal';
 import { QuestionBankPickerModal } from '../components/assignment/QuestionBankPickerModal';
 import { AssignmentGradingPanel } from '../components/assignment/AssignmentGradingPanel';
 import { RichContentRenderer } from '../components/assignment/RichContentRenderer';
@@ -201,6 +202,32 @@ export function AssignmentBuilderPage() {
   const isArchived = classQuery.data?.status === 'ARCHIVED';
   const hasSubmissions = detailQuery.data?.hasAnyWork ?? detailQuery.data?.hasSubmissions ?? false;
   const assignmentStatus = detailQuery.data?.assignment.status ?? 'DRAFT';
+  const isDraftEditable = !isEditMode || assignmentStatus === 'DRAFT';
+  const [revokeOpen, setRevokeOpen] = useState(false);
+
+  const revokeMutation = useMutation({
+    mutationFn: () => apiFetch(`/api/v1/assignments/${assignmentId}/revoke`, { method: 'POST' }),
+    onSuccess: () => {
+      setRevokeOpen(false);
+      setHydrated(false);
+      pushToast({
+        tone: 'success',
+        title: 'Đã thu hồi đề kiểm tra về Nháp',
+        description: 'Bạn có thể chỉnh sửa và xuất bản lại khi hoàn tất.',
+      });
+      void qc.invalidateQueries({ queryKey: ['assignment-detail', assignmentId] });
+      void qc.invalidateQueries({ queryKey: ['assignments', effectiveClassId] });
+      void qc.invalidateQueries({ queryKey: ['teacher-exams'] });
+    },
+    onError: (e) => {
+      setRevokeOpen(false);
+      pushToast({
+        tone: 'error',
+        title: 'Không thể thu hồi đề kiểm tra',
+        description: isApiError(e) ? e.message : '',
+      });
+    },
+  });
 
   const topicsQuery = useQuery({
     queryKey: ['topics', effectiveSubjectId],
@@ -669,26 +696,41 @@ export function AssignmentBuilderPage() {
                   <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                   Xem trước
                 </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={isArchived || saveMutation.isPending}
-                  loading={saveMutation.isPending}
-                  onClick={() => saveMutation.mutate('DRAFT')}
-                >
-                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                  Lưu nháp
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={isArchived || saveMutation.isPending || validationErrors.length > 0}
-                  loading={saveMutation.isPending}
-                  onClick={() => saveMutation.mutate('PUBLISHED')}
-                >
-                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                  Giao bài cho lớp
-                </Button>
+                {isDraftEditable ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={isArchived || saveMutation.isPending}
+                      loading={saveMutation.isPending}
+                      onClick={() => saveMutation.mutate('DRAFT')}
+                    >
+                      <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                      Lưu nháp
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={isArchived || saveMutation.isPending || validationErrors.length > 0}
+                      loading={saveMutation.isPending}
+                      onClick={() => saveMutation.mutate('PUBLISHED')}
+                    >
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      Giao bài cho lớp
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={isArchived}
+                    loading={revokeMutation.isPending}
+                    onClick={() => setRevokeOpen(true)}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Thu hồi về nháp để sửa
+                  </Button>
+                )}
               </>
             )}
           </div>
@@ -698,8 +740,19 @@ export function AssignmentBuilderPage() {
       {activePanel === 'grading' && assignmentId ? (
         <AssignmentGradingPanel assignmentId={assignmentId} readOnly={isArchived} />
       ) : (
-        <fieldset className="min-w-0 space-y-6" disabled={isArchived}>
+        <fieldset className="min-w-0 space-y-6" disabled={isArchived || !isDraftEditable}>
           {isArchived && <p role="status">Lớp đã lưu trữ. Bạn chỉ có thể xem đề.</p>}
+          {isEditMode && !isDraftEditable && (
+            <div className="flex items-start gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/80 p-4 text-sm text-indigo-950 dark:border-indigo-500/30 dark:bg-[#192332] dark:text-indigo-100">
+              <Lock className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Đề kiểm tra đang ở trạng thái {formatStatusLabel(assignmentStatus)} (chỉ đọc)</p>
+                <p className="text-xs text-indigo-800 dark:text-indigo-200/80">
+                  Cần thu hồi đề kiểm tra về trạng thái Nháp trước khi chỉnh sửa nội dung hoặc cấu hình.
+                </p>
+              </div>
+            </div>
+          )}
           {saveErrorMsg && (
             <div
               role="alert"
@@ -1269,6 +1322,7 @@ export function AssignmentBuilderPage() {
         maxScore={maxScore}
         topics={topicsQuery.data ?? []}
         defaultTopicId={topicId}
+        classId={effectiveClassId}
         onClose={() => setDocImportOpen(false)}
         onInsert={(payload: DocumentImportInsertPayload) => {
           if (payload.insertMode === 'replace' || (drafts.length === 0 && sections.length === 1 && !sections[0].instructions)) {
@@ -1305,6 +1359,7 @@ export function AssignmentBuilderPage() {
       <QuestionBankPickerModal
         open={bankPickerOpen}
         subjectId={effectiveSubjectId}
+        classId={effectiveClassId}
         existingSourceIds={
           new Set(drafts.map((q) => q.sourceQuestionId).filter((x): x is string => Boolean(x)))
         }
@@ -1323,6 +1378,21 @@ export function AssignmentBuilderPage() {
             ...converted.map((d) => ({ ...d, sectionId: activeSection.id })),
           ]);
         }}
+      />
+
+      <ConfirmDialog
+        open={revokeOpen && !isArchived}
+        title="Thu hồi đề kiểm tra về Nháp?"
+        confirmLabel="Xác nhận thu hồi về nháp"
+        description={
+          <>
+            Đề kiểm tra “{title}” sẽ tạm ẩn với học sinh cho đến khi bạn xuất bản lại.
+            Các bài học sinh đã nộp trước đó vẫn được giữ nguyên.
+          </>
+        }
+        onClose={() => setRevokeOpen(false)}
+        loading={revokeMutation.isPending}
+        onConfirm={() => revokeMutation.mutate()}
       />
     </div>
   );

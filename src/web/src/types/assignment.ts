@@ -56,7 +56,11 @@ export interface AssignmentRecordDto {
   classId: string;
   createdBy: string;
   title: string;
-  assignmentType?: 'HOMEWORK' | 'EXAM' | string;
+  assignmentType?: 'HOMEWORK' | 'FILE_SUBMISSION' | 'QUIZ_HOMEWORK' | 'EXAM' | string;
+  linkedQuizId?: string | null;
+  durationMinutes?: number | null;
+  maxAttempts?: number | null;
+  showAnswersAfterSubmit?: boolean;
   description?: string | null;
   instructions?: string | null;
   maxScore: number;
@@ -69,6 +73,7 @@ export interface AssignmentRecordDto {
   showCorrectAnswers: boolean;
   publishGradesPolicy: 'AFTER_GRADING' | 'MANUAL' | string;
   status: 'DRAFT' | 'PUBLISHED' | 'CLOSED' | string;
+  hasPassword?: boolean;
   requireFileSubmission?: boolean;
   allowedFileExtensions?: string[] | null;
   maxFileSizeMb?: number | null;
@@ -78,8 +83,32 @@ export interface AssignmentRecordDto {
   questionCount?: number;
   topics?: Array<{ topicId: string; weight: number }>;
   submittedStudentCount?: number | null;
+  myAttemptCount?: number | null;
+  myBestScore?: number | null;
+  myActiveAttemptId?: string | null;
+  myLatestAttemptId?: string | null;
   mySubmissionStatus?: string | null;
   mySubmissionScore?: number | null;
+}
+
+export interface LinkedQuizSummaryDto {
+  id: string;
+  durationMinutes?: number | null;
+  maxAttempts?: number | null;
+  showAnswersAfterSubmit: boolean;
+  selectionMode: string;
+  questionCount: number;
+}
+
+export interface LinkedQuizAttemptDto {
+  id: string;
+  attemptNumber: number;
+  status: string;
+  startedAt: string;
+  submittedAt?: string | null;
+  finalScore?: number | null;
+  maxScore: number;
+  needsManualGrading: boolean;
 }
 
 export interface AssignmentDetailResponse {
@@ -88,6 +117,10 @@ export interface AssignmentDetailResponse {
   questions: AssignmentQuestionDto[];
   hasSubmissions: boolean;
   hasAnyWork?: boolean;
+  linkedQuiz?: LinkedQuizSummaryDto | null;
+  attempts?: LinkedQuizAttemptDto[];
+  activeAttemptId?: string | null;
+  bestScore?: number | null;
 }
 
 export interface SubmissionAnswerDto {
@@ -117,6 +150,10 @@ export interface StudentWorkResponse {
   hasSubmitted?: boolean;
   submittedAt?: string | null;
   questions: AssignmentQuestionDto[];
+  linkedQuiz?: LinkedQuizSummaryDto | null;
+  attempts?: LinkedQuizAttemptDto[];
+  activeAttemptId?: string | null;
+  bestScore?: number | null;
   draftSubmission: {
     id: string;
     version: number;

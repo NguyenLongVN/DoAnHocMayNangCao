@@ -12,6 +12,11 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
 from app.llm_provider import CircuitBreaker, GeminiStructuredLlmProvider
+from app.question_import import (
+    ImportExtractRequest,
+    ImportExtractResponse,
+    extract_questions_with_ai,
+)
 from app.tagging import (
     MaterialTopicSuggestionRequest,
     MaterialTopicSuggestionResponse,
@@ -52,6 +57,10 @@ _tagging_circuit_breaker = CircuitBreaker(
     redis_client=_create_tagging_redis_client(),
     key_prefix="ai:tagging:circuit_breaker",
 )
+_import_circuit_breaker = CircuitBreaker(
+    redis_client=_create_tagging_redis_client(),
+    key_prefix="ai:question_import:circuit_breaker",
+)
 
 
 def verify_internal_service_token(
@@ -63,6 +72,10 @@ def verify_internal_service_token(
 
 def get_tagging_circuit_breaker() -> CircuitBreaker:
     return _tagging_circuit_breaker
+
+
+def get_import_circuit_breaker() -> CircuitBreaker:
+    return _import_circuit_breaker
 
 
 def get_tagging_provider() -> StructuredJsonLlmProtocol | None:
@@ -123,5 +136,24 @@ def suggest_topics_for_material(
     return suggest_material_topics(
         body,
         provider=provider,
+        circuit_breaker=circuit_breaker,
+    )
+
+
+@app.post(
+    "/internal/questions/import-extract",
+    status_code=200,
+    response_model=ImportExtractResponse,
+    dependencies=[Depends(verify_internal_service_token)],
+)
+def extract_questions_endpoint(
+    body: ImportExtractRequest,
+    provider: StructuredJsonLlmProtocol | None = Depends(get_tagging_provider),
+    circuit_breaker: CircuitBreaker = Depends(get_import_circuit_breaker),
+) -> ImportExtractResponse:
+    """Internal synchronous endpoint: extracts structured questions from document text or scanned PDF via Gemini."""
+    return extract_questions_with_ai(
+        body,
+        provider=provider,  # type: ignore[arg-type]
         circuit_breaker=circuit_breaker,
     )

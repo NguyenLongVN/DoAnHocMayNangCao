@@ -7,7 +7,7 @@ const TEACHER_FEATURES = [
   },
   {
     title: 'Học liệu gắn chủ đề',
-    body: 'Đăng tệp PDF, liên kết hoặc video cho cả lớp. Có gợi ý gắn chủ đề từ tiêu đề và mô tả để thầy cô rà soát trước khi lưu.',
+    body: 'Đăng tệp PDF, liên kết hoặc video cho cả lớp và gắn chủ đề kiến thức để học sinh dễ ôn tập theo lộ trình.',
   },
   {
     title: 'Bài tập',

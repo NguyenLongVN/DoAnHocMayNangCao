@@ -1,3 +1,4 @@
+using Shared.Kernel.Authorization;
 using System.Text.Json;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
@@ -124,7 +125,7 @@ internal sealed class LearningPathService(
             "SELECT owner_teacher_id, subject_id FROM classes WHERE id = @ClassId",
             new { path.ClassId }, cancellationToken: ct));
         var practiceQuestions = await questionBankReader.GetAdaptivePracticeQuestionsAsync(
-            scope.TeacherId, scope.SubjectId, item.TopicId, maxDifficulty, 5, ct);
+            scope.TeacherId, scope.SubjectId, item.TopicId, maxDifficulty, 5, path.ClassId, ct);
         if (practiceQuestions.Count == 0)
         {
             // UC-05 Exception E3: no practice questions left -> suggest reviewing material only, no error!
@@ -306,7 +307,7 @@ internal sealed class LearningPathService(
         }).ToList();
     }
 
-    public async Task<LearningPathEntity> UpdateLearningPathAsync(Guid pathId, UpdateLearningPathRequest req, CancellationToken ct)
+    public async Task<LearningPathEntity> UpdateLearningPathAsync(Guid pathId, Guid actorId, UpdateLearningPathRequest req, CancellationToken ct)
     {
         var path = await db.LearningPaths.FirstOrDefaultAsync(lp => lp.Id == pathId, ct)
                    ?? throw new NotFoundException("Learning path not found.");
@@ -351,7 +352,7 @@ internal sealed class LearningPathService(
             db.LearningPathItems.RemoveRange(remaining.Values);
         }
 
-        await db.SaveChangesAsync(ct);
+        await db.SaveClassWriteAsync(actorId, path.ClassId, "LEARNING_PATH_UPDATED", "LEARNING_PATH", pathId, ct);
         return path;
     }
 
@@ -384,7 +385,7 @@ internal sealed class LearningPathService(
 
         path.Status = "PUBLISHED";
         path.PublishedAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(ct);
+        var audited = await db.SaveClassWriteAsync(teacherId, path.ClassId, "LEARNING_PATH_PUBLISHED", "LEARNING_PATH", pathId, ct);
         await tx.CommitAsync(ct);
 
         await notifications.SendAsync(
@@ -395,7 +396,7 @@ internal sealed class LearningPathService(
             new { path.Id, path.ClassId },
             ct);
 
-        await auditLogger.LogAsync(teacherId, "LEARNING_PATH_PUBLISHED", "LEARNING_PATH", pathId.ToString(), ct: ct);
+        if (!audited) await auditLogger.LogAsync(teacherId, "LEARNING_PATH_PUBLISHED", "LEARNING_PATH", pathId.ToString(), ct: ct);
 
         return new { path };
     }
@@ -406,8 +407,8 @@ internal sealed class LearningPathService(
                    ?? throw new NotFoundException("Learning path not found.");
 
         path.Status = "REJECTED";
-        await db.SaveChangesAsync(ct);
-        await auditLogger.LogAsync(teacherId, "LEARNING_PATH_REJECTED", "LEARNING_PATH", pathId.ToString(), ct: ct);
+        var audited = await db.SaveClassWriteAsync(teacherId, path.ClassId, "LEARNING_PATH_REJECTED", "LEARNING_PATH", pathId, ct);
+        if (!audited) await auditLogger.LogAsync(teacherId, "LEARNING_PATH_REJECTED", "LEARNING_PATH", pathId.ToString(), ct: ct);
         return path;
     }
 

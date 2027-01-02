@@ -50,7 +50,7 @@ describe('QuestionEditorPage', () => {
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
       if (path === '/api/v1/classes') return [];
       if (path === '/api/v1/notifications') return { items: [], unreadCount: 0 };
-      if (path === '/api/v1/subjects?mine=true') {
+      if (path === '/api/v1/subjects') {
         return [
           { id: 'subj-math', code: 'MATH', name: 'Toán học', canWrite: true },
           { id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true },
@@ -84,7 +84,7 @@ describe('QuestionEditorPage', () => {
     const spy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path, init) => {
       if (path === '/api/v1/classes') return [];
       if (path === '/api/v1/notifications') return { items: [], unreadCount: 0 };
-      if (path === '/api/v1/subjects?mine=true') {
+      if (path === '/api/v1/subjects') {
         return [{ id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true }];
       }
       if (path === '/api/v1/subjects/subj-cs/topics') {
@@ -172,7 +172,7 @@ describe('QuestionEditorPage', () => {
     const spy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path, init) => {
       if (path === '/api/v1/classes') return [];
       if (path === '/api/v1/notifications') return { items: [], unreadCount: 0 };
-      if (path === '/api/v1/subjects?mine=true') {
+      if (path === '/api/v1/subjects') {
         return [{ id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true }];
       }
       if (path === '/api/v1/subjects/subj-cs/topics') {
@@ -256,7 +256,7 @@ describe('QuestionEditorPage', () => {
     const spy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path, init) => {
       if (path === '/api/v1/classes') return [];
       if (path === '/api/v1/notifications') return { items: [], unreadCount: 0 };
-      if (path === '/api/v1/subjects?mine=true') {
+      if (path === '/api/v1/subjects') {
         return [{ id: 'subj-cs', code: 'CS', name: 'Tin học', canWrite: true }];
       }
       if (path === '/api/v1/subjects/subj-cs/topics') {
@@ -313,5 +313,74 @@ describe('QuestionEditorPage', () => {
     });
 
     expect(await screen.findByRole('heading', { name: 'Chi tiết câu hỏi' })).toBeInTheDocument();
+  });
+
+  it('saves PRIVATE visibility and classId when ADMIN creates a question in their own class', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 'admin-1',
+        email: 'admin@gmail.com',
+        fullName: 'Quản trị viên',
+        sysRole: 'ADMIN',
+        status: 'ACTIVE',
+      },
+    });
+
+    const spy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path, init) => {
+      if (path.startsWith('/api/v1/classes')) {
+        return [{ id: 'cls-adm-1', subjectId: 'subj-cs', subjectName: 'Tin học', ownerTeacherId: 'admin-1', name: 'Tin học Admin', status: 'ACTIVE', membershipStatus: 'ACTIVE' }];
+      }
+      if (path === '/api/v1/notifications') return { items: [], unreadCount: 0 };
+      if (path === '/api/v1/subjects') return [{ id: 'subj-cs', code: 'CS', name: 'Tin học' }];
+      if (path === '/api/v1/subjects/subj-cs/topics') {
+        return [{ id: 'top-sql', name: 'Truy vấn SQL', slug: 'sql', depth: 2, isActive: true }];
+      }
+      if (path === '/api/v1/questions' && init?.method === 'POST') {
+        return { id: 'created-class-q-1' };
+      }
+      if (path === '/api/v1/questions/created-class-q-1') {
+        return {
+          id: 'created-class-q-1',
+          subjectId: 'subj-cs',
+          classId: 'cls-adm-1',
+          subjectName: 'Tin học',
+          rowVersion: 1,
+          type: 'SINGLE',
+          content: 'Câu hỏi lớp của Admin?',
+          difficulty: 1,
+          visibility: 'PRIVATE',
+          canEdit: true,
+          options: [
+            { id: 'o1', label: 'A', content: 'Có', isCorrect: true, position: 1 },
+            { id: 'o2', label: 'B', content: 'Không', isCorrect: false, position: 2 },
+          ],
+          topics: [{ topicId: 'top-sql', topicName: 'Truy vấn SQL', weight: 1 }],
+        };
+      }
+      return [];
+    });
+
+    renderEditor('/question-bank/new?classId=cls-adm-1&subjectId=subj-cs&topicId=top-sql');
+
+    expect(await screen.findByLabelText('Lớp học')).toBeInTheDocument();
+    expect(screen.queryByText(/Dùng chung/i)).toBeNull();
+    expect(screen.getByRole('link', { name: /Ngân hàng câu hỏi/i })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('Nhập đề bài…'), { target: { value: 'Câu hỏi lớp của Admin?' } });
+    fireEvent.click(screen.getByLabelText('Đáp án A đúng'));
+    fireEvent.change(screen.getByLabelText('Nội dung đáp án A'), { target: { value: 'Có' } });
+    fireEvent.change(screen.getByLabelText('Nội dung đáp án B'), { target: { value: 'Không' } });
+    fireEvent.change(screen.getByLabelText('Nội dung đáp án C'), { target: { value: 'Khác' } });
+    fireEvent.change(screen.getByLabelText('Nội dung đáp án D'), { target: { value: 'Bỏ qua' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Lưu câu hỏi$/i }));
+
+    await waitFor(() => {
+      const postCall = spy.mock.calls.find(([p, i]) => p === '/api/v1/questions' && i?.method === 'POST');
+      expect(postCall).toBeTruthy();
+      const body = JSON.parse(String(postCall?.[1]?.body));
+      expect(body.visibility).toBe('PRIVATE');
+      expect(body.classId).toBe('cls-adm-1');
+    });
   });
 });

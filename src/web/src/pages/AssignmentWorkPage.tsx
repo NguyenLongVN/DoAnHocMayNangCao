@@ -2,9 +2,9 @@ import { formatUserFriendlyError } from '../lib/displayLabels';
 import { AnalysisScope } from '../components/ui/AnalysisScope';
 import React, { useEffect, useState } from 'react';
 import { ConfirmDialog } from '../components/ui/Modal';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2, Download, FileText, Save, Send, Upload, X } from 'lucide-react';
+import { ArrowLeft, CalendarClock, CheckCircle2, Clock, Download, FileText, PlayCircle, Save, Send, Upload, X } from 'lucide-react';
 import { API_BASE_URL, apiFetch, isApiError } from '../lib/api-client';
 import { useBackNavigation } from '../lib/navigation';
 import { formatQuestionTypeLabel, formatStatusLabel } from '../lib/displayLabels';
@@ -66,9 +66,11 @@ function getHiddenScoreReason(
 export function AssignmentWorkPage() {
   const { assignmentId } = useParams();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const classIdFromQuery = searchParams.get('classId') ?? '';
   const pushToast = useToastStore((s) => s.push);
   const qc = useQueryClient();
+  const [startingQuizHomework, setStartingQuizHomework] = useState(false);
 
   const [answersMap, setAnswersMap] = useState<Record<string, LocalAnswerState>>({});
   const [draftRowVersion, setDraftRowVersion] = useState<number | null>(null);
@@ -443,6 +445,203 @@ export function AssignmentWorkPage() {
       <p role="status">Bài kiểm tra chưa mở — mở lúc {time}</p>
       <Button onClick={() => void workQuery.refetch()}>Kiểm tra lại</Button>
     </section>;
+  }
+
+  if (assignment.assignmentType === 'QUIZ_HOMEWORK' && assignment.linkedQuizId) {
+    const linkedQuiz = workQuery.data.linkedQuiz;
+    const attempts = workQuery.data.attempts ?? [];
+    const activeAttemptId = workQuery.data.activeAttemptId ?? null;
+    const bestScore = workQuery.data.bestScore ?? null;
+    const durationLimit = linkedQuiz?.durationMinutes ?? assignment.durationMinutes ?? null;
+    const maxAttemptsLimit = linkedQuiz?.maxAttempts ?? assignment.maxAttempts ?? null;
+    const questionCount = linkedQuiz?.questionCount ?? assignment.questionCount ?? 0;
+    const dueMs = assignment.dueAt ? new Date(assignment.dueAt).getTime() : null;
+    const isOverdue = Boolean(dueMs !== null && Date.now() > dueMs);
+    const attemptsExhausted = Boolean(maxAttemptsLimit && maxAttemptsLimit > 0 && attempts.length >= maxAttemptsLimit);
+    const canStartNew =
+      assignment.status === 'PUBLISHED' &&
+      !workQuery.data.readOnly &&
+      !isOverdue &&
+      !attemptsExhausted;
+
+    const handleStartQuizHomework = async () => {
+      if (startingQuizHomework || !assignment.linkedQuizId) return;
+      setStartingQuizHomework(true);
+      try {
+        const res = await apiFetch<{ attemptId: string }>(`/api/v1/quizzes/${assignment.linkedQuizId}/attempts`, {
+          method: 'POST',
+        });
+        navigate(`/attempts/${res.attemptId}`, {
+          state: { initialAttempt: { ...res, receivedAt: Date.now() }, rulesAccepted: true },
+        });
+      } catch (err) {
+        pushToast({
+          tone: 'error',
+          title: 'Không thể bắt đầu làm bài tập',
+          description: isApiError(err) ? err.message : '',
+        });
+      } finally {
+        setStartingQuizHomework(false);
+      }
+    };
+
+    return (
+      <div className="mx-auto max-w-4xl space-y-6 pb-10">
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-[#242B35] dark:bg-[#131A24]">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 space-y-2">
+              <Link
+                to={`/classes/${assignment.classId}?tab=assignments`}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Quay lại danh sách bài tập
+              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                  {assignment.title}
+                </h1>
+                <Badge tone="info">Trắc nghiệm · {questionCount} câu</Badge>
+                <Badge tone={assignment.status === 'PUBLISHED' ? 'success' : 'neutral'}>
+                  {formatStatusLabel(assignment.status)}
+                </Badge>
+              </div>
+              {(assignment.description || assignment.instructions) && (
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  {assignment.description || assignment.instructions}
+                </p>
+              )}
+            </div>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {activeAttemptId ? (
+                <Button variant="primary" onClick={() => navigate(`/attempts/${activeAttemptId}`)}>
+                  <PlayCircle className="h-4 w-4" aria-hidden="true" />
+                  Tiếp tục làm bài
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  disabled={!canStartNew}
+                  loading={startingQuizHomework}
+                  onClick={() => void handleStartQuizHomework()}
+                >
+                  <PlayCircle className="h-4 w-4" aria-hidden="true" />
+                  {attempts.length > 0 ? 'Làm lại bài tập' : 'Bắt đầu làm bài'}
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-5 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2 lg:grid-cols-4 dark:border-[#242B35]">
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-[#282E36] dark:bg-[#151C27]">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Số câu &amp; Thang điểm</p>
+              <p className="mt-1 font-mono-num text-base font-bold text-slate-900 dark:text-slate-100">
+                {questionCount} câu • {formatScore(assignment.maxScore)} điểm
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-[#282E36] dark:bg-[#151C27]">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Thời gian làm</p>
+              <p className="mt-1 flex items-center gap-1.5 font-mono-num text-base font-bold text-slate-900 dark:text-slate-100">
+                <Clock className="h-4 w-4 text-indigo-500" aria-hidden="true" />
+                {durationLimit ? `${durationLimit} phút` : 'Không giới hạn'}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-[#282E36] dark:bg-[#151C27]">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Số lượt làm</p>
+              <p className="mt-1 font-mono-num text-base font-bold text-slate-900 dark:text-slate-100">
+                {maxAttemptsLimit ? `${attempts.length} / ${maxAttemptsLimit} lượt` : `${attempts.length} lượt · Không giới hạn`}
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-[#282E36] dark:bg-[#151C27]">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Hạn nộp</p>
+              <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                <CalendarClock className="h-3.5 w-3.5 shrink-0 text-indigo-500" aria-hidden="true" />
+                <span>{assignment.dueAt ? formatDateTimeVi(assignment.dueAt) : 'Không giới hạn'}</span>
+              </p>
+            </div>
+          </div>
+
+          {!canStartNew && !activeAttemptId && (
+            <div role="status" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+              {isOverdue
+                ? 'Bài tập đã quá hạn nộp bài.'
+                : attemptsExhausted
+                  ? 'Bạn đã hoàn thành hết số lượt làm bài cho phép.'
+                  : 'Bài tập hiện không mở để làm mới.'}
+            </div>
+          )}
+
+          {bestScore !== null && bestScore !== undefined && (
+            <div className="mt-4 inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Điểm cao nhất: <span className="font-mono-num">{formatScore(bestScore)} / {formatScore(assignment.maxScore)}</span>
+            </div>
+          )}
+        </div>
+
+        <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs dark:border-[#242B35] dark:bg-[#131A24]">
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+            Lịch sử các lượt làm ({attempts.length})
+          </h2>
+          {attempts.length === 0 ? (
+            <EmptyState
+              title="Bạn chưa làm bài tập này"
+              description="Bấm nút Bắt đầu làm bài ở phía trên để làm bài tập câu hỏi."
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {attempts.map((att) => (
+                <div
+                  key={att.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-[#282E36] dark:bg-[#151C27]"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        Lượt #{att.attemptNumber}
+                      </span>
+                      <Badge tone={att.status === 'SUBMITTED' ? 'success' : 'warning'}>
+                        {formatStatusLabel(att.status)}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Bắt đầu: {formatDateTimeVi(att.startedAt)}
+                      {att.submittedAt ? ` • Nộp lúc: ${formatDateTimeVi(att.submittedAt)}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    {att.status === 'SUBMITTED' && (
+                      <div className="text-right">
+                        <span className="font-mono-num text-sm font-bold text-indigo-700 dark:text-indigo-300">
+                          {att.finalScore !== null && att.finalScore !== undefined
+                            ? `${formatScore(att.finalScore)} / ${formatScore(att.maxScore)}`
+                            : 'Đang chờ chấm'}
+                        </span>
+                      </div>
+                    )}
+                    {att.status === 'IN_PROGRESS' ? (
+                      <Button size="sm" onClick={() => navigate(`/attempts/${att.id}`)}>
+                        Tiếp tục làm
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => navigate(`/attempts/${att.id}/result`)}
+                      >
+                        Xem kết quả &amp; đáp án
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    );
   }
   const isClosed = assignment.status === 'CLOSED' || workQuery.data.readOnly;
   const isHomework = assignment.assignmentType

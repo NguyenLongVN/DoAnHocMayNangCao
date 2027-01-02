@@ -20,17 +20,19 @@ internal static class DevelopmentSeed
 
         await TinHoc11DemoSeeder.SeedAsync(db);
 
-        var admin = await db.Users.SingleAsync(u => u.Email == "admin@gmail.com");
-        await SeedSubject(db, admin.Id, "MATH", [
+        var mathSamples = new (string Name, string Prompt, string Correct, string Wrong)[]
+        {
             ("Số và đại số", "Giá trị tuyệt đối của −5 là bao nhiêu?", "5", "−5"),
             ("Phân số", "1/2 + 1/4 bằng bao nhiêu?", "3/4", "2/6"),
             ("Biểu thức đại số", "Với x = 3, tính 2x + 1.", "7", "6"),
             ("Phương trình bậc nhất", "Giải phương trình 2x + 1 = 9.", "x = 4", "x = 5"),
             ("Hàm số bậc nhất", "Hệ số góc của đường thẳng y = 3x + 2 là bao nhiêu?", "3", "2")
-        ]);
+        };
+
+        await SeedSubjectTopics(db, "MATH", mathSamples);
         await db.SaveChangesAsync();
 
-        await SeedMath11DemoClassAsync(db);
+        await SeedMath11DemoClassAsync(db, mathSamples);
         await SeedScheduleDemoEventsAsync(db);
         await SeedClassroomStudentsAsync(db);
         await transaction.CommitAsync();
@@ -129,7 +131,9 @@ internal static class DevelopmentSeed
         return entity;
     }
 
-    private static async Task SeedMath11DemoClassAsync(AppDbContext db)
+    private static async Task SeedMath11DemoClassAsync(
+        AppDbContext db,
+        (string Name, string Prompt, string Correct, string Wrong)[] mathSamples)
     {
         var now = DateTimeOffset.UtcNow;
         var mathSubject = await db.Subjects.SingleAsync(s => s.Code == "MATH");
@@ -191,6 +195,49 @@ internal static class DevelopmentSeed
                     CreatedAt = now.AddDays(-18),
                     UpdatedAt = now
                 }, SeedGuid($"member:{cls.Id}:{u.Id}")));
+            }
+        }
+        await db.SaveChangesAsync();
+
+        // Seed/migrate the 5 MATH 11 questions strictly into Toán 11A1's class bank (PRIVATE)
+        for (var i = 0; i < mathSamples.Length; i++)
+        {
+            var (_, prompt, correct, wrong) = mathSamples[i];
+            var slug = $"demo-math-{i}";
+            var topic = await db.Topics.SingleAsync(t => t.SubjectId == mathSubject.Id && t.Slug == slug);
+            var existingQ = await db.Questions.SingleOrDefaultAsync(q => q.SubjectId == mathSubject.Id && q.Content == prompt);
+            if (existingQ is not null)
+            {
+                if (existingQ.ClassId != cls.Id || existingQ.Visibility != "PRIVATE" || existingQ.CreatedBy != teacher.Id)
+                {
+                    existingQ.ClassId = cls.Id;
+                    existingQ.CreatedBy = teacher.Id;
+                    existingQ.Visibility = "PRIVATE";
+                }
+                continue;
+            }
+
+            var question = new Question
+            {
+                SubjectId = mathSubject.Id,
+                ClassId = cls.Id,
+                CreatedBy = teacher.Id,
+                Content = prompt,
+                Visibility = "PRIVATE"
+            };
+            db.Questions.Add(question);
+            db.QuestionTopics.Add(new QuestionTopic { QuestionId = question.Id, TopicId = topic.Id });
+            for (var option = 0; option < 2; option++)
+            {
+                var right = option == i % 2;
+                db.QuestionOptions.Add(new QuestionOption
+                {
+                    QuestionId = question.Id,
+                    Label = option == 0 ? "A" : "B",
+                    Content = right ? correct : wrong,
+                    IsCorrect = right,
+                    Position = option + 1
+                });
             }
         }
         await db.SaveChangesAsync();
@@ -269,7 +316,7 @@ internal static class DevelopmentSeed
         if (!await db.Quizzes.AnyAsync(q => q.Id == quizId || (q.ClassId == cls.Id && q.Title == quizTitle)))
         {
             var mathQuestions = await db.Questions
-                .Where(q => q.SubjectId == mathSubject.Id && q.Status == "ACTIVE")
+                .Where(q => q.ClassId == cls.Id && q.SubjectId == mathSubject.Id && q.Status == "ACTIVE")
                 .OrderBy(q => q.CreatedAt)
                 .Take(2)
                 .ToListAsync();
@@ -387,14 +434,14 @@ internal static class DevelopmentSeed
         }
     }
 
-    private static async Task SeedSubject(AppDbContext db, Guid adminId, string code,
+    private static async Task SeedSubjectTopics(AppDbContext db, string code,
         (string Name, string Prompt, string Correct, string Wrong)[] samples)
     {
         var subject = await db.Subjects.SingleAsync(s => s.Code == code);
         Topic? root = null, previous = null;
         for (var i = 0; i < samples.Length; i++)
         {
-            var (name, prompt, correct, wrong) = samples[i];
+            var (name, _, _, _) = samples[i];
             var slug = $"demo-{code.ToLowerInvariant()}-{i}";
             var topic = await db.Topics.SingleOrDefaultAsync(t => t.SubjectId == subject.Id && t.Slug == slug);
             if (topic == null)
@@ -408,16 +455,6 @@ internal static class DevelopmentSeed
                 e.TopicId == topic.Id && e.PrerequisiteTopicId == previous.Id))
                 db.TopicPrerequisites.Add(new TopicPrerequisite { TopicId = topic.Id, PrerequisiteTopicId = previous.Id });
             previous = topic;
-            if (await db.Questions.AnyAsync(q => q.SubjectId == subject.Id && q.Content == prompt)) continue;
-            var question = new Question { SubjectId = subject.Id, CreatedBy = adminId, Content = prompt, Visibility = "SHARED" };
-            db.Questions.Add(question);
-            db.QuestionTopics.Add(new QuestionTopic { QuestionId = question.Id, TopicId = topic.Id });
-            for (var option = 0; option < 2; option++)
-            {
-                var right = option == i % 2;
-                db.QuestionOptions.Add(new QuestionOption { QuestionId = question.Id, Label = option == 0 ? "A" : "B",
-                    Content = right ? correct : wrong, IsCorrect = right, Position = option + 1 });
-            }
         }
     }
 

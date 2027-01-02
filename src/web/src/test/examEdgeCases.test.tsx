@@ -139,7 +139,7 @@ describe('Exam Edge Cases & QuizBuilder Direct URL Regression', () => {
       if (path === '/api/v1/topics?subjectId=subj-auth-1') {
         return [{ id: 'top-1', name: 'Topic Auth', depth: 1 }] as never;
       }
-      if (path === '/api/v1/questions?subjectId=subj-auth-1') {
+      if (path === '/api/v1/questions?classId=cls-123') {
         return [
           { id: 'q-auth-1', type: 'SINGLE', content: 'Direct URL Question Loaded', difficulty: 1, status: 'ACTIVE' },
         ] as never;
@@ -159,7 +159,8 @@ describe('Exam Edge Cases & QuizBuilder Direct URL Regression', () => {
     );
 
     await waitFor(() => {
-      expect(spy).toHaveBeenCalledWith('/api/v1/questions?subjectId=subj-auth-1');
+      expect(spy).toHaveBeenCalledWith('/api/v1/topics?subjectId=subj-auth-1');
+      expect(spy).toHaveBeenCalledWith('/api/v1/questions?classId=cls-123');
     });
     fireEvent.click(screen.getByRole('button', { name: /\+ Chọn từ ngân hàng/i }));
     await waitFor(() => {

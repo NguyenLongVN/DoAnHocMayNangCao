@@ -24,6 +24,7 @@ public interface IQuestionBankSnapshotReader
         Guid teacherId,
         Guid subjectId,
         IReadOnlyCollection<Guid> questionIds,
+        Guid? classId = null,
         CancellationToken ct = default);
 
     Task<IReadOnlyList<SnapshotSourceQuestion>> GetActiveQuestionsByTopicAndDifficultyAsync(
@@ -31,6 +32,7 @@ public interface IQuestionBankSnapshotReader
         Guid subjectId,
         Guid topicId,
         short difficulty,
+        Guid? classId = null,
         CancellationToken ct = default);
 
     Task<int> CountActiveQuestionsAsync(
@@ -38,6 +40,7 @@ public interface IQuestionBankSnapshotReader
         Guid subjectId,
         Guid topicId,
         short difficulty,
+        Guid? classId = null,
         CancellationToken ct = default);
 
     Task<IReadOnlyList<SnapshotSourceQuestion>> GetAdaptivePracticeQuestionsAsync(
@@ -46,5 +49,20 @@ public interface IQuestionBankSnapshotReader
         Guid topicId,
         short maxDifficulty,
         int limit = 5,
+        Guid? classId = null,
+        CancellationToken ct = default);
+}
+
+public interface IQuestionBankCloner
+{
+    Task<Dictionary<Guid, Guid>> CloneQuestionsInTransactionAsync(
+        System.Data.Common.DbConnection connection,
+        System.Data.Common.DbTransaction transaction,
+        Guid sourceClassId,
+        Guid targetClassId,
+        Guid targetSubjectId,
+        Guid callerId,
+        IReadOnlyCollection<Guid> questionIds,
+        bool includeArchived = false,
         CancellationToken ct = default);
 }

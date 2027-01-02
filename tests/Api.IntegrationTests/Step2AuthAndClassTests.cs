@@ -59,7 +59,7 @@ public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
     public async Task ArchivedClasses_DoNotCountTowardLimit20_AndRestoreAtLimit20IsBlocked()
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
-        var (teacherClient, _, _, _) = await factory.CreateAuthenticatedClientAsync($"limit_{tag}@gmail.com", "TEACHER");
+        var (teacherClient, teacherId, _, _) = await factory.CreateAuthenticatedClientAsync($"limit_{tag}@gmail.com", "TEACHER");
 
         // Create 19 active classes
         for (var i = 1; i <= 19; i++)
@@ -106,6 +106,19 @@ public sealed class Step2AuthAndClassTests(TestWebAppFactory factory)
         // Verify GET /api/v1/classes exposes maxActiveClasses = 20
         var listJson = await teacherClient.GetFromJsonAsync<JsonElement>("/api/v1/classes");
         Assert.Equal(20, listJson[0].GetProperty("maxActiveClasses").GetInt32());
+
+        var (admin, _, _, _) = await factory.CreateAuthenticatedClientAsync($"limit_admin_{tag}@gmail.com", "ADMIN");
+        var delegated = await admin.PostAsJsonAsync("/api/v1/classes", new
+        {
+            teacherId, subjectId = SubjectConfiguration.MathSubjectId, name = $"Over limit {tag}"
+        });
+        Assert.Equal(HttpStatusCode.Conflict, delegated.StatusCode);
+        var archived = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/classes/{archivedIds[0]}");
+        var bypass = await admin.PatchAsJsonAsync($"/api/v1/classes/{archivedIds[0]}", new
+        {
+            status = "ACTIVE", rowVersion = archived.GetProperty("rowVersion").GetInt32()
+        });
+        Assert.Equal(HttpStatusCode.Conflict, bypass.StatusCode);
 
         // Now at 20 ACTIVE + 2 ARCHIVED -> restoring an ARCHIVED class MUST be blocked
         var restoreRes = await teacherClient.PostAsync($"/api/v1/classes/{archivedIds[0]}/restore", null);

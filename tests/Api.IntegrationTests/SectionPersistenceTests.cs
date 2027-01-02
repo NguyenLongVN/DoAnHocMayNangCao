@@ -15,6 +15,7 @@ public sealed partial class Step4ExamCoreTests
         var q2Res = await Json(await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = Modules.Classroom.Infrastructure.Configurations.SubjectConfiguration.MathSubjectId,
+            classId,
             type = "SHORT",
             content = $"Câu tự luận {tag}",
             difficulty = 1,

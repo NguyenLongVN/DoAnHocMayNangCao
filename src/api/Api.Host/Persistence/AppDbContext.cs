@@ -82,6 +82,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.Entity<Material>().HasOne<User>().WithMany().HasForeignKey(x => x.UploadedBy).OnDelete(DeleteBehavior.Restrict);
         b.Entity<MaterialTopic>().HasOne<Topic>().WithMany().HasForeignKey(x => x.TopicId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<Assignment>().HasOne<User>().WithMany().HasForeignKey(x => x.CreatedBy).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Assignment>().HasOne<Quiz>().WithMany().HasForeignKey(x => x.LinkedQuizId).OnDelete(DeleteBehavior.SetNull);
         b.Entity<AssignmentTopic>().HasOne<Topic>().WithMany().HasForeignKey(x => x.TopicId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<AssignmentQuestion>().HasOne<Question>().WithMany().HasForeignKey(x => x.SourceQuestionId).OnDelete(DeleteBehavior.SetNull);
         b.Entity<AssignmentQuestion>().HasOne<Topic>().WithMany().HasForeignKey(x => x.TopicId).OnDelete(DeleteBehavior.SetNull);
@@ -89,9 +90,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         b.Entity<Submission>().HasOne<User>().WithMany().HasForeignKey(x => x.GradedBy).OnDelete(DeleteBehavior.SetNull);
         b.Entity<SubmissionAnswer>().HasOne<User>().WithMany().HasForeignKey(x => x.GradedBy).OnDelete(DeleteBehavior.SetNull);
 
-        // QuestionBank -> Classroom (Subject) / Auth (User)
+        // QuestionBank -> Classroom (Subject, Class) / Auth (User)
         b.Entity<Topic>().HasOne<Subject>().WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Question>().HasOne<Subject>().WithMany().HasForeignKey(x => x.SubjectId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Question>().HasOne<ClassroomClass>().WithMany().HasForeignKey(x => x.ClassId).OnDelete(DeleteBehavior.SetNull);
         b.Entity<Question>().HasOne<User>().WithMany().HasForeignKey(x => x.CreatedBy).OnDelete(DeleteBehavior.Restrict);
 
         // Exam -> Classroom / Auth / QuestionBank

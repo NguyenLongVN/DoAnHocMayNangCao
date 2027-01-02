@@ -1,11 +1,25 @@
 import React from 'react';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { ClassesPage } from '../pages/ClassesPage';
+import { AdminClassesView } from '../components/class/AdminClassesView';
 import { useAuthStore } from '../stores/authStore';
 import * as apiClient from '../lib/api-client';
+
+function renderAdminView() {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter>
+        <AdminClassesView />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
 
 function renderClassesPage() {
   const qc = new QueryClient({
@@ -34,6 +48,11 @@ describe('ClassesPage ADMIN system class management', () => {
       accessToken: 'tok',
       isBootstrapped: true,
     });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
   });
 
   it('renders system-wide stats, class list, filters, and Xem chi tiết for ADMIN without Teacher UI', async () => {
@@ -89,7 +108,7 @@ describe('ClassesPage ADMIN system class management', () => {
       return [];
     });
 
-    renderClassesPage();
+    renderAdminView();
 
     expect(await screen.findByRole('heading', { name: 'Quản lý lớp học' })).toBeInTheDocument();
     expect(screen.getByText('Theo dõi và quản lý các lớp học trong toàn bộ hệ thống SmartClass.')).toBeInTheDocument();
@@ -137,7 +156,7 @@ describe('ClassesPage ADMIN system class management', () => {
       return [];
     });
 
-    renderClassesPage();
+    renderAdminView();
 
     expect(await screen.findByText('Hệ thống chưa có lớp học nào.')).toBeInTheDocument();
     expect(screen.queryByText('Bạn chưa tạo lớp nào')).not.toBeInTheDocument();

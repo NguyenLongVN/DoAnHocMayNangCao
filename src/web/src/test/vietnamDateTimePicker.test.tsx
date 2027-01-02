@@ -213,7 +213,7 @@ describe('VietnamDateTimePicker', () => {
     });
 
     // Publish
-    fireEvent.click(screen.getByRole('button', { name: /Giao bài/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Giao bài|Xuất bản lại/i }));
     await waitFor(() => {
       expect(patchedPayloads.length).toBe(2);
     });

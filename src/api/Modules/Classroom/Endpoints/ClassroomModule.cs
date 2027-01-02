@@ -59,9 +59,27 @@ public static class ClassroomModule
             return Results.Created($"/api/v1/classes/{created.Id}", created);
         }).RequireAuthorization(PolicyNames.RequireUser);
 
-        classGroup.MapGet("/", async (HttpContext http, ClassService svc, CancellationToken ct) =>
-            Results.Ok(await svc.GetMyClassesAsync(http.User.GetUserId(), ct)))
-            .RequireAuthorization(PolicyNames.RequireUser);
+        classGroup.MapGet("/", async (bool? ownedOnly, string? search, string? keyword, string? status,
+            Guid? subjectId, Guid? teacherId, HttpContext http, ClassService svc, CancellationToken ct) =>
+        {
+            var userId = http.User.GetUserId();
+            var isAdmin = string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase);
+            if (isAdmin)
+            {
+                // A client-supplied teacher filter cannot widen the personal teaching scope.
+                var owner = ownedOnly == true ? userId : teacherId;
+                return Results.Ok(await svc.GetAllClassesForAdminAsync(userId, search ?? keyword, status, subjectId, owner, ct));
+            }
+            return Results.Ok(await svc.GetMyClassesAsync(userId, ownedOnly ?? false, ct));
+        }).RequireAuthorization(PolicyNames.RequireUser);
+
+        classGroup.MapGet("/teachers", async (ClassService svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetClassTeachersAsync(ct)))
+            .RequireAuthorization(PolicyNames.RequireAdmin);
+
+        classGroup.MapGet("/admin-summary", async (ClassService svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetAdminClassesSummaryAsync(ct)))
+            .RequireAuthorization(PolicyNames.RequireAdmin);
 
         classGroup.MapDelete("/{classId:guid}/join-request", async (Guid classId, HttpContext http, ClassService svc, CancellationToken ct) =>
         {
@@ -69,24 +87,36 @@ public static class ClassroomModule
             return Results.NoContent();
         }).RequireAuthorization(PolicyNames.RequireUser);
 
-        // Only this owner-only transition may write to an archived class.
+        // Only this owner/admin transition may write to an archived class.
         endpoints.MapPost("/api/v1/classes/{classId:guid}/restore", async (Guid classId, HttpContext http, ClassService svc, CancellationToken ct) =>
-            Results.Ok(await svc.RestoreAsync(classId, http.User.GetUserId(), ct)))
-            .RequireAuthorization(PolicyNames.RequireClassTeacher);
-
-        classGroup.MapGet("/{classId:guid}", async (Guid classId, ClassroomDbContext db, CancellationToken ct) =>
         {
-            var cls = await db.Classes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == classId, ct);
+            var isAdmin = string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase);
+            return Results.Ok(await svc.RestoreAsync(classId, http.User.GetUserId(), isAdmin, ct));
+        }).RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        classGroup.MapGet("/{classId:guid}", async (Guid classId, HttpContext http, ClassService svc, CancellationToken ct) =>
+        {
+            var cls = await svc.GetClassDetailAsync(classId, http.User.GetSystemRole() == SystemRoles.Admin, ct);
             return cls is null ? Results.NotFound() : Results.Ok(cls);
         }).RequireAuthorization(PolicyNames.RequireClassMember);
 
         classGroup.MapPatch("/{classId:guid}", async (Guid classId, UpdateClassRequest req, HttpContext http, ClassService svc, CancellationToken ct) =>
-            Results.Ok(await svc.UpdateClassAsync(classId, http.User.GetUserId(), req, ct)))
-            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+        {
+            var isAdmin = string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase);
+            return Results.Ok(await svc.UpdateClassAsync(classId, http.User.GetUserId(), isAdmin, req, ct));
+        }).WithMetadata(new AllowArchivedClassEdit()).RequireAuthorization(PolicyNames.RequireClassTeacher);
 
-        classGroup.MapPost("/{classId:guid}/join-code/rotate", async (Guid classId, ClassService svc, CancellationToken ct) =>
-            Results.Ok(await svc.RotateJoinCodeAsync(classId, ct)))
-            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+        classGroup.MapPut("/{classId:guid}", async (Guid classId, UpdateClassRequest req, HttpContext http, ClassService svc, CancellationToken ct) =>
+        {
+            var isAdmin = string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase);
+            return Results.Ok(await svc.UpdateClassAsync(classId, http.User.GetUserId(), isAdmin, req, ct));
+        }).WithMetadata(new AllowArchivedClassEdit()).RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        classGroup.MapPost("/{classId:guid}/join-code/rotate", async (Guid classId, HttpContext http, ClassService svc, CancellationToken ct) =>
+        {
+            var isAdmin = string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase);
+            return Results.Ok(await svc.RotateJoinCodeAsync(classId, http.User.GetUserId(), isAdmin, ct));
+        }).RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         classGroup.MapPost("/join", async (JoinClassRequest req, HttpContext http, ClassService svc, CancellationToken ct) =>
             Results.Ok(await svc.JoinByCodeAsync(http.User.GetUserId(), http.User.GetSystemRole(), req.JoinCode, ct)))
@@ -105,8 +135,10 @@ public static class ClassroomModule
             HttpContext http,
             ClassService svc,
             CancellationToken ct) =>
-            Results.Ok(await svc.UpdateMemberAsync(classId, memberId, http.User.GetUserId(), req.Action, ct)))
-            .RequireAuthorization(PolicyNames.RequireClassMember);
+        {
+            var isAdmin = string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase);
+            return Results.Ok(await svc.UpdateMemberAsync(classId, memberId, http.User.GetUserId(), isAdmin, req.Action, ct));
+        }).RequireAuthorization(PolicyNames.RequireClassMember);
 
         // Materials within Class
         classGroup.MapPost("/{classId:guid}/materials", async (
@@ -120,12 +152,14 @@ public static class ClassroomModule
             return Results.Created($"/api/v1/materials/{created.Id}", created);
         }).RequireAuthorization(PolicyNames.RequireClassTeacher);
 
-        classGroup.MapGet("/{classId:guid}/materials", async (Guid classId, ClassroomDbContext db, CancellationToken ct) =>
-            Results.Ok(await db.Materials.AsNoTracking()
-                .Where(m => m.ClassId == classId && m.IsActive)
+        classGroup.MapGet("/{classId:guid}/materials", async (Guid classId, HttpContext http, ClassroomDbContext db, CancellationToken ct) =>
+        {
+            var educator = http.User.GetSystemRole() is SystemRoles.Admin or SystemRoles.Teacher;
+            return Results.Ok(await db.Materials.AsNoTracking()
+                .Where(m => m.ClassId == classId && m.IsActive && (educator || m.IsPublished))
                 .OrderByDescending(m => m.CreatedAt)
-                .ToListAsync(ct)))
-            .RequireAuthorization(PolicyNames.RequireClassMember);
+                .ToListAsync(ct));
+        }).RequireAuthorization(PolicyNames.RequireClassMember);
 
         classGroup.MapPost("/{classId:guid}/materials/suggest-topics", async (
             Guid classId,
@@ -153,8 +187,9 @@ public static class ClassroomModule
             HttpContext http,
             MaterialAndAssignmentService svc,
             CancellationToken ct) =>
-            Results.Ok(await svc.ListClassAssignmentsAsync(classId, http.User.GetUserId(), assignmentType, ct)))
-            .RequireAuthorization(PolicyNames.RequireClassMember);
+        {
+            return Results.Ok(await svc.ListClassAssignmentsAsync(classId, http.User.GetUserId(), assignmentType, ct));
+        }).RequireAuthorization(PolicyNames.RequireClassMember);
 
         // Uploads (Presign + Local S3-compatible presigned handler)
         var uploadsGroup = endpoints.MapGroup("/api/v1/uploads").WithTags("Uploads");
@@ -261,8 +296,7 @@ public static class ClassroomModule
             var allowed = objectKey.StartsWith($"uploads/{classId}/question-image/", StringComparison.Ordinal)
                 || objectKey.StartsWith($"uploads/{classId}/submission-image/{userId}/", StringComparison.Ordinal)
                 || (objectKey.StartsWith($"uploads/{classId}/submission-image/", StringComparison.Ordinal)
-                    && await db.ClassMembers.AnyAsync(m => m.ClassId == classId && m.UserId == userId
-                        && m.Role == "TEACHER" && m.Status == "ACTIVE"));
+                    && (http.User.GetSystemRole() == SystemRoles.Admin || await db.Classes.AnyAsync(c => c.Id == classId && c.OwnerTeacherId == userId, ct)));
             if (!allowed || objectKey.Contains("..") || objectKey.Contains('\\'))
             {
                 return Results.Forbid();
@@ -294,7 +328,9 @@ public static class ClassroomModule
                 return Results.Forbid();
             }
 
-            if (await db.Materials.AnyAsync(m => m.StorageKey == objectKey && (m.ScanStatus != "CLEAN" || !m.IsActive)))
+            var student = http.User.GetSystemRole() == SystemRoles.Student;
+            if (await db.Materials.AnyAsync(m => m.StorageKey == objectKey &&
+                (m.ScanStatus != "CLEAN" || !m.IsActive || (student && !m.IsPublished)), ct))
                 return Results.Forbid();
             var loaded = await storage.TryReadBytesAsync(objectKey, ct);
             if (loaded is null)
@@ -306,11 +342,28 @@ public static class ClassroomModule
         }).RequireAuthorization(PolicyNames.RequireClassMember);
 
         // Materials download (anti-IDOR)
+        var materials = endpoints.MapGroup("/api/v1/materials/{materialId:guid}")
+            .WithTags("Classroom")
+            .RequireAuthorization(PolicyNames.RequireClassTeacher)
+            .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>();
+        materials.MapMethods("/", ["PUT", "PATCH"], async (Guid materialId, HttpContext http,
+            EditMaterialRequest req, MaterialAndAssignmentService svc, CancellationToken ct) =>
+            Results.Ok(await svc.ChangeMaterialAsync(materialId, http.User.GetUserId(), "MATERIAL_UPDATED", req, ct)));
+        materials.MapPost("/revoke", async (Guid materialId, HttpContext http, MaterialAndAssignmentService svc, CancellationToken ct) =>
+            Results.Ok(await svc.ChangeMaterialAsync(materialId, http.User.GetUserId(), "MATERIAL_REVOKED", null, ct)));
+        materials.MapPost("/publish", async (Guid materialId, HttpContext http, MaterialAndAssignmentService svc, CancellationToken ct) =>
+            Results.Ok(await svc.ChangeMaterialAsync(materialId, http.User.GetUserId(), "MATERIAL_PUBLISHED", null, ct)));
+        materials.MapDelete("/", async (Guid materialId, HttpContext http, MaterialAndAssignmentService svc, CancellationToken ct) =>
+        {
+            await svc.ChangeMaterialAsync(materialId, http.User.GetUserId(), "MATERIAL_DELETED", null, ct);
+            return Results.NoContent();
+        });
+
         endpoints.MapGet("/api/v1/materials/{materialId:guid}/download", async (
-            Guid materialId,
+            Guid materialId, HttpContext http,
             MaterialAndAssignmentService svc,
             CancellationToken ct) =>
-            Results.Ok(await svc.GetMaterialDownloadUrlAsync(materialId, ct)))
+            Results.Ok(await svc.GetMaterialDownloadUrlAsync(materialId, http.User.GetSystemRole() is SystemRoles.Admin or SystemRoles.Teacher, ct)))
             .WithTags("Classroom")
             .RequireAuthorization(PolicyNames.RequireClassMember);
 
@@ -329,10 +382,11 @@ public static class ClassroomModule
 
         assignGroup.MapPut("/{assignmentId:guid}/questions", async (
             Guid assignmentId,
+            HttpContext http,
             SyncAssignmentQuestionsRequest req,
             MaterialAndAssignmentService svc,
             CancellationToken ct) =>
-            Results.Ok(await svc.SyncAssignmentQuestionsAsync(assignmentId, req, ct)))
+            Results.Ok(await svc.SyncAssignmentQuestionsAsync(assignmentId, http.User.GetUserId(), req, ct)))
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         assignGroup.MapGet("/{assignmentId:guid}/my-work", async (
@@ -370,18 +424,45 @@ public static class ClassroomModule
 
         assignGroup.MapPatch("/{assignmentId:guid}", async (
             Guid assignmentId,
+            HttpContext http,
             UpdateAssignmentRequest req,
             MaterialAndAssignmentService svc,
             CancellationToken ct) =>
-            Results.Ok(await svc.UpdateAssignmentAsync(assignmentId, req, ct)))
+            Results.Ok(await svc.UpdateAssignmentAsync(assignmentId, http.User.GetUserId(), req, ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        assignGroup.MapPut("/{assignmentId:guid}", async (
+            Guid assignmentId,
+            HttpContext http,
+            UpdateAssignmentRequest req,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.UpdateAssignmentAsync(assignmentId, http.User.GetUserId(), req, ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        assignGroup.MapPost("/{assignmentId:guid}/revoke", async (
+            Guid assignmentId,
+            HttpContext http,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.RevokeAssignmentAsync(assignmentId, http.User.GetUserId(), ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        assignGroup.MapPost("/{assignmentId:guid}/publish", async (
+            Guid assignmentId,
+            HttpContext http,
+            MaterialAndAssignmentService svc,
+            CancellationToken ct) =>
+            Results.Ok(await svc.PublishAssignmentAsync(assignmentId, http.User.GetUserId(), ct)))
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         assignGroup.MapDelete("/{assignmentId:guid}", async (
             Guid assignmentId,
+            HttpContext http,
             MaterialAndAssignmentService svc,
             CancellationToken ct) =>
         {
-            await svc.DeleteAssignmentAsync(assignmentId, ct);
+            await svc.DeleteAssignmentAsync(assignmentId, http.User.GetUserId(), ct);
             return Results.NoContent();
         }).RequireAuthorization(PolicyNames.RequireClassTeacher);
 
@@ -403,7 +484,7 @@ public static class ClassroomModule
             CancellationToken ct) =>
         {
             var userId = http.User.GetUserId();
-            var isTeacher = await (
+            var isTeacher = http.User.GetSystemRole() == SystemRoles.Admin || await (
                 from a in db.Assignments.AsNoTracking()
                 join cm in db.ClassMembers.AsNoTracking() on a.ClassId equals cm.ClassId
                 where a.Id == assignmentId && cm.UserId == userId && cm.Status == "ACTIVE" && cm.Role == "TEACHER"

@@ -60,6 +60,7 @@ public sealed class ExamAndF03EdgeCasesTests(TestWebAppFactory factory)
         var qRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.CsSubjectId,
+            classId,
             type = "SINGLE",
             content = $"F0313 Q {tag}",
             difficulty = 1,
@@ -200,6 +201,7 @@ public sealed class ExamAndF03EdgeCasesTests(TestWebAppFactory factory)
         var qRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.CsSubjectId,
+            classId,
             type = "SINGLE",
             content = $"ConcAS Q {tag}",
             difficulty = 1,
@@ -288,6 +290,7 @@ public sealed class ExamAndF03EdgeCasesTests(TestWebAppFactory factory)
         var qRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.CsSubjectId,
+            classId,
             type = "SINGLE",
             content = $"MT Q {tag}",
             difficulty = 1,
@@ -363,6 +366,7 @@ public sealed class ExamAndF03EdgeCasesTests(TestWebAppFactory factory)
         var qRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.CsSubjectId,
+            classId,
             type = "SINGLE",
             content = $"Close Q {tag}",
             difficulty = 1,

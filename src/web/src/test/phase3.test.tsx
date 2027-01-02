@@ -234,3 +234,22 @@ it('lets Admin switch a registered user role between Student and Teacher after c
     ),
   );
 });
+
+it('renders exactly 3 tabs on AdminPage without Subjects tab and falls back ?tab=subjects to Người dùng', async () => {
+  useAuthStore.setState({ user: { id: 'admin-1', email: 'admin@gmail.com', fullName: 'Quản trị', sysRole: 'ADMIN', status: 'ACTIVE' } });
+  const fetchSpy = vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
+    if (path.startsWith('/api/v1/admin/users?')) return { items: [], total: 0 };
+    return [];
+  });
+
+  show('/admin?tab=subjects');
+
+  const tabs = await screen.findAllByRole('tab');
+  expect(tabs.map((t) => t.textContent)).toEqual(['Người dùng', 'Cấu hình AI', 'Nhật ký kiểm toán']);
+  expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+  expect(screen.queryByRole('tab', { name: 'Môn học' })).toBeNull();
+  expect(screen.queryByLabelText('Mã môn')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Tạo môn học' })).toBeNull();
+  expect(await screen.findByLabelText('Tìm người dùng')).toBeInTheDocument();
+  expect(fetchSpy.mock.calls.some(([p]) => String(p).includes('/subjects'))).toBe(false);
+});

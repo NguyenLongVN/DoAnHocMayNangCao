@@ -91,6 +91,7 @@ public sealed class StudentHubTests(TestWebAppFactory factory)
         await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.CsSubjectId,
+            classId = csClassId,
             type = "SINGLE",
             content = $"Q-{tag}",
             difficulty = 1,
@@ -297,6 +298,7 @@ public sealed class StudentHubTests(TestWebAppFactory factory)
         var qRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.CsSubjectId,
+            classId = csClassId,
             type = "SINGLE",
             content = $"SchedQ-{tag}",
             difficulty = 1,

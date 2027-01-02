@@ -244,7 +244,7 @@
   .class-tabs { gap: 0 16px; }
   .class-tabs :is(a,button) { font-size: .8125rem; }
   .class-library > div { display: block; padding: 12px 0; }
-  .class-library button { padding-left: 0; }
+  .class-library > div > button { padding-left: 0; }
   .plan-step > div:last-child { gap: 4px; }
   .waiting-plan a { grid-template-columns: 56px 1fr auto; }
 }

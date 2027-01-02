@@ -1,3 +1,4 @@
+using Shared.Kernel.Authorization;
 using System.Text.Json;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
@@ -88,8 +89,8 @@ internal sealed class AntiCheatAndResultService(
                 weight = 0;
             var severity = type switch
             {
-                "DEVTOOLS_SUSPECTED" => "MEDIUM",
-                "MULTI_SESSION" => "HIGH",
+                "DEVTOOLS_SUSPECTED" or "SCREENSHOT_ATTEMPT" => "MEDIUM",
+                "MULTI_SESSION" or "WATERMARK_TAMPER" => "HIGH",
                 _ => "LOW"
             };
 
@@ -181,12 +182,7 @@ internal sealed class AntiCheatAndResultService(
             var conn = (NpgsqlConnection)db.Database.GetDbConnection();
             if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
             var isTeacher = await conn.ExecuteScalarAsync<bool>(new CommandDefinition(
-                """
-                SELECT EXISTS(
-                    SELECT 1 FROM class_members
-                    WHERE class_id = @ClassId AND user_id = @UserId AND status = 'ACTIVE' AND role = 'TEACHER'
-                );
-                """,
+                $"SELECT EXISTS(SELECT 1 FROM classes c WHERE c.id = @ClassId AND {ClassAccess.CanManage});",
                 new { quiz.ClassId, UserId = callerId },
                 cancellationToken: ct));
             if (!isTeacher) throw new ForbiddenException();
@@ -227,10 +223,21 @@ internal sealed class AntiCheatAndResultService(
             .Where(a => a.AttemptId == attemptId)
             .ToDictionaryAsync(a => a.SnapshotId, ct);
 
+        var conn2 = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn2.State != System.Data.ConnectionState.Open) await conn2.OpenAsync(ct);
+        var linkedAssignmentId = await conn2.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+            "SELECT id FROM assignments WHERE linked_quiz_id = @QuizId AND is_active = true LIMIT 1;",
+            new { QuizId = quiz.Id },
+            cancellationToken: ct));
+
         return new
         {
             attemptId = attempt.Id,
+            quizId = quiz.Id,
             classId = quiz.ClassId,
+            purpose = quiz.Purpose,
+            linkedAssignmentId,
+            showAnswersAfterSubmit = quiz.ShowCorrectAnswers,
             status = attempt.Status,
             attemptMode = attempt.AttemptMode,
             decision = attempt.Decision,

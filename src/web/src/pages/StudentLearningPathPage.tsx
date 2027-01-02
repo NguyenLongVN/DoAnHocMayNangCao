@@ -214,26 +214,26 @@ export function StudentLearningPathPage() {
   const hasInsufficientData = masteries.some((m) => m.confidenceLevel < thresholds.confidence);
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto min-w-0 max-w-7xl space-y-6 pb-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link
             to={backNav.to}
             onClick={backNav.onClick}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1D4ED8] hover:underline"
+            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-indigo-600 dark:text-slate-300 dark:hover:bg-[#1D2738] dark:hover:text-indigo-300"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Quay lại lớp học
           </Link>
-          <h1 className="mt-1 text-2xl font-bold text-[#0F172A]">Lộ trình cá nhân hóa & Tiến độ</h1>
+          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#0F172A] dark:text-slate-100">Lộ trình cá nhân hóa &amp; Tiến độ</h1>
         </div>
 
-        <div className="flex rounded-lg border border-[#E2E8F0] bg-white p-1">
+        <div className="flex rounded-xl border border-[#E2E8F0] bg-white p-1 dark:border-[#242B35] dark:bg-[#131A24]">
           <button
             type="button"
             onClick={() => setTab('path')}
-            className={`rounded-md px-3 py-1.5 text-sm font-semibold ${
-              tab === 'path' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] hover:text-[#0F172A]'
+            className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+              tab === 'path' ? 'bg-indigo-600 text-white shadow-xs' : 'text-[#475569] hover:text-[#0F172A] dark:text-slate-300 dark:hover:text-white'
             }`}
           >
             Lộ trình học tập
@@ -241,8 +241,8 @@ export function StudentLearningPathPage() {
           <button
             type="button"
             onClick={() => setTab('progress')}
-            className={`rounded-md px-3 py-1.5 text-sm font-semibold ${
-              tab === 'progress' ? 'bg-[#1D4ED8] text-white' : 'text-[#475569] hover:text-[#0F172A]'
+            className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+              tab === 'progress' ? 'bg-indigo-600 text-white shadow-xs' : 'text-[#475569] hover:text-[#0F172A] dark:text-slate-300 dark:hover:text-white'
             }`}
           >
             Tiến độ nắm vững kiến thức
@@ -282,24 +282,24 @@ export function StudentLearningPathPage() {
               </div>
             )}
 
-            <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xs space-y-3">
+            <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-xs space-y-3 dark:border-[#242B35] dark:bg-[#131A24]">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-lg font-bold text-[#0F172A]">{path.title}</h2>
+                <h2 className="text-lg font-bold text-[#0F172A] dark:text-slate-100">{path.title}</h2>
                 <div className="flex items-center gap-2">
                   <Badge tone={path.source === 'RULE_BASED' ? 'warning' : 'info'}>
                     Nguồn · {formatSourceLabel(path.source)}
                   </Badge>
                   {path.publishedAt && (
-                    <span className="text-xs text-[#64748B]">
+                    <span className="text-xs text-[#64748B] dark:text-slate-400">
                       Duyệt lúc {formatDateTimeVi(path.publishedAt)}
                     </span>
                   )}
                 </div>
               </div>
               {parsedGoal.summary && (
-                <p className="text-sm leading-relaxed text-[#334155]">{parsedGoal.summary}</p>
+                <p className="text-sm leading-relaxed text-[#334155] dark:text-slate-300">{parsedGoal.summary}</p>
               )}
-              {(parsedGoal.strengths?.length || parsedGoal.weaknesses?.length) && (
+              {Boolean(parsedGoal.strengths?.length || parsedGoal.weaknesses?.length) && (
                 <div className="grid gap-3 pt-2 sm:grid-cols-2">
                   {parsedGoal.strengths && parsedGoal.strengths.length > 0 && (
                     <div className="rounded-xl bg-[#DCFCE7]/50 p-3 text-xs text-[#14532D]">

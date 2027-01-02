@@ -135,6 +135,7 @@ public sealed class GradingNotificationTests(TestWebAppFactory factory)
             var qId = (await ReadJsonAsync(await teacher.PostAsJsonAsync("/api/v1/questions", new
             {
                 subjectId = SubjectConfiguration.MathSubjectId,
+                classId,
                 type = "SHORT",
                 interactionType = "ESSAY",
                 content = $"Cau tu luan {i} ({tag})",

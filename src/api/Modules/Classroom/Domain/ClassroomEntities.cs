@@ -66,7 +66,8 @@ public sealed class Assignment : BaseEntity, IConcurrencyAware
     public Guid ClassId { get; set; }
     public Guid CreatedBy { get; set; }
     public string Title { get; set; } = string.Empty;
-    public string AssignmentType { get; set; } = "HOMEWORK"; // HOMEWORK | EXAM
+    public string AssignmentType { get; set; } = "HOMEWORK"; // FILE_SUBMISSION | QUIZ_HOMEWORK | HOMEWORK | EXAM
+    public Guid? LinkedQuizId { get; set; }
     public string? Description { get; set; }
     public string? Instructions { get; set; }
     public decimal MaxScore { get; set; } = 100m;

@@ -162,6 +162,7 @@ public sealed class GapAuditVerificationTests(TestWebAppFactory factory)
         var qRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "SINGLE",
             content = "3 + 3 = ?",
             difficulty = 1,

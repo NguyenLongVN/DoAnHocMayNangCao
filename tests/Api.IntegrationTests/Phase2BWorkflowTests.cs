@@ -103,7 +103,7 @@ public sealed partial class Step4ExamCoreTests
         var (student, studentId, _, _) = await factory.CreateAuthenticatedClientAsync($"grade_s{tag}@gmail.com");
         var (classId, topicId, _, _) = await SetupClassAndQuestionsAsync(teacher, student, tag);
         var question = await Json(await teacher.PostAsJsonAsync("/api/v1/questions", new {
-            subjectId = SubjectConfiguration.MathSubjectId, type = "SHORT", content = "Giải thích", difficulty = 1,
+            subjectId = SubjectConfiguration.MathSubjectId, classId, type = "SHORT", content = "Giải thích", difficulty = 1,
             gradingRubric = new { criteria = "Giải thích đúng" }, topics = new[] { new { topicId, weight = 1 } }
         }));
         var quizId = await CreateAndPublishManualQuizAsync(teacher, classId, question.GetProperty("id").GetGuid(), 10);
@@ -209,7 +209,7 @@ public sealed partial class Step4ExamCoreTests
         Assert.True(detail.GetProperty("options")[0].GetProperty("isCorrect").GetBoolean());
         Assert.Equal(1m, detail.GetProperty("topics")[0].GetProperty("weight").GetDecimal());
         Assert.Equal(HttpStatusCode.Forbidden, (await student.GetAsync(url)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await otherTeacher.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await otherTeacher.GetAsync(url)).StatusCode);
         Task<HttpResponseMessage> Edit(string content) => teacher.PatchAsJsonAsync(url, new {
             type = "SINGLE", content = "2+2", explanation = "Cộng", difficulty = 1,
             rowVersion = detail.GetProperty("rowVersion"),

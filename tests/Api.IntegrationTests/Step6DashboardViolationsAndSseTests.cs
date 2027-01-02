@@ -52,6 +52,7 @@ public sealed class Step6DashboardViolationsAndSseTests(TestWebAppFactory factor
         var qRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "SINGLE",
             content = "Q?",
             difficulty = 1,

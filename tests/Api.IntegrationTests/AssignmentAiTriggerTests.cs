@@ -17,11 +17,15 @@ public sealed class AssignmentAiTriggerTests(TestWebAppFactory factory)
         return JsonDocument.Parse(body).RootElement;
     }
 
-    [Fact]
-    public async Task QuestionBasedAssignment_WithQuestionTopicId_TriggersAiJobOnAutoGradeAndManualGrade()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task QuestionBasedAssignment_WithQuestionTopicId_TriggersAiJobOnAutoGradeAndManualGrade(bool asAdmin)
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
         var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"asgai_t{tag}@gmail.com", "TEACHER");
+        var (admin, adminId, _, _) = await factory.CreateAuthenticatedClientAsync($"grader_{tag}@gmail.com", "ADMIN");
+        var grader = asAdmin ? admin : teacher;
         var (student, studentId, _, _) = await factory.CreateAuthenticatedClientAsync($"asgai_s{tag}@gmail.com");
 
         var cls = await ReadJsonAsync(await teacher.PostAsJsonAsync("/api/v1/classes", new
@@ -156,12 +160,13 @@ public sealed class AssignmentAiTriggerTests(TestWebAppFactory factory)
             .GetProperty("id")
             .GetGuid();
 
-        await ReadJsonAsync(await teacher.PutAsJsonAsync($"/api/v1/submissions/{essaySubId}/grade-answers", new
+        await ReadJsonAsync(await grader.PutAsJsonAsync($"/api/v1/submissions/{essaySubId}/grade-answers", new
         {
             answers = new[] { new { submissionAnswerId = answerId, awardedPoints = 8.5m, feedback = "Tot" } },
             overallFeedback = "Dat yeu cau",
             publishGrades = false
         }));
+        if (asAdmin) await ClassAuditAssert.Recorded(admin, adminId, classId, essayAsgId, "ASSIGNMENT_GRADED");
 
         using (var scope = factory.Services.CreateScope())
         {

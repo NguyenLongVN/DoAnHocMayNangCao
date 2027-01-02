@@ -67,6 +67,14 @@ public sealed class GlobalExceptionHandler(
         }
 
         httpContext.Response.StatusCode = statusCode;
+        if (exception is QuizLockedBeforeOpenException lockedEx)
+        {
+            await httpContext.Response.WriteAsJsonAsync(
+                new { statusCode, errorCode, message, openAt = lockedEx.OpenAt, requestId },
+                cancellationToken);
+            return true;
+        }
+
         await httpContext.Response.WriteAsJsonAsync(
             new ApiErrorResponse(statusCode, errorCode, message, requestId),
             cancellationToken);

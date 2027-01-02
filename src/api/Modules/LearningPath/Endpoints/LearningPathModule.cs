@@ -64,11 +64,11 @@ public static class LearningPathModule
             .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>();
 
         lpGroup.MapPatch("/", async (
-            Guid pathId,
+            Guid pathId, HttpContext http,
             UpdateLearningPathRequest req,
             LearningPathService svc,
             CancellationToken ct) =>
-            Results.Ok(await svc.UpdateLearningPathAsync(pathId, req, ct)))
+            Results.Ok(await svc.UpdateLearningPathAsync(pathId, http.User.GetUserId(), req, ct)))
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         lpGroup.MapPost("/publish", async (

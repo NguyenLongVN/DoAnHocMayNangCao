@@ -203,12 +203,14 @@ public sealed partial class Step4ExamCoreTests
         Assert.Equal(9, state.GetProperty("remainingViolationPoints").GetInt32());
         Assert.False(state.GetProperty("autoSubmitOnLimit").GetBoolean());
         var version = (await Preview(true)).GetProperty("rowVersion").GetInt32();
-        await Json(await teacher.PatchAsJsonAsync(quizUrl, new
+        var publishedEdit = await teacher.PatchAsJsonAsync(quizUrl, new
         {
             title = "Updated", selectionMode = "MATRIX", maxScore = 10, durationMinutes = 20, maxAttempts = 1,
             strictClose = true, maxViolations = 9, autoSubmitOnLimit = false, showResultPolicy = policy,
             closeAt = future, rowVersion = version, showCorrectAnswers = true
-        }));
+        });
+        Assert.Equal(HttpStatusCode.Conflict, publishedEdit.StatusCode);
+        Assert.Equal("QUIZ_MUST_REVOKE_TO_DRAFT", (await publishedEdit.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
         await Preview(true);
         var attemptId = state.GetProperty("attemptId").GetGuid();
         var url = $"/api/v1/attempts/{attemptId}";

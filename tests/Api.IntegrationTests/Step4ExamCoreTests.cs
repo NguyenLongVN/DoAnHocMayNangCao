@@ -287,10 +287,16 @@ public sealed partial class Step4ExamCoreTests(TestWebAppFactory factory)
         var shortage = await teacher.PostAsync(publish, null);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, shortage.StatusCode);
         Assert.Contains("thiếu 1", await shortage.Content.ReadAsStringAsync());
-        (await other.PostAsJsonAsync("/api/v1/classes", new { subjectId = SubjectConfiguration.MathSubjectId, name = $"Other {tag}" })).EnsureSuccessStatusCode();
+        var otherCls = await Json(await other.PostAsJsonAsync("/api/v1/classes", new
+        {
+            subjectId = SubjectConfiguration.MathSubjectId,
+            name = $"Other Matrix Class {tag}"
+        }));
+        var otherClassId = otherCls.GetProperty("id").GetGuid();
+
         await Json(await other.PostAsJsonAsync("/api/v1/questions", new
         {
-            subjectId = SubjectConfiguration.MathSubjectId, type = "SINGLE", content = "Private", difficulty = 1,
+            subjectId = SubjectConfiguration.MathSubjectId, classId = otherClassId, type = "SINGLE", content = "Private", difficulty = 1,
             options = new[] { new { label = "A", content = "A", isCorrect = true, position = 1 },
                               new { label = "B", content = "B", isCorrect = false, position = 2 } },
             topics = new[] { new { topicId, weight = 1m } }
@@ -316,7 +322,7 @@ public sealed partial class Step4ExamCoreTests(TestWebAppFactory factory)
         }));
         await Json(await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
-            subjectId = SubjectConfiguration.MathSubjectId, type = "SINGLE", content = "First only", difficulty = 1,
+            subjectId = SubjectConfiguration.MathSubjectId, classId, type = "SINGLE", content = "First only", difficulty = 1,
             options, topics = new[] { new { topicId, weight = 1m } }
         }));
         var feasible = await Json(await teacher.PostAsJsonAsync($"/api/v1/classes/{classId}/quizzes", new
@@ -459,6 +465,7 @@ public sealed partial class Step4ExamCoreTests(TestWebAppFactory factory)
         var qRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "SINGLE",
             content = "2 + 2 = ?",
             explanation = "Basic arithmetic",

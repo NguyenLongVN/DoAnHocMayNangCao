@@ -108,9 +108,12 @@ it('shows all draft steps and stale warning before publish and confirms rejectio
 
 it('navigates from QuestionBankPage to QuestionEditorPage for create and edit without inline modal', async () => {
   vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
-    if (path === '/api/v1/subjects?mine=true') return [{ id: 's', code: 'TOAN', name: 'Toán', canWrite: true }];
+    if (path === '/api/v1/classes') {
+      return [{ id: 'cls-1', subjectId: 's', ownerTeacherId: 'student', name: 'Toán 11A1', subjectName: 'Toán', status: 'ACTIVE', membershipStatus: 'ACTIVE' }];
+    }
+    if (path.endsWith('/subjects')) return [{ id: 's', code: 'TOAN', name: 'Toán' }];
     if (path.endsWith('/topics')) return [{ id: 't', name: 'Hàm số', depth: 1, slug: 'ham-so', isActive: true }];
-    if (path.startsWith('/api/v1/questions?subjectId=')) {
+    if (path.startsWith('/api/v1/questions?classId=')) {
       return [
         { id: 'q1', type: 'SINGLE', content: '2 + 2 = ?', difficulty: 1, version: 1, rowVersion: 1, status: 'ACTIVE', visibility: 'PRIVATE', createdBy: 'student' },
       ];
@@ -119,6 +122,7 @@ it('navigates from QuestionBankPage to QuestionEditorPage for create and edit wi
       return {
         id: 'q1',
         subjectId: 's',
+        classId: 'cls-1',
         rowVersion: 1,
         type: 'SINGLE',
         content: '2 + 2 = ?',
@@ -148,9 +152,9 @@ it('navigates from QuestionBankPage to QuestionEditorPage for create and edit wi
     </QueryClientProvider>,
   );
 
-  // Edit link goes to /question-bank/q1/edit
+  // Edit link goes to /question-bank/q1/edit?classId=cls-1
   const editLink = await screen.findByRole('link', { name: 'Chỉnh sửa câu hỏi' });
-  expect(editLink).toHaveAttribute('href', '/question-bank/q1/edit');
+  expect(editLink).toHaveAttribute('href', '/question-bank/q1/edit?classId=cls-1');
 
   // Create button navigates to QuestionEditorPage (no modal inside QuestionBankPage)
   const createBtn = await screen.findByRole('button', { name: /Thêm câu hỏi mới/i });

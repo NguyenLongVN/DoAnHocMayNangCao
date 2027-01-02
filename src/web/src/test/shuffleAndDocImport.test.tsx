@@ -64,59 +64,81 @@ describe('Shuffle checkboxes & DocumentImportModal', () => {
         return [{ id: 'top-1', name: 'Cơ sở dữ liệu', depth: 1 }];
       }
       if (path.startsWith('/api/v1/questions?')) return [];
-      if (path === '/api/v1/questions/import-document' && init?.method === 'POST') {
+      if (path === '/api/v1/questions/import/parse' && init?.method === 'POST') {
         return {
-          summary: {
-            totalQuestions: 2,
-            sectionCount: 1,
-            singleCount: 2,
-            multiCount: 0,
-            trueFalseCount: 0,
-            shortCount: 0,
-            essayCount: 0,
-            warningCount: 1,
-          },
-          sections: [
+          modeUsed: 'rule',
+          fileName: 'de-sql.docx',
+          totalDetected: 2,
+          validCount: 1,
+          warningCount: 1,
+          suggestAiMode: false,
+          globalWarnings: [],
+          items: [
             {
-              title: 'Phần 1: SQL',
-              questions: [
-                {
-                  tempId: 'imp-1',
-                  sectionTitle: 'Phần 1: SQL',
-                  content: 'Lệnh SQL sắp xếp kết quả?',
-                  questionType: 'SINGLE',
-                  isTrueFalsePreset: false,
-                  difficulty: 2,
-                  options: [
-                    { label: 'A', text: 'GROUP BY', isCorrect: false },
-                    { label: 'B', text: 'ORDER BY', isCorrect: false },
-                  ],
-                  acceptedAnswers: [],
-                  explanation: 'Dùng ORDER BY.',
-                  warnings: ['MISSING_CORRECT_ANSWER'],
-                },
-                {
-                  tempId: 'imp-2',
-                  sectionTitle: 'Phần 1: SQL',
-                  content: 'Lệnh SQL chọn cột?',
-                  questionType: 'SINGLE',
-                  isTrueFalsePreset: false,
-                  difficulty: 1,
-                  options: [
-                    { label: 'A', text: 'SELECT', isCorrect: true },
-                    { label: 'B', text: 'DROP', isCorrect: false },
-                  ],
-                  acceptedAnswers: [],
-                  explanation: null,
-                  warnings: [],
-                },
+              tempId: 'imp-1',
+              orderIndex: 1,
+              content: 'Lệnh SQL sắp xếp kết quả?',
+              questionType: 'SINGLE',
+              difficulty: 2,
+              options: [
+                { label: 'A', content: 'GROUP BY', isCorrect: false },
+                { label: 'B', content: 'ORDER BY', isCorrect: false },
               ],
+              correctAnswerText: null,
+              explanation: 'Dùng ORDER BY.',
+              validationErrors: ['Chưa chọn đáp án đúng cho câu trắc nghiệm.'],
+            },
+            {
+              tempId: 'imp-2',
+              orderIndex: 2,
+              content: 'Lệnh SQL chọn cột?',
+              questionType: 'SINGLE',
+              difficulty: 1,
+              options: [
+                { label: 'A', content: 'SELECT', isCorrect: true },
+                { label: 'B', content: 'DROP', isCorrect: false },
+              ],
+              correctAnswerText: null,
+              explanation: null,
+              validationErrors: [],
             },
           ],
         };
       }
-      if (path === '/api/v1/questions' && init?.method === 'POST') {
-        return { id: `q-${Math.random()}`, rowVersion: 1 };
+      if (path === '/api/v1/questions/import/commit' && init?.method === 'POST') {
+        return {
+          importedCount: 2,
+          questionIds: ['q-imp-1', 'q-imp-2'],
+          addedToQuizCount: 0,
+          createdQuestions: [
+            {
+              id: 'q-imp-1',
+              content: 'Lệnh SQL sắp xếp kết quả?',
+              questionType: 'SINGLE',
+              difficulty: 2,
+              options: [
+                { label: 'A', content: 'GROUP BY', isCorrect: false },
+                { label: 'B', content: 'ORDER BY', isCorrect: true },
+              ],
+              correctAnswerText: null,
+              explanation: 'Dùng ORDER BY.',
+              topicIds: ['top-1'],
+            },
+            {
+              id: 'q-imp-2',
+              content: 'Lệnh SQL chọn cột?',
+              questionType: 'SINGLE',
+              difficulty: 1,
+              options: [
+                { label: 'A', content: 'SELECT', isCorrect: true },
+                { label: 'B', content: 'DROP', isCorrect: false },
+              ],
+              correctAnswerText: null,
+              explanation: null,
+              topicIds: ['top-1'],
+            },
+          ],
+        };
       }
       if (path === '/api/v1/classes/cls-1/quizzes' && init?.method === 'POST') {
         return { id: 'quiz-99' };
@@ -137,23 +159,28 @@ describe('Shuffle checkboxes & DocumentImportModal', () => {
     fireEvent.click(qShuffle);
     expect(qShuffle.checked).toBe(true);
 
-    // Open DocumentImportModal
-    fireEvent.click(screen.getByRole('button', { name: /Nhập từ Word \/ PDF/i }));
+    // Open Hybrid ImportQuestionsModal
+    fireEvent.click(screen.getByRole('button', { name: /Nhập từ DOCX \/ PDF/i }));
     const dialog = await screen.findByRole('dialog');
-    const fileInput = within(dialog).getByLabelText('Chọn file Word hoặc PDF');
+    const fileInput = within(dialog).getByLabelText('Chọn tệp Word hoặc PDF');
     const fakeDocx = new File([new Uint8Array([0x50, 0x4b, 0x03, 0x04])], 'de-sql.docx', {
       type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     });
     fireEvent.change(fileInput, { target: { files: [fakeDocx] } });
+    const parseBtn = within(dialog).getByRole('button', { name: 'Phân tích tệp' });
+    await waitFor(() => expect(parseBtn).not.toBeDisabled());
+    fireEvent.click(parseBtn);
 
-    // Preview step shows warning for missing answer and lets user click option B to fix it
-    expect(await within(dialog).findByText(/1 câu chưa rõ đáp án đúng/i)).toBeInTheDocument();
-    expect(within(dialog).getByText('Chưa nhận diện được đáp án đúng')).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: /B\.\s*ORDER BY/i }));
-    expect(within(dialog).queryByText('Chưa nhận diện được đáp án đúng')).toBeNull();
+    // Preview step shows warning for missing answer and lets user mark option B to fix it
+    expect(await within(dialog).findByText(/Cần kiểm tra: 1/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Chưa xác định được đáp án đúng/i)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByLabelText('Đáp án đúng câu 1 phương án B'));
+    await waitFor(() => {
+      expect(within(dialog).queryByText(/Chưa xác định được đáp án đúng/i)).toBeNull();
+    });
 
-    // Insert both questions into QuizBuilderPage
-    fireEvent.click(within(dialog).getByRole('button', { name: /Chèn 2 câu hỏi vào đề/i }));
+    // Commit both questions into QuizBuilderPage
+    fireEvent.click(within(dialog).getByRole('button', { name: /Lưu & thêm 2 câu vào đề thi/i }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     expect(screen.getByDisplayValue('Lệnh SQL sắp xếp kết quả?')).toBeInTheDocument();

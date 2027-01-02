@@ -10,6 +10,7 @@ import { Button } from '../ui/Primitives';
 export interface ChangeClassCodeResult {
   id: string;
   joinCode: string;
+  rowVersion?: number;
   joinCodeExpiresAt?: string | null;
 }
 

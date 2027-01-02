@@ -2,6 +2,7 @@ export const supervisionOptions = [
   ['requireFullscreen', 'Yêu cầu toàn màn hình', 'Thoát toàn màn hình trên thiết bị hỗ trợ tính 1 điểm vi phạm.'],
   ['trackFocusLoss', 'Ghi nhận rời màn hình', 'Chuyển tab hoặc rời cửa sổ từ 3 giây tính 1 điểm mỗi lần.'],
   ['blockClipboard', 'Hạn chế sao chép và dán', 'Chặn sao chép, cắt, dán và menu chuột phải trong bài làm.'],
+  ['preventScreenshot', 'Chống chụp màn hình & gắn watermark truy vết', 'Hiển thị watermark thông tin học sinh, che mờ nội dung khi rời cửa sổ và chặn phím PrintScreen / in PDF.'],
   ['detectDevTools', 'Ghi nhận dấu hiệu mở công cụ phát triển', 'Ghi nhận phím tắt và dấu hiệu bất thường để giáo viên xem xét.'],
   ['trackResizeAnomaly', 'Ghi nhận thay đổi kích thước bất thường', 'Ghi nhận khi diện tích cửa sổ giảm hơn 15% để giáo viên xem xét.'],
 ] as const;
@@ -9,7 +10,7 @@ export const supervisionOptions = [
 export type Supervision = Record<typeof supervisionOptions[number][0], boolean>;
 export const defaults: Supervision = {
   requireFullscreen: false, trackFocusLoss: false, blockClipboard: false,
-  detectDevTools: false, trackResizeAnomaly: false,
+  preventScreenshot: false, detectDevTools: false, trackResizeAnomaly: false,
 };
 
 export function hasSupervision(policy: Supervision) {
@@ -30,7 +31,7 @@ export function ExamRules({ policy }: { policy: Supervision & {
         <strong>{label}.</strong> {hint}
       </li>)}
     </ul>}
-    {(policy.trackFocusLoss || policy.requireFullscreen || policy.version === 1) && (
+    {(policy.trackFocusLoss || policy.requireFullscreen || policy.preventScreenshot || policy.version === 1) && (
       <p>Giới hạn {policy.maxViolations} điểm vi phạm. {policy.autoSubmitOnLimit
         ? 'Tự nộp khi chạm ngưỡng.' : 'Ghi nhận để giáo viên xem xét.'}</p>
     )}

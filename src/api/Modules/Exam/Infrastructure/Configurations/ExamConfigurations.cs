@@ -14,9 +14,11 @@ public sealed class QuizConfiguration : IEntityTypeConfiguration<Quiz>
         builder.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(x => x.Title).HasMaxLength(255).IsRequired();
         builder.Property(x => x.SelectionMode).HasMaxLength(20).HasDefaultValue("MANUAL").IsRequired();
+        builder.Property(x => x.Purpose).HasMaxLength(20).HasDefaultValue("EXAM").IsRequired();
         builder.Property(x => x.Matrix).HasColumnType("jsonb");
         builder.Property(x => x.MaxScore).HasPrecision(7, 2).HasDefaultValue(10m).IsRequired();
-        builder.Property(x => x.MaxAttempts).HasDefaultValue(1).IsRequired();
+        builder.Property(x => x.DurationMinutes).IsRequired(false);
+        builder.Property(x => x.MaxAttempts).IsRequired(false);
         builder.Property(x => x.OpenAt).HasColumnType("timestamptz");
         builder.Property(x => x.CloseAt).HasColumnType("timestamptz");
         builder.Property(x => x.StrictClose).HasDefaultValue(true).IsRequired();
@@ -26,12 +28,15 @@ public sealed class QuizConfiguration : IEntityTypeConfiguration<Quiz>
         builder.Property(x => x.ShowCorrectAnswers).HasDefaultValue(true).IsRequired();
         builder.Property(x => x.MaxViolations).HasDefaultValue(5).IsRequired();
         builder.Property(x => x.AutoSubmitOnLimit).HasDefaultValue(true).IsRequired();
+        builder.Property(x => x.PreventScreenshot).HasDefaultValue(false).IsRequired();
+        builder.Property(x => x.AccessPasswordHash).HasMaxLength(255);
         builder.Property(x => x.Status).HasMaxLength(20).HasDefaultValue("DRAFT").IsRequired();
         builder.Property(x => x.RowVersion).HasDefaultValue(1).IsConcurrencyToken().IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnType("timestamptz").HasDefaultValueSql("now()");
         builder.Property(x => x.UpdatedAt).HasColumnType("timestamptz").HasDefaultValueSql("now()");
 
         builder.HasIndex(x => new { x.ClassId, x.Status });
+        builder.HasIndex(x => new { x.ClassId, x.Purpose, x.Status });
     }
 }
 

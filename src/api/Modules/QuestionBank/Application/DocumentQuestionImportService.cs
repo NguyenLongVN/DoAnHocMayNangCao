@@ -89,7 +89,7 @@ public sealed partial class DocumentQuestionImportService
         return VietnameseExamDocumentParser.Parse(lines, mode);
     }
 
-    private static bool HasValidMagicBytes(string ext, byte[] bytes)
+    internal static bool HasValidMagicBytes(string ext, byte[] bytes)
     {
         if (ext == ".docx")
         {
@@ -271,16 +271,18 @@ public sealed partial class DocumentQuestionImportService
     private static bool LooksLikeAnswerLetterRow(List<string> row)
         => row.Count(cell => Regex.IsMatch(cell, @"^\s*[A-F](?:\s*[,;/]\s*[A-F])*\s*$", RegexOptions.IgnoreCase)) >= Math.Max(2, row.Count / 2);
 
-    internal static List<ExtractedLine> ExtractPdfLines(byte[] bytes)
+    internal static (List<ExtractedLine> Lines, int PageCount, int TotalChars) ExtractPdfLinesWithStats(byte[] bytes)
     {
         try
         {
             using var document = PdfDocument.Open(bytes);
             var lines = new List<ExtractedLine>();
             var totalChars = 0;
+            var pageCount = 0;
 
             foreach (var page in document.GetPages())
             {
+                pageCount++;
                 var words = page.GetWords().ToList();
                 if (words.Count == 0)
                 {
@@ -337,22 +339,23 @@ public sealed partial class DocumentQuestionImportService
                 }
             }
 
-            if (totalChars < 15)
-            {
-                throw new BusinessRuleException(
-                    "File PDF hiện ở dạng ảnh scan chưa có lớp chữ để trích xuất. Vui lòng chuyển sang file Word (.docx) hoặc PDF có thể bôi đen chữ.");
-            }
-
-            return lines;
-        }
-        catch (BusinessRuleException)
-        {
-            throw;
+            return (lines, pageCount, totalChars);
         }
         catch (Exception)
         {
             throw new BadRequestException("Không thể đọc tệp PDF. Tệp có thể bị hỏng hoặc được mã hóa mật khẩu.");
         }
+    }
+
+    internal static List<ExtractedLine> ExtractPdfLines(byte[] bytes)
+    {
+        var (lines, _, totalChars) = ExtractPdfLinesWithStats(bytes);
+        if (totalChars < 15)
+        {
+            throw new BusinessRuleException(
+                "File PDF hiện ở dạng ảnh scan chưa có lớp chữ để trích xuất. Vui lòng chuyển sang file Word (.docx) hoặc PDF có thể bôi đen chữ.");
+        }
+        return lines;
     }
 }
 
@@ -377,6 +380,8 @@ internal static partial class VietnameseExamDocumentParser
         public string? InlineAnswerRaw { get; set; }
         public StringBuilder Explanation { get; } = new();
         public bool ReadingExplanation { get; set; }
+        public short Difficulty { get; set; } = 2;
+        public bool HintShort { get; set; }
     }
 
     [GeneratedRegex(@"^\s*(?:BẢNG\s+ĐÁP\s+ÁN|ĐÁP\s+ÁN\s+THAM\s+KHẢO|ĐÁP\s+ÁN\s+CHI\s+TIẾT|ĐÁP\s+ÁN)\s*:?\s*$", RegexOptions.IgnoreCase)]
@@ -385,14 +390,20 @@ internal static partial class VietnameseExamDocumentParser
     [GeneratedRegex(@"^\s*(?:(?:PHẦN|Phần)\s+(?:[IVXLC]+|\d+|[A-Z])(?:\s*[:.\-–]?\s*.*)?|(?:I{1,3}|IV|VI{0,3}|IX|X)\.\s+[A-ZÀ-ỸĐ].{2,})$")]
     private static partial Regex SectionHeaderRegex();
 
-    [GeneratedRegex(@"^\s*(?:Câu|Bài)\s+(\d+)\s*[:.)\-]?\s*(.*)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?:Câu|Bài|Question)\s+(\d+)\s*[:.)\-]?\s*(.*)$", RegexOptions.IgnoreCase)]
     private static partial Regex ExplicitQuestionRegex();
 
     [GeneratedRegex(@"^\s*(\d{1,3})\s*[.)]\s+(.+)$")]
     private static partial Regex NumberedQuestionRegex();
 
-    [GeneratedRegex(@"^\s*(?:Đáp\s*án(?:\s+đúng)?|Key)\s*[:.]\s*(.+)$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(?:Đáp\s*án(?:\s+đúng)?|Key|Answer)\s*[:.]\s*(.+)$", RegexOptions.IgnoreCase)]
     private static partial Regex InlineAnswerRegex();
+
+    [GeneratedRegex(@"^\s*(?:Độ\s*khó|Difficulty)\s*[:.]\s*([1-5])\s*$", RegexOptions.IgnoreCase)]
+    private static partial Regex DifficultyRegex();
+
+    [GeneratedRegex(@"^\s*(?:Loại|Dạng|Type)\s*[:.]\s*(.+)$", RegexOptions.IgnoreCase)]
+    private static partial Regex TypeHintRegex();
 
     [GeneratedRegex(@"^\s*(?:Giải\s*thích|Lời\s*giải|Hướng\s*dẫn(?:\s+giải)?)\s*[:.]\s*(.*)$", RegexOptions.IgnoreCase)]
     private static partial Regex ExplanationRegex();
@@ -489,6 +500,27 @@ internal static partial class VietnameseExamDocumentParser
             if (currentQ is null)
             {
                 // Ignore header boilerplate before first question unless it looks like content
+                continue;
+            }
+
+            var diffMatch = DifficultyRegex().Match(text);
+            if (diffMatch.Success && short.TryParse(diffMatch.Groups[1].Value, out var parsedDiff))
+            {
+                currentQ.ReadingExplanation = false;
+                currentQ.Difficulty = parsedDiff;
+                continue;
+            }
+
+            var typeHintMatch = TypeHintRegex().Match(text);
+            if (typeHintMatch.Success)
+            {
+                currentQ.ReadingExplanation = false;
+                var hintVal = typeHintMatch.Groups[1].Value.Trim();
+                if (hintVal.Contains("tự luận", StringComparison.OrdinalIgnoreCase) ||
+                    hintVal.Contains("short", StringComparison.OrdinalIgnoreCase))
+                {
+                    currentQ.HintShort = true;
+                }
                 continue;
             }
 
@@ -771,7 +803,7 @@ internal static partial class VietnameseExamDocumentParser
                 Content: content,
                 QuestionType: questionType,
                 IsTrueFalsePreset: isTrueFalse,
-                Difficulty: 2,
+                Difficulty: q.Difficulty,
                 Options: options,
                 AcceptedAnswers: [],
                 Explanation: string.IsNullOrWhiteSpace(explanation) ? null : explanation,
@@ -783,7 +815,7 @@ internal static partial class VietnameseExamDocumentParser
             ? q.InlineAnswerRaw.Split([';', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList()
             : [];
 
-        var openType = targetMode == "ASSIGNMENT" && accepted.Count == 0 ? "ESSAY" : "SHORT";
+        var openType = targetMode == "ASSIGNMENT" && !q.HintShort && accepted.Count == 0 ? "ESSAY" : "SHORT";
         if (openType == "SHORT" && accepted.Count == 0)
         {
             warnings.Add("MISSING_CORRECT_ANSWER");
@@ -795,7 +827,7 @@ internal static partial class VietnameseExamDocumentParser
             Content: content,
             QuestionType: openType,
             IsTrueFalsePreset: false,
-            Difficulty: 2,
+            Difficulty: q.Difficulty,
             Options: [],
             AcceptedAnswers: accepted,
             Explanation: string.IsNullOrWhiteSpace(explanation) ? null : explanation,

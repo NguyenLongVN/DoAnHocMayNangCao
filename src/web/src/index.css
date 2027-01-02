@@ -141,6 +141,11 @@
     border-color: var(--dark-divider);
   }
 
+  .dark select option,
+  .dark select optgroup {
+    background-color: #131A24;
+    color: #F1F5F9;
+  }
   .dark input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([class*="dark:bg-"]),
   .dark textarea:not([class*="dark:bg-"]),
   .dark select:not([class*="dark:bg-"]) {
@@ -203,18 +208,58 @@
   .table-body td.sticky > span { display: inline-block; white-space: normal; max-width: 5rem; }
 }
 
+/* The sidebar changes the available width independently of the viewport. */
+.admin-class-list { container-type: inline-size; }
+.admin-class-list :is(th, td) { padding-inline: 0.625rem; }
+.admin-class-list .table-body td:not(.sticky) { min-width: 0; overflow-wrap: break-word; }
+.admin-class-list td[data-column="actions"] { width: 1%; }
+@container (max-width: 58rem) {
+  .admin-class-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .admin-class-list :is(table, tbody) { display: block; }
+  .admin-class-list .table-body tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.875rem;
+  }
+  .admin-class-list tr + tr { border-top: 1px solid var(--divider); }
+  .admin-class-list .table-body tr td {
+    position: static;
+    width: auto;
+    border: none;
+    padding: 0;
+  }
+  .admin-class-list td:is([data-column="teacher"], [data-column="actions"]) { grid-column: 1 / -1; }
+  .admin-class-list td[data-column="students"] { grid-column: 2; grid-row: 2; }
+  .admin-class-list td[data-column="status"] { grid-column: 2; grid-row: 1; justify-self: end; }
+  .admin-class-list td[data-column="joinCode"] { grid-column: 1; grid-row: 2; }
+  .admin-class-list td[data-column="subject"] { grid-column: 1 / -1; }
+  .admin-class-list td:is([data-column="subject"], [data-column="students"], [data-column="teacher"])::before {
+    content: attr(data-label) " · ";
+    font-size: 0.75rem;
+    color: var(--ink-muted);
+  }
+  .admin-class-list td[data-column="teacher"] :is(div, p:first-child) { display: inline; }
+  .admin-class-list .class-actions { flex-wrap: wrap; justify-content: flex-start; }
+  .admin-class-list .class-actions > * { min-height: 2.5rem; }
+}
+
 .page-heading { padding-block: 8px 4px; }
-.summary-strip, .record-list {
+.record-list {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  border-radius: 16px;
 }
-.summary-strip {
-  background: var(--divider);
-  gap: 1px;
-  overflow: hidden;
+.summary-strip > div {
+  background: var(--bg-surface);
 }
-.summary-strip > div { background: var(--bg-surface); }
 .summary-strip > div:first-child dd { color: #4F46E5; }
 .dark .summary-strip > div:first-child dd { color: #A5B4FC; }
 .record-list > * { transition: background-color 150ms; }
@@ -269,5 +314,22 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .exam-print-protected > *:not(.exam-print-blocked-notice) {
+    display: none !important;
+  }
+  .exam-print-protected .exam-print-blocked-notice {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    min-height: 60vh;
+    padding: 2rem;
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: #0F172A;
+    text-align: center;
   }
 }

@@ -123,7 +123,7 @@ describe('AppShell Sidebar role-aware class list', () => {
     });
 
     vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (path: string) => {
-      if (path === '/api/v1/classes') return [makeClass('c-11a3', 'Toán 11A3', 'teacher-1')];
+      if (path.startsWith('/api/v1/classes')) return [makeClass('c-11a3', 'Toán 11A3', 'teacher-1')];
       return [];
     });
 
@@ -132,6 +132,7 @@ describe('AppShell Sidebar role-aware class list', () => {
     expect(await screen.findByRole('link', { name: /Quản trị hệ thống/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Ngân hàng câu hỏi/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Tất cả lớp học/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Đề thi & Kiểm tra/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Đăng xuất/i })).toBeInTheDocument();
 
     expect(screen.queryByText(/Lớp tôi đang học/i)).toBeNull();

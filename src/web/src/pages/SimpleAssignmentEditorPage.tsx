@@ -1,12 +1,14 @@
 import { useDraftChanges } from '../hooks/useDraftChanges';
 import { toDatetimeLocalValue, vietnamInputToIso } from '../lib/vietnamTime';
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Eye,
   FileText,
+  Lock,
+  RotateCcw,
   Save,
   Send,
 } from 'lucide-react';
@@ -23,6 +25,7 @@ import { useToastStore } from '../stores/toastStore';
 import type { ClassItemDto } from '../components/layout/AppShell';
 import type { AssignmentDetailResponse, AssignmentRecordDto } from '../types/assignment';
 import { Badge, Button, EmptyState, Input, Skeleton } from '../components/ui/Primitives';
+import { ConfirmDialog } from '../components/ui/Modal';
 import { VietnamDateTimePicker } from '../components/ui/VietnamDateTimePicker';
 import { RichContentEditor } from '../components/assignment/RichContentEditor';
 import { RichContentRenderer } from '../components/assignment/RichContentRenderer';
@@ -101,6 +104,44 @@ export function SimpleAssignmentEditorPage() {
 
   const isArchived = classQuery.data?.status === 'ARCHIVED';
   const assignmentStatus = detailQuery.data?.assignment.status ?? 'DRAFT';
+  const isDraftEditable = !isEditMode || assignmentStatus === 'DRAFT';
+
+  if (
+    isEditMode &&
+    detailQuery.data?.assignment.assignmentType === 'QUIZ_HOMEWORK' &&
+    detailQuery.data.assignment.linkedQuizId
+  ) {
+    return (
+      <Navigate
+        to={`/quizzes/${detailQuery.data.assignment.linkedQuizId}/manage?classId=${effectiveClassId || detailQuery.data.assignment.classId}&assignmentId=${assignmentId}`}
+        replace
+      />
+    );
+  }
+  const [revokeOpen, setRevokeOpen] = useState(false);
+
+  const revokeMutation = useMutation({
+    mutationFn: () => apiFetch(`/api/v1/assignments/${assignmentId}/revoke`, { method: 'POST' }),
+    onSuccess: () => {
+      setRevokeOpen(false);
+      setHydrated(false);
+      pushToast({
+        tone: 'success',
+        title: 'Đã thu hồi bài tập về trạng thái Nháp',
+        description: 'Bạn có thể chỉnh sửa nội dung và xuất bản lại khi hoàn tất.',
+      });
+      void qc.invalidateQueries({ queryKey: ['assignment-detail', assignmentId] });
+      void qc.invalidateQueries({ queryKey: ['assignments', effectiveClassId] });
+    },
+    onError: (e) => {
+      setRevokeOpen(false);
+      pushToast({
+        tone: 'error',
+        title: 'Không thể thu hồi bài tập',
+        description: isApiError(e) ? e.message : '',
+      });
+    },
+  });
 
   useEffect(() => {
     if (!detailQuery.data || hydrated) return;
@@ -328,7 +369,32 @@ export function SimpleAssignmentEditorPage() {
       {activePanel === 'submissions' && assignmentId ? (
         <AssignmentGradingPanel assignmentId={assignmentId} readOnly={isArchived} />
       ) : (
-        <fieldset disabled={isArchived} className="min-w-0 space-y-5 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-6">
+        <>
+          {isEditMode && !isDraftEditable && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/80 p-4 text-sm text-indigo-950 dark:border-indigo-500/30 dark:bg-[#192332] dark:text-indigo-100">
+              <div className="flex items-start gap-3">
+                <Lock className="mt-0.5 h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold">Bài tập đang ở trạng thái {formatStatusLabel(assignmentStatus)} (chỉ đọc)</p>
+                  <p className="text-xs text-indigo-800 dark:text-indigo-200/80">
+                    Để chỉnh sửa tiêu đề, nội dung, tệp đính kèm hoặc hạn nộp, vui lòng thu hồi bài tập về trạng thái Nháp trước.
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={isArchived}
+                loading={revokeMutation.isPending}
+                onClick={() => setRevokeOpen(true)}
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                Thu hồi về nháp
+              </Button>
+            </div>
+          )}
+
+        <fieldset disabled={isArchived || !isDraftEditable} className="min-w-0 space-y-5 rounded-xl border border-[#E2E8F0] bg-white p-4 sm:p-6 dark:border-[#242B35] dark:bg-[#131A24]">
           <Input
             label="Tiêu đề bài tập"
             value={title}
@@ -446,32 +512,52 @@ export function SimpleAssignmentEditorPage() {
           </div>
 
           <div className="draft-actions flex flex-wrap items-center justify-end gap-2">
-            {draftChanges.dirty && <span role="status" className="draft-note mr-auto">Chưa lưu</span>}
+            {draftChanges.dirty && isDraftEditable && <span role="status" className="draft-note mr-auto">Chưa lưu</span>}
             {hasUploading && (
               <span className="mr-auto text-xs font-medium text-[#D97706]">
                 Đang tải tệp lên, vui lòng đợi hoàn tất trước khi giao bài.
               </span>
             )}
-            <Button
-              variant="secondary"
-              disabled={isArchived}
-              loading={saveMutation.isPending}
-              onClick={() => saveMutation.mutate('DRAFT')}
-            >
-              <Save className="h-4 w-4" aria-hidden="true" />
-              Lưu nháp
-            </Button>
-            <Button
-              disabled={isArchived || hasUploading}
-              loading={saveMutation.isPending}
-              onClick={() => saveMutation.mutate('PUBLISHED')}
-            >
-              <Send className="h-4 w-4" aria-hidden="true" />
-              Giao bài
-            </Button>
+            {isDraftEditable && (
+              <>
+                <Button
+                  variant="secondary"
+                  disabled={isArchived}
+                  loading={saveMutation.isPending}
+                  onClick={() => saveMutation.mutate('DRAFT')}
+                >
+                  <Save className="h-4 w-4" aria-hidden="true" />
+                  Lưu nháp
+                </Button>
+                <Button
+                  disabled={isArchived || hasUploading}
+                  loading={saveMutation.isPending}
+                  onClick={() => saveMutation.mutate('PUBLISHED')}
+                >
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  {isEditMode ? 'Xuất bản lại' : 'Giao bài'}
+                </Button>
+              </>
+            )}
           </div>
         </fieldset>
+        </>
       )}
+
+      <ConfirmDialog
+        open={revokeOpen && !isArchived}
+        title="Thu hồi bài tập về Nháp?"
+        confirmLabel="Xác nhận thu hồi về nháp"
+        description={
+          <>
+            Bài tập “{title}” sẽ tạm ẩn với học sinh cho đến khi bạn xuất bản lại.
+            Toàn bộ bài học sinh đã nộp trước đó vẫn được giữ nguyên.
+          </>
+        }
+        onClose={() => setRevokeOpen(false)}
+        loading={revokeMutation.isPending}
+        onConfirm={() => revokeMutation.mutate()}
+      />
     </div>
   );
 }

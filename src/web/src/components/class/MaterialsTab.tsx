@@ -21,7 +21,7 @@ import { formatDateTimeVi } from '../../lib/pkce';
 import { presignAndUploadFile, validateUploadFile } from '../../lib/upload';
 import { useToastStore } from '../../stores/toastStore';
 import { Badge, Button, EmptyState, Input, Skeleton, Textarea } from '../ui/Primitives';
-import { Modal } from '../ui/Modal';
+import { ConfirmDialog, Modal } from '../ui/Modal';
 import { useRowFeedback } from '../../hooks/useRowFeedback';
 
 export interface MaterialDto {
@@ -34,6 +34,7 @@ export interface MaterialDto {
   mimeType?: string | null;
   fileSizeBytes?: number | null;
   scanStatus: string;
+  isPublished?: boolean;
   createdAt: string;
 }
 
@@ -110,20 +111,6 @@ interface TopicDto {
   name: string;
 }
 
-interface MaterialTopicSuggestionItemDto {
-  topic_id: string;
-  topic_name: string;
-  reason: string;
-}
-
-interface MaterialTopicSuggestionResponseDto {
-  status: string;
-  suggestions: MaterialTopicSuggestionItemDto[];
-  fallback_used: boolean;
-  message: string;
-  warnings?: string[];
-}
-
 export function MaterialsTab({
   materialId,
   classId,
@@ -149,7 +136,6 @@ export function MaterialsTab({
   const [isDragOver, setIsDragOver] = useState(false);
   const [progress, setProgress] = useState(0);
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
-  const [aiResult, setAiResult] = useState<MaterialTopicSuggestionResponseDto | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const query = useQuery({
@@ -157,6 +143,27 @@ export function MaterialsTab({
     queryFn: () => apiFetch<MaterialDto[]>(`/api/v1/classes/${classId}/materials`),
     refetchInterval: q => q.state.data?.some(m => m.scanStatus === 'PENDING') ? 4000 : false,
   });
+
+  const [change, setChange] = useState<{ item: MaterialDto; action: 'edit' | 'revoke' | 'publish' | 'delete' } | null>(null);
+  const update = useMutation({
+    mutationFn: async ({ item, action }: NonNullable<typeof change>) => {
+      const url = '/api/v1/materials/' + item.id;
+      if (action === 'delete') return apiFetch(url, { method: 'DELETE' });
+      if (action === 'edit') return apiFetch(url, {
+        method: 'PATCH',
+        body: JSON.stringify({ title: item.title.trim(), description: item.description, externalUrl: item.externalUrl }),
+      });
+      return apiFetch(url + '/' + action, { method: 'POST' });
+    },
+    onSuccess: () => {
+      setChange(null);
+      void qc.invalidateQueries({ queryKey: ['materials', classId] });
+      void qc.invalidateQueries({ queryKey: ['class', classId] });
+      pushToast({ tone: 'success', title: 'Đã cập nhật học liệu' });
+    },
+    onError: (error) => pushToast({ tone: 'error', title: 'Không thể cập nhật học liệu', description: isApiError(error) ? error.message : '' }),
+  });
+  const changeLabel = change && { edit: 'Sửa', revoke: 'Thu hồi', publish: 'Xuất bản', delete: 'Xóa' }[change.action];
 
   const target = useRef<HTMLDivElement>(null);
   const targetFound = !!materialId && query.data?.some(item => item.id === materialId);
@@ -170,32 +177,6 @@ export function MaterialsTab({
     queryKey: ['topics', subjectId],
     queryFn: () => apiFetch<TopicDto[]>(`/api/v1/subjects/${subjectId}/topics`),
     enabled: Boolean(subjectId) && open,
-  });
-
-  const suggestMut = useMutation({
-    mutationFn: () =>
-      apiFetch<MaterialTopicSuggestionResponseDto>(`/api/v1/classes/${classId}/materials/suggest-topics`, {
-        method: 'POST',
-        body: JSON.stringify({
-          materialTitle: title.trim(),
-          materialDescription: description.trim() || null,
-        }),
-      }),
-    onSuccess: (res) => {
-      setAiResult(res);
-      if (res.suggestions.length > 0) {
-        const suggestedIds = res.suggestions.map((s) => s.topic_id);
-        setSelectedTopicIds((prev) => Array.from(new Set([...prev, ...suggestedIds])));
-      }
-    },
-    onError: (e) => {
-      setAiResult({
-        status: 'FALLBACK',
-        suggestions: [],
-        fallback_used: true,
-        message: isApiError(e) ? e.message : 'Không thể lấy gợi ý AI, vui lòng chọn chủ đề thủ công.',
-      });
-    },
   });
 
   const toggleTopic = (topicId: string) => {
@@ -264,7 +245,7 @@ export function MaterialsTab({
       setFile(null);
       setProgress(0);
       setSelectedTopicIds([]);
-      setAiResult(null);
+      void qc.invalidateQueries({ queryKey: ['class', classId] });
       void qc.invalidateQueries({ queryKey: ['materials', classId] }).then(() => markPosted(created.id));
     },
     onError: (e) => {
@@ -288,7 +269,7 @@ export function MaterialsTab({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-[#0F172A] dark:text-white">Học liệu lớp học</h2>
         {isTeacher && !readOnly && (
-          <Button onClick={() => { setErr(null); setAiResult(null); setOpen(true); }}>
+          <Button onClick={() => { setErr(null); setOpen(true); }}>
             <Upload className="h-4 w-4" aria-hidden="true" />
             Đăng học liệu
           </Button>
@@ -336,6 +317,16 @@ export function MaterialsTab({
                 <h3 className="mt-1 font-semibold">{m.title}</h3>
                 {m.description && <p className="lesson-caption mt-1 line-clamp-2">{m.description}</p>}
               </div>
+              {m.isPublished === false && <Badge tone="warning">Đã thu hồi</Badge>}
+              {!readOnly && (
+                <div className="mt-2 flex flex-wrap gap-2 sm:mt-0">
+                  <Button size="sm" variant="secondary" onClick={() => setChange({ item: m, action: 'edit' })}>Sửa</Button>
+                  <Button size="sm" variant="secondary" onClick={() => setChange({ item: m, action: m.isPublished === false ? 'publish' : 'revoke' })}>
+                    {m.isPublished === false ? 'Xuất bản' : 'Thu hồi'}
+                  </Button>
+                  <Button size="sm" variant="danger" onClick={() => setChange({ item: m, action: 'delete' })}>Xóa</Button>
+                </div>
+              )}
               <Button variant="ghost" size="sm" onClick={() => void handleDownload(m)} disabled={m.scanStatus !== 'CLEAN'}>
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 {m.materialType === 'LINK' ? 'Mở liên kết' : 'Mở / Tải xuống'}
@@ -416,6 +407,25 @@ export function MaterialsTab({
         </div>
       )}
 
+      {change && !readOnly && (change.action === 'edit' ? (
+        <Modal open title="Sửa học liệu" onClose={() => setChange(null)}
+          footer={<Button disabled={!change.item.title.trim()} loading={update.isPending} onClick={() => update.mutate(change)}>Lưu thay đổi</Button>}>
+          <div className="space-y-3">
+            <Input label="Tên học liệu" maxLength={255} value={change.item.title}
+              onChange={e => setChange({ ...change, item: { ...change.item, title: e.target.value } })} />
+            <Textarea label="Mô tả" value={change.item.description ?? ''}
+              onChange={e => setChange({ ...change, item: { ...change.item, description: e.target.value } })} />
+            {change.item.externalUrl != null && <Input label="Liên kết" type="url" value={change.item.externalUrl}
+              onChange={e => setChange({ ...change, item: { ...change.item, externalUrl: e.target.value } })} />}
+          </div>
+        </Modal>
+      ) : (
+        <ConfirmDialog open title={changeLabel + ' học liệu “' + change.item.title + '”?'}
+          description={change.action === 'publish' ? 'Học sinh trong lớp sẽ xem được học liệu này.' : 'Học sinh trong lớp sẽ không còn xem được học liệu này.'}
+          danger={change.action === 'delete'} confirmLabel={changeLabel ?? undefined} loading={update.isPending}
+          onClose={() => setChange(null)} onConfirm={() => update.mutate(change)} />
+      ))}
+
       <Modal
         open={open}
         onClose={() => {
@@ -455,7 +465,7 @@ export function MaterialsTab({
             label="Mô tả ngắn"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Tóm tắt nội dung chính để AI gợi ý chủ đề chính xác hơn…"
+            placeholder="Tóm tắt ngắn gọn nội dung học liệu (tùy chọn)…"
             rows={2}
           />
           <div className="flex flex-col gap-1.5">
@@ -545,69 +555,37 @@ export function MaterialsTab({
             />
           )}
 
-          <div className="space-y-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-medium text-[#0F172A]">Chủ đề kiến thức liên quan</span>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                loading={suggestMut.isPending}
-                disabled={!title.trim() || suggestMut.isPending}
-                onClick={() => suggestMut.mutate()}
-              >
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                {suggestMut.isPending ? 'Đang phân tích…' : 'Gợi ý chủ đề (AI)'}
-              </Button>
+          <div className="space-y-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 dark:border-[#282E36] dark:bg-[#151C27]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium text-[#0F172A] dark:text-slate-100">Chủ đề kiến thức liên quan</span>
+              <span className="text-xs text-[#64748B] dark:text-slate-400">Tùy chọn</span>
             </div>
-
-            {aiResult && (
-              <div
-                aria-live="polite"
-                className={`rounded-md border px-3 py-2 text-xs ${
-                  aiResult.status === 'SUGGESTED'
-                    ? 'border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]'
-                    : 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]'
-                }`}
-              >
-                <p className="font-medium">{aiResult.message}</p>
-                {aiResult.status !== 'SUGGESTED' && (
-                  <p className="mt-0.5 text-[11px] opacity-90">
-                    Chủ đề kiến thức là tùy chọn — bạn vẫn có thể đăng học liệu ngay.
-                  </p>
-                )}
-              </div>
-            )}
 
             {topicsQuery.isError ? <QueryError query={topicsQuery} label="chủ đề" /> : topicsQuery.isLoading ? (
               <Skeleton className="h-10 w-full" />
             ) : (topicsQuery.data ?? []).length === 0 ? (
-              <p className="text-xs text-[#64748B]">Môn học chưa có chủ đề hoạt động. Bạn vẫn có thể đăng học liệu.</p>
+              <p className="text-xs text-[#64748B] dark:text-slate-400">Môn học chưa có chủ đề hoạt động. Bạn vẫn có thể đăng học liệu.</p>
             ) : (
               <div className="grid max-h-40 gap-1.5 overflow-y-auto pr-1">
                 {(topicsQuery.data ?? []).map((t) => {
                   const checked = selectedTopicIds.includes(t.id);
-                  const aiMatch = aiResult?.suggestions.find((s) => s.topic_id === t.id);
                   return (
                     <label
                       key={t.id}
-                      className={`flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-colors ${
-                        checked ? 'border-[#93C5FD] bg-[#EFF6FF]' : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC]'
+                      className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs transition-colors ${
+                        checked
+                          ? 'border-indigo-400 bg-indigo-50/70 dark:border-indigo-500/60 dark:bg-indigo-500/15'
+                          : 'border-[#E2E8F0] bg-white hover:bg-[#F8FAFC] dark:border-[#282E36] dark:bg-[#131A24] dark:hover:bg-[#1D2738]'
                       }`}
                     >
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleTopic(t.id)}
-                        className="mt-0.5 h-3.5 w-3.5 rounded border-[#CBD5E1] text-[#2563EB] focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                        className="h-3.5 w-3.5 rounded border-[#CBD5E1] accent-indigo-600 focus-visible:ring-2 focus-visible:ring-indigo-500"
                       />
-                      <span className="min-w-0 flex-1">
-                        <span className="font-medium text-[#0F172A]">{t.name}</span>
-                        {aiMatch && (
-                          <span className="mt-0.5 block text-[11px] text-[#1D4ED8]">
-                            Gợi ý AI: {aiMatch.reason}
-                          </span>
-                        )}
+                      <span className="min-w-0 flex-1 font-medium text-[#0F172A] dark:text-slate-100">
+                        {t.name}
                       </span>
                     </label>
                   );

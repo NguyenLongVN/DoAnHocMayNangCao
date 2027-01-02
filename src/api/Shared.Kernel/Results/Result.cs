@@ -31,6 +31,13 @@ public static class ErrorCode
     // QuestionBank & Exam
     public const string CyclicPrerequisite = "CYCLIC_PREREQUISITE";
     public const string QuizLockedByAttempts = "QUIZ_LOCKED_BY_ATTEMPTS";
+    public const string QuizMustRevokeToDraft = "QUIZ_MUST_REVOKE_TO_DRAFT";
+    public const string QuizHasActiveAttempts = "QUIZ_HAS_ACTIVE_ATTEMPTS";
+    public const string AssignmentHasActiveAttempts = "ASSIGNMENT_HAS_ACTIVE_ATTEMPTS";
+    public const string QuizLockedBeforeOpenTime = "QUIZ_LOCKED_BEFORE_OPEN_TIME";
+    public const string QuizPasswordRequired = "QUIZ_PASSWORD_REQUIRED";
+    public const string InvalidQuizPassword = "INVALID_QUIZ_PASSWORD";
+    public const string AssignmentMustRevokeToDraft = "ASSIGNMENT_MUST_REVOKE_TO_DRAFT";
     public const string InvalidTopicWeights = "INVALID_TOPIC_WEIGHTS";
     public const string ExamSessionConflict = "EXAM_SESSION_CONFLICT";
 }

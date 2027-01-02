@@ -173,11 +173,16 @@ it('blocks confirmation while the answer file is uploading', async () => {
 
 it.each([
   ['PUBLISHED', true], ['PUBLISHED', false], ['DRAFT', false],
-] as const)('hydrates the matrix and saves changes for %s (locked %s)', async (status, hasAttempts) => {
-  const fetch = vi.spyOn(api, 'apiFetch').mockImplementation(async path => {
+] as const)('hydrates the matrix and enforces draft-only edits for %s (locked %s)', async (status, hasAttempts) => {
+  let currentStatus = status;
+  const fetch = vi.spyOn(api, 'apiFetch').mockImplementation(async (path, init) => {
+    if (path.endsWith('/revoke') && init?.method === 'POST') {
+      currentStatus = 'DRAFT';
+      return { id: 'c', status: 'DRAFT', rowVersion: 3 };
+    }
     if (path.endsWith('/preview')) return {
       hasAttempts, quizQuestions: [], questions: [],
-      quiz: { id: 'c', classId: 'c', title: 'Ma trận', status, selectionMode: 'MATRIX', rowVersion: 2,
+      quiz: { id: 'c', classId: 'c', title: 'Ma trận', status: currentStatus, selectionMode: 'MATRIX', rowVersion: 2,
         maxScore: 10, durationMinutes: 30, maxAttempts: 1, maxViolations: 9, autoSubmitOnLimit: false,
         showResultPolicy: 'NEVER', strictClose: true, shuffleQuestions: false, shuffleOptions: false, showCorrectAnswers: false,
         matrix: [{ topicId: 'topic', difficulty: 2, count: 4, pointsPerQuestion: 2.5 }] },
@@ -185,29 +190,34 @@ it.each([
     if (path.includes('/available-count')) return { count: 7 };
     if (path.includes('/topics')) return [{ id: 'topic', name: 'Đại số', depth: 1 }];
     if (path.includes('/questions')) return [];
+    if (init?.method === 'PATCH') return { id: 'c', rowVersion: 3 };
     return cls;
   });
   show('/:quizId', <QuizBuilderPage />);
   expect(await screen.findByText('7 câu khả dụng')).toBeInTheDocument();
-  const topic = screen.getByLabelText('Chủ đề ô 1');
+  const topic = screen.getByLabelText('Chủ đề ô 1') as HTMLSelectElement;
   expect(topic).toHaveValue('topic');
-  expect((topic as HTMLSelectElement).disabled).toBe(hasAttempts);
+  const titleInput = screen.getByDisplayValue('Ma trận') as HTMLInputElement;
+
+  if (status !== 'DRAFT') {
+    expect(topic).toBeDisabled();
+    expect(titleInput).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Lưu thay đổi đề thi' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Thu hồi về nháp để sửa' })).toBeInTheDocument();
+    return;
+  }
+
+  expect(topic.disabled).toBe(hasAttempts);
   expect(screen.getByDisplayValue('4')).toBeInTheDocument();
-  fireEvent.change(screen.getByDisplayValue('Ma trận'), { target: { value: 'Tên mới' } });
-  const publishing = status === 'DRAFT';
-  if (publishing) {
-    const points = screen.getByDisplayValue('2.5');
-    fireEvent.change(points, { target: { value: '2.49' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Xuất bản ngay' }));
-    expect(await screen.findByText(/Tổng điểm các câu \(9[.,]96\) phải bằng thang điểm/)).toBeInTheDocument();
-    expect(fetch.mock.calls.some(([p]) => String(p).endsWith('/publish'))).toBe(false);
-    fireEvent.change(points, { target: { value: '2.5' } });
-  }
-  fireEvent.click(screen.getByRole('button', { name: publishing ? 'Xuất bản ngay' : 'Lưu thay đổi đề thi' }));
-  if (publishing) {
-    await waitFor(() => expect(fetch.mock.calls.filter(([, o]) => o?.method).map(([, o]) => o?.method)).toEqual(['PATCH', 'POST']));
-  }
-  await waitFor(() => expect(fetch.mock.calls.some(([, o]) => o?.method === 'PATCH')).toBe(true));
+  fireEvent.change(titleInput, { target: { value: 'Tên mới' } });
+  const points = screen.getByDisplayValue('2.5');
+  fireEvent.change(points, { target: { value: '2.49' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Xuất bản ngay' }));
+  expect(await screen.findByText(/Tổng điểm các câu \(9[.,]96\) phải bằng thang điểm/)).toBeInTheDocument();
+  expect(fetch.mock.calls.some(([p]) => String(p).endsWith('/publish'))).toBe(false);
+  fireEvent.change(points, { target: { value: '2.5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Xuất bản ngay' }));
+  await waitFor(() => expect(fetch.mock.calls.filter(([, o]) => o?.method).map(([, o]) => o?.method)).toEqual(['PATCH', 'POST']));
   const patch = JSON.parse(String(fetch.mock.calls.find(([, o]) => o?.method === 'PATCH')![1]?.body));
   expect(patch.title).toBe('Tên mới');
   expect(patch).not.toHaveProperty('matrix');

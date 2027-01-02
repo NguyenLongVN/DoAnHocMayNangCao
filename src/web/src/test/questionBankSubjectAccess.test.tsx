@@ -25,7 +25,7 @@ function renderWithRouter(initialEntry: string) {
   return { ...result, qc };
 }
 
-describe('QuestionBank subject access scope (?mine=true & canWrite)', () => {
+describe('QuestionBank class-scoped access & read-only states', () => {
   beforeEach(() => {
     useToastStore.setState({ items: [] });
     useAuthStore.setState({
@@ -44,38 +44,58 @@ describe('QuestionBank subject access scope (?mine=true & canWrite)', () => {
     vi.restoreAllMocks();
   });
 
-  it('shows empty state with link to /classes and hides create buttons when teacher has no subjects', async () => {
+  it('shows empty state with link to /classes and hides create buttons when teacher has no classes', async () => {
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
-      if (path === '/api/v1/subjects?mine=true') return [];
+      if (path === '/api/v1/classes') return [];
+      if (path === '/api/v1/subjects') return [];
       return [];
     });
 
     const { qc } = renderWithRouter('/question-bank');
 
-    expect(await screen.findByText('Chưa có môn học nào')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Thêm câu hỏi mới/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /\+ Chủ đề/i })).toBeNull();
+    expect(await screen.findByText('Chưa có lớp học nào')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Thêm câu hỏi mới/i })).toBeDisabled();
+    expect(qc.getQueryState(['subjects'])).toBeDefined();
 
-    // Query cache uses ['subjects', 'mine'], separated from full ['subjects']
-    expect(qc.getQueryState(['subjects', 'mine'])).toBeDefined();
-    expect(qc.getQueryState(['subjects'])?.data).toBeUndefined();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Đi tới Lớp học' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Đi tới danh sách lớp' }));
     expect(await screen.findByText('Trang lớp học')).toBeInTheDocument();
   });
 
-  it('shows read-only badge and hides create/edit/delete controls when canWrite=false', async () => {
+  it('shows archived class notice and disables write controls when ADMIN views an ARCHIVED class', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 'admin-1',
+        email: 'admin@gmail.com',
+        fullName: 'Quản trị',
+        sysRole: 'ADMIN',
+        status: 'ACTIVE',
+      },
+    });
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
-      if (path === '/api/v1/subjects?mine=true') {
-        return [{ id: 'subj-math', code: 'MATH', name: 'Toán học', canWrite: false }];
+      if (path === '/api/v1/classes') {
+        return [
+          {
+            id: 'cls-arch',
+            subjectId: 'subj-math',
+            subjectName: 'Toán học',
+            ownerTeacherId: 'admin-1',
+            name: 'Toán 11A1 (Lưu trữ)',
+            status: 'ARCHIVED',
+            membershipStatus: 'ACTIVE',
+          },
+        ];
+      }
+      if (path === '/api/v1/subjects') {
+        return [{ id: 'subj-math', code: 'MATH', name: 'Toán học' }];
       }
       if (path === '/api/v1/subjects/subj-math/topics') {
         return [{ id: 't-1', name: 'Hàm số', slug: 'ham-so', depth: 1, isActive: true }];
       }
-      if (path === '/api/v1/questions?subjectId=subj-math') {
+      if (path === '/api/v1/questions?classId=cls-arch') {
         return [
           {
             id: 'q-own',
+            classId: 'cls-arch',
             type: 'SINGLE',
             content: 'Câu hỏi lớp đã lưu trữ',
             difficulty: 1,
@@ -83,7 +103,7 @@ describe('QuestionBank subject access scope (?mine=true & canWrite)', () => {
             rowVersion: 1,
             status: 'ACTIVE',
             visibility: 'PRIVATE',
-            createdBy: 'teacher-1',
+            createdBy: 'admin-1',
           },
         ];
       }
@@ -93,27 +113,26 @@ describe('QuestionBank subject access scope (?mine=true & canWrite)', () => {
     renderWithRouter('/question-bank');
 
     expect(await screen.findByText('Câu hỏi lớp đã lưu trữ')).toBeInTheDocument();
-    expect(screen.getByText('Chỉ xem')).toBeInTheDocument();
+    expect(screen.getByText(/Lớp đang được lưu trữ/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Xem chi tiết câu hỏi' })).toBeInTheDocument();
 
-    // Write controls hidden on questions tab
-    expect(screen.queryByRole('button', { name: /Thêm câu hỏi mới/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /\+ Chủ đề/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /\+ Kiến thức tiên quyết/i })).toBeNull();
+    // Write controls disabled/hidden on questions tab for archived class
+    expect(screen.getByRole('button', { name: /Thêm câu hỏi mới/i })).toBeDisabled();
     expect(screen.queryByRole('link', { name: 'Chỉnh sửa câu hỏi' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Lưu trữ câu hỏi' })).toBeNull();
 
-    // Switch to topics tab -> write controls also hidden
+    // Switch to topics tab -> write controls also disabled/hidden
     fireEvent.click(screen.getByRole('tab', { name: /Cây chủ đề/i }));
     expect(await screen.findByText('Hàm số')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /\+ Thêm chủ đề/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /\+ Thiết lập tiên quyết/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /\+ Chủ đề/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /\+ Kiến thức tiên quyết/i })).toBeDisabled();
     expect(screen.queryByRole('link', { name: /\+ Thêm câu hỏi/i })).toBeNull();
   });
 
   it('blocks direct navigation to /question-bank/new when teacher has no subjects or only read-only subjects', async () => {
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
-      if (path === '/api/v1/subjects?mine=true') return [];
+      if (path === '/api/v1/classes') return [];
+      if (path === '/api/v1/subjects') return [];
       return [];
     });
 
@@ -124,7 +143,8 @@ describe('QuestionBank subject access scope (?mine=true & canWrite)', () => {
     first.unmount();
 
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
-      if (path === '/api/v1/subjects?mine=true') {
+      if (path === '/api/v1/classes') return [];
+      if (path === '/api/v1/subjects') {
         return [{ id: 'subj-math', code: 'MATH', name: 'Toán học', canWrite: false }];
       }
       return [];
@@ -138,7 +158,8 @@ describe('QuestionBank subject access scope (?mine=true & canWrite)', () => {
 
   it('blocks direct navigation to /question-bank/:id/edit when question belongs to read-only subject', async () => {
     vi.spyOn(api, 'apiFetch').mockImplementation(async (path) => {
-      if (path === '/api/v1/subjects?mine=true') {
+      if (path === '/api/v1/classes') return [];
+      if (path === '/api/v1/subjects') {
         return [{ id: 'subj-math', code: 'MATH', name: 'Toán học', canWrite: false }];
       }
       if (path === '/api/v1/subjects/subj-math/topics') {

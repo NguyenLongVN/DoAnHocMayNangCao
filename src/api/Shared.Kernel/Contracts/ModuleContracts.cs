@@ -96,3 +96,106 @@ public interface IAiAnalysisDispatcher
     Task DispatchJobToAiServiceAsync(Guid jobId, CancellationToken ct = default);
     Task RecalculateAfterVoidAsync(Guid attemptId, Guid studentId, Guid classId, CancellationToken ct = default);
 }
+
+public sealed record DraftQuestionAppendOption(
+    Guid Id,
+    string Label,
+    string Content,
+    bool IsCorrect,
+    int Position);
+
+public sealed record DraftQuestionAppendItem(
+    Guid QuestionId,
+    string CoreType,
+    string Content,
+    short Difficulty,
+    string? Explanation,
+    string? AcceptedAnswersJson,
+    IReadOnlyList<DraftQuestionAppendOption> Options,
+    IReadOnlyList<Guid> TopicIds);
+
+public interface IQuizDraftQuestionAppender
+{
+    Task<int> AppendQuestionsToDraftQuizAsync(
+        System.Data.Common.DbConnection connection,
+        System.Data.Common.DbTransaction transaction,
+        Guid quizId,
+        Guid classId,
+        IReadOnlyList<DraftQuestionAppendItem> items,
+        CancellationToken ct = default);
+}
+
+public sealed record HomeworkQuizQuestionInput(
+    Guid QuestionId,
+    int Position,
+    decimal MaxPoints,
+    string? SectionTitle = null,
+    string? SectionInstructions = null);
+
+public sealed record HomeworkQuizCreateInput(
+    Guid ClassId,
+    Guid TeacherId,
+    string Title,
+    string? Description,
+    string SelectionMode,
+    decimal MaxScore,
+    int? DurationMinutes,
+    int? MaxAttempts,
+    DateTimeOffset? OpenAt,
+    DateTimeOffset? DueAt,
+    bool ShuffleQuestions,
+    bool ShuffleOptions,
+    bool ShowAnswersAfterSubmit,
+    IReadOnlyList<HomeworkQuizQuestionInput>? Questions);
+
+public sealed record HomeworkQuizSyncResult(
+    Guid QuizId,
+    string Status,
+    decimal MaxScore,
+    int? DurationMinutes,
+    int? MaxAttempts,
+    bool ShowAnswersAfterSubmit);
+
+public interface IHomeworkQuizSyncService
+{
+    Task<HomeworkQuizSyncResult> CreateHomeworkQuizAsync(
+        System.Data.Common.DbConnection connection,
+        System.Data.Common.DbTransaction transaction,
+        HomeworkQuizCreateInput input,
+        CancellationToken ct = default);
+
+    Task UpdateHomeworkQuizMetadataAsync(
+        System.Data.Common.DbConnection connection,
+        System.Data.Common.DbTransaction transaction,
+        Guid quizId,
+        string title,
+        string? description,
+        decimal maxScore,
+        DateTimeOffset? dueAt,
+        int? durationMinutes,
+        int? maxAttempts,
+        bool? showAnswersAfterSubmit,
+        bool? shuffleQuestions,
+        bool? shuffleOptions,
+        CancellationToken ct = default);
+
+    Task<HomeworkQuizSyncResult> PublishLinkedQuizAsync(
+        System.Data.Common.DbConnection connection,
+        System.Data.Common.DbTransaction transaction,
+        Guid quizId,
+        Guid actorId,
+        CancellationToken ct = default);
+
+    Task RevokeLinkedQuizAsync(
+        System.Data.Common.DbConnection connection,
+        System.Data.Common.DbTransaction transaction,
+        Guid quizId,
+        Guid actorId,
+        CancellationToken ct = default);
+
+    Task DeleteLinkedQuizIfUnusedAsync(
+        System.Data.Common.DbConnection connection,
+        System.Data.Common.DbTransaction transaction,
+        Guid quizId,
+        CancellationToken ct = default);
+}

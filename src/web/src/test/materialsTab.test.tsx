@@ -30,14 +30,6 @@ describe('MaterialsTab upload & optional topics', () => {
       if (path === '/api/v1/subjects/s1/topics') {
         return [];
       }
-      if (path === '/api/v1/classes/c1/materials/suggest-topics') {
-        return {
-          status: 'FALLBACK',
-          suggestions: [],
-          fallback_used: true,
-          message: 'Môn học của lớp chưa có chủ đề hoạt động để gợi ý.',
-        };
-      }
       if (path === '/api/v1/classes/c1/materials' && init?.method === 'POST') {
         createdPayload = JSON.parse(String(init.body));
         return {
@@ -64,14 +56,8 @@ describe('MaterialsTab upload & optional topics', () => {
       target: { value: 'Bài giảng Chương 1' },
     });
 
-    // AI topic suggestion fallback does not block publishing
-    fireEvent.click(screen.getByRole('button', { name: /Gợi ý chủ đề/i }));
-    expect(
-      await screen.findByText('Môn học của lớp chưa có chủ đề hoạt động để gợi ý.'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Chủ đề kiến thức là tùy chọn/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Chủ đề kiến thức liên quan')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Gợi ý chủ đề/i })).toBeNull();
 
     const pdf = new File(['%PDF-1.4 content'], 'bai1.pdf', { type: 'application/pdf' });
     fireEvent.change(screen.getByLabelText(/Chọn tệp học liệu/i), {
@@ -109,6 +95,54 @@ describe('MaterialsTab upload & optional topics', () => {
       await screen.findByText('Dung lượng tệp vượt quá giới hạn tối đa 50 MB.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('video-lon.mp4')).toBeNull();
+  });
+
+  it('allows selecting related topics manually and submits topicIds without AI suggest button', async () => {
+    let createdPayload: Record<string, unknown> | null = null;
+    vi.spyOn(apiClient, 'apiFetch').mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path === '/api/v1/classes/c1/materials' && (!init?.method || init.method === 'GET')) return [];
+      if (path === '/api/v1/subjects/s1/topics') {
+        return [
+          { id: 't-1', name: 'Hàm số bậc nhất' },
+          { id: 't-2', name: 'Đạo hàm' },
+        ];
+      }
+      if (path === '/api/v1/classes/c1/materials' && init?.method === 'POST') {
+        createdPayload = JSON.parse(String(init.body));
+        return {
+          id: 'mat-2',
+          title: 'Tài liệu Hàm số',
+          materialType: 'LINK',
+          externalUrl: 'https://example.com/doc',
+          scanStatus: 'CLEAN',
+          createdAt: '2026-12-16T07:00:00Z',
+        };
+      }
+      return {};
+    });
+
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: /Đăng học liệu/i }));
+    expect(screen.queryByRole('button', { name: /Gợi ý chủ đề/i })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/Tiêu đề học liệu/i), { target: { value: 'Tài liệu Hàm số' } });
+    fireEvent.change(screen.getByLabelText(/Loại học liệu/i), { target: { value: 'LINK' } });
+    fireEvent.change(screen.getByLabelText(/Đường dẫn URL/i), { target: { value: 'https://example.com/doc' } });
+
+    const topicCheckbox = await screen.findByRole('checkbox', { name: 'Hàm số bậc nhất' });
+    fireEvent.click(topicCheckbox);
+
+    const submitButtons = screen.getAllByRole('button', { name: /^Đăng học liệu$/i });
+    fireEvent.click(submitButtons[submitButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(createdPayload).toMatchObject({
+        title: 'Tài liệu Hàm số',
+        materialType: 'LINK',
+        externalUrl: 'https://example.com/doc',
+        topicIds: ['t-1'],
+      });
+    });
   });
 
   it('renders STUDENT empty state without upload button', async () => {

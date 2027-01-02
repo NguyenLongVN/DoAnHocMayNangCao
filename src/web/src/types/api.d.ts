@@ -3384,9 +3384,9 @@ export interface components {
             /** Format: double */
             maxScore?: number;
             /** Format: int32 */
-            durationMinutes?: number;
+            durationMinutes?: number | null;
             /** Format: int32 */
-            maxAttempts?: number;
+            maxAttempts?: number | null;
             /** Format: date-time */
             openAt?: string | null;
             /** Format: date-time */
@@ -3663,9 +3663,9 @@ export interface components {
             /** Format: double */
             maxScore?: number;
             /** Format: int32 */
-            durationMinutes?: number;
+            durationMinutes?: number | null;
             /** Format: int32 */
-            maxAttempts?: number;
+            maxAttempts?: number | null;
             /** Format: date-time */
             openAt?: string | null;
             /** Format: date-time */

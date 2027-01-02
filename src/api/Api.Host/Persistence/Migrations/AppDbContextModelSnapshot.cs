@@ -473,6 +473,10 @@ namespace Api.Host.Persistence.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("is_active");
 
+                    b.Property<Guid?>("LinkedQuizId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("linked_quiz_id");
+
                     b.Property<int?>("MaxFileSizeMb")
                         .HasColumnType("integer")
                         .HasColumnName("max_file_size_mb");
@@ -552,6 +556,11 @@ namespace Api.Host.Persistence.Migrations
 
                     b.HasIndex("CreatedBy")
                         .HasDatabaseName("ix_assignments_created_by");
+
+                    b.HasIndex("LinkedQuizId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_assignments_linked_quiz_id")
+                        .HasFilter("linked_quiz_id IS NOT NULL");
 
                     b.HasIndex("ClassId", "Status")
                         .HasDatabaseName("ix_assignments_class_id_status");
@@ -1630,6 +1639,11 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnName("id")
                         .HasDefaultValueSql("gen_random_uuid()");
 
+                    b.Property<string>("AccessPasswordHash")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("access_password_hash");
+
                     b.Property<bool>("AutoSubmitOnLimit")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -1670,7 +1684,7 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("draft_content");
 
-                    b.Property<int>("DurationMinutes")
+                    b.Property<int?>("DurationMinutes")
                         .HasColumnType("integer")
                         .HasColumnName("duration_minutes");
 
@@ -1682,10 +1696,8 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("matrix");
 
-                    b.Property<int>("MaxAttempts")
-                        .ValueGeneratedOnAdd()
+                    b.Property<int?>("MaxAttempts")
                         .HasColumnType("integer")
-                        .HasDefaultValue(1)
                         .HasColumnName("max_attempts");
 
                     b.Property<decimal>("MaxScore")
@@ -1704,6 +1716,20 @@ namespace Api.Host.Persistence.Migrations
                     b.Property<DateTimeOffset?>("OpenAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("open_at");
+
+                    b.Property<bool>("PreventScreenshot")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("prevent_screenshot");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("EXAM")
+                        .HasColumnName("purpose");
 
                     b.Property<bool>("RequireFullscreen")
                         .HasColumnType("boolean")
@@ -1792,6 +1818,9 @@ namespace Api.Host.Persistence.Migrations
 
                     b.HasIndex("ClassId", "Status")
                         .HasDatabaseName("ix_quizzes_class_id_status");
+
+                    b.HasIndex("ClassId", "Purpose", "Status")
+                        .HasDatabaseName("ix_quizzes_class_id_purpose_status");
 
                     b.ToTable("quizzes", (string)null);
                 });
@@ -2369,6 +2398,10 @@ namespace Api.Host.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("accepted_answers");
 
+                    b.Property<Guid?>("ClassId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("class_id");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("text")
@@ -2460,6 +2493,9 @@ namespace Api.Host.Persistence.Migrations
 
                     b.HasIndex("SubjectId", "Status")
                         .HasDatabaseName("ix_questions_subject_id_status");
+
+                    b.HasIndex("ClassId", "Visibility", "Status")
+                        .HasDatabaseName("ix_questions_class_id_visibility_status");
 
                     b.ToTable("questions", (string)null);
                 });
@@ -2699,6 +2735,12 @@ namespace Api.Host.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_assignments_users_created_by");
+
+                    b.HasOne("Modules.Exam.Domain.Quiz", null)
+                        .WithMany()
+                        .HasForeignKey("LinkedQuizId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_assignments_quizzes_linked_quiz_id");
                 });
 
             modelBuilder.Entity("Modules.Classroom.Domain.AssignmentQuestion", b =>
@@ -3075,6 +3117,12 @@ namespace Api.Host.Persistence.Migrations
 
             modelBuilder.Entity("Modules.QuestionBank.Domain.Question", b =>
                 {
+                    b.HasOne("Modules.Classroom.Domain.ClassroomClass", null)
+                        .WithMany()
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_questions_classes_class_id");
+
                     b.HasOne("Modules.Auth.Domain.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedBy")
