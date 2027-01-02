@@ -191,10 +191,10 @@ internal sealed class StudentHubService(LearningPathDbContext db)
                        t.name AS TopicName,
                        lpi.target_material_id AS TargetMaterialId,
                        CASE
-                           WHEN m.id IS NOT NULL AND m.is_active = true AND m.scan_status = 'CLEAN' THEN m.title
+                           WHEN m.id IS NOT NULL AND m.is_active = true AND m.is_published AND m.scan_status = 'CLEAN' THEN m.title
                            ELSE NULL
                        END AS MaterialTitle,
-                       (m.id IS NOT NULL AND m.is_active = true AND m.scan_status = 'CLEAN') AS MaterialAvailable,
+                       (m.id IS NOT NULL AND m.is_active = true AND m.is_published AND m.scan_status = 'CLEAN') AS MaterialAvailable,
                        lpi.target_quiz_id AS TargetQuizId,
                        lpi.item_type AS ItemType,
                        lpi.priority_order AS PriorityOrder,
@@ -491,6 +491,7 @@ internal sealed class StudentHubService(LearningPathDbContext db)
                 ORDER BY qa.started_at DESC LIMIT 1
             ) running ON true
             WHERE q.class_id = ANY(@ClassIds)
+              AND q.purpose = 'EXAM'
               AND q.status IN ('PUBLISHED', 'CLOSED')
               AND (q.open_at IS NULL OR q.open_at <= @To)
               AND (q.close_at IS NULL OR GREATEST(q.close_at, running.reopened_until) >= @From);
@@ -508,7 +509,7 @@ internal sealed class StudentHubService(LearningPathDbContext db)
             string status;
             if (q.ActiveAttemptId.HasValue)
                 status = "IN_PROGRESS";
-            else if (q.SubmittedAttempts > 0 || q.TotalAttempts >= q.MaxAttempts)
+            else if (q.SubmittedAttempts > 0 || (q.MaxAttempts is > 0 && q.TotalAttempts >= q.MaxAttempts.Value))
                 status = "COMPLETED";
             else if (q.IsClosed || (q.CloseAt.HasValue && q.CloseAt.Value <= now))
                 status = "OVERDUE";
@@ -546,13 +547,24 @@ internal sealed class StudentHubService(LearningPathDbContext db)
                    a.title AS Title,
                    a.assignment_type AS AssignmentType,
                    a.due_at AS DueAt,
-                   EXISTS (
-                       SELECT 1
-                       FROM submissions s
-                       WHERE s.assignment_id = a.id
-                         AND s.student_id = @StudentId
-                         AND s.status <> 'DRAFT' AND s.scan_status IS DISTINCT FROM 'REJECTED'
-                   ) AS HasSubmitted
+                   (CASE WHEN a.assignment_type = 'QUIZ_HOMEWORK' AND a.linked_quiz_id IS NOT NULL THEN
+                       EXISTS (
+                           SELECT 1
+                           FROM quiz_attempts qa
+                           WHERE qa.quiz_id = a.linked_quiz_id
+                             AND qa.student_id = @StudentId
+                             AND qa.attempt_mode = 'GRADED'
+                             AND qa.status = 'SUBMITTED'
+                       )
+                   ELSE
+                       EXISTS (
+                           SELECT 1
+                           FROM submissions s
+                           WHERE s.assignment_id = a.id
+                             AND s.student_id = @StudentId
+                             AND s.status <> 'DRAFT' AND s.scan_status IS DISTINCT FROM 'REJECTED'
+                       )
+                   END) AS HasSubmitted
             FROM assignments a
             WHERE a.class_id = ANY(@ClassIds)
               AND a.is_active = true
@@ -827,7 +839,7 @@ internal sealed class StudentHubService(LearningPathDbContext db)
         public string Title { get; init; } = string.Empty;
         public DateTimeOffset? OpenAt { get; init; }
         public DateTimeOffset? CloseAt { get; init; }
-        public int MaxAttempts { get; init; }
+        public int? MaxAttempts { get; init; }
         public DateTimeOffset CreatedAt { get; init; }
         public int TotalAttempts { get; init; }
         public int SubmittedAttempts { get; init; }

@@ -280,7 +280,8 @@ internal sealed class AnalyticsService(
                 END,
                 updated_at = now()
             WHERE qa.id = @AttemptId
-            RETURNING qa.id AS attempt_id, qa.violation_score, qa.flagged;
+            RETURNING qa.id AS attempt_id, qa.violation_score, qa.flagged,
+                      (SELECT class_id FROM quizzes WHERE id = qa.quiz_id) AS class_id;
             """,
             new { AttemptId = attemptId },
             transaction: tx,
@@ -293,7 +294,7 @@ internal sealed class AnalyticsService(
             "VIOLATION_DISMISSED",
             "EXAM_VIOLATION_LOG",
             logId.ToString(),
-            metadata: new { attemptId, newViolationScore = (int)updatedAttempt.violation_score },
+            metadata: new { classId = (Guid)updatedAttempt.class_id, attemptId, newViolationScore = (int)updatedAttempt.violation_score },
             ct: ct);
 
         return new
@@ -339,12 +340,6 @@ internal sealed class AnalyticsService(
         Guid studentId = info.student_id;
         Guid classId = info.class_id;
 
-        if (decision != (string)info.old_decision)
-        {
-            await aiDispatcher.RecalculateAfterVoidAsync(attemptId, studentId, classId, ct);
-        }
-
-        await redis.GetDatabase().KeyDeleteAsync($"dashboard:heatmap:{classId}");
         await auditLogger.LogAsync(
             teacherId,
             $"ATTEMPT_DECISION_{decision}",
@@ -352,6 +347,13 @@ internal sealed class AnalyticsService(
             attemptId.ToString(),
             metadata: new { classId, studentId, decision, reason = reason?.Trim() },
             ct: ct);
+
+        if (decision != (string)info.old_decision)
+        {
+            await aiDispatcher.RecalculateAfterVoidAsync(attemptId, studentId, classId, ct);
+        }
+
+        await redis.GetDatabase().KeyDeleteAsync($"dashboard:heatmap:{classId}");
 
         return new { attemptId, decision, classId, studentId };
     }

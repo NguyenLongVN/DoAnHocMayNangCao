@@ -74,6 +74,7 @@ public sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
         builder.Property(x => x.UpdatedAt).HasColumnType("timestamptz").HasDefaultValueSql("now()");
 
         builder.HasIndex(x => new { x.SubjectId, x.Status });
+        builder.HasIndex(x => new { x.ClassId, x.Visibility, x.Status });
     }
 }
 

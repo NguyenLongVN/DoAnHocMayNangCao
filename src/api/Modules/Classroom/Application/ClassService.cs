@@ -15,8 +15,15 @@ using StackExchange.Redis;
 
 namespace Modules.Classroom.Application;
 
-public sealed record CreateClassRequest(Guid? SubjectId, string Name, string? Description, JsonElement? Settings, bool? RequireApproval = null, string? SubjectName = null);
-public sealed record UpdateClassRequest(string? Name, string? Description, string? Status, JsonElement? Settings, int RowVersion, bool? RequireApproval = null, string? SubjectName = null);
+public sealed record CreateClassRequest(Guid? SubjectId, string Name, string? Description, JsonElement? Settings, bool? RequireApproval = null, string? SubjectName = null, Guid? TeacherId = null);
+public sealed record UpdateClassRequest(string? Name, string? Description, string? Status, JsonElement? Settings, int RowVersion, bool? RequireApproval = null, string? SubjectName = null, Guid? SubjectId = null);
+public sealed record ClassTeacherOption(Guid Id, string FullName, string Email, string SysRole);
+public sealed record AdminClassesSummaryDto(
+    int TotalClasses,
+    int ActiveClasses,
+    int ArchivedClasses,
+    int UniqueStudentCount,
+    int UniqueTeacherCount);
 public sealed record JoinClassRequest(string JoinCode);
 public sealed record UpdateMemberRequest(string Action); // APPROVE | REJECT | REMOVE | LEAVE
 
@@ -41,7 +48,49 @@ internal sealed class ClassService(
     public const int MaxActiveClassesPerTeacher = 20;
     private const int MaxJoinFailuresPerHour = 10;
 
-    public async Task<ClassroomClass> CreateClassAsync(Guid teacherId, string role, CreateClassRequest req, CancellationToken ct)
+    // The shared audit logger uses another DbContext. Keep delegated actions in the classroom transaction.
+    private Task AuditAdminActionAsync(Guid actorId, Guid classId, Guid ownerTeacherId, string name,
+        string action, CancellationToken ct, Guid? memberId = null, Guid? studentId = null)
+    {
+        var metadata = JsonSerializer.Serialize(new { adminId = actorId, classId, ownerTeacherId, name, studentId });
+        var targetType = memberId.HasValue ? "CLASS_MEMBER" : "CLASS";
+        var targetId = (memberId ?? classId).ToString();
+        return db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata)
+            VALUES ({actorId}, {action}, {targetType}, {targetId}, {metadata}::jsonb)
+            """, ct);
+    }
+
+    public async Task<IEnumerable<ClassTeacherOption>> GetClassTeachersAsync(CancellationToken ct)
+    {
+        var conn = db.Database.GetDbConnection();
+        return await conn.QueryAsync<ClassTeacherOption>(new CommandDefinition(
+            """
+            SELECT id AS Id, full_name AS FullName, email::text AS Email, sys_role AS SysRole
+            FROM users
+            WHERE status = 'ACTIVE' AND sys_role IN ('TEACHER', 'ADMIN')
+            ORDER BY full_name, email
+            """, cancellationToken: ct));
+    }
+
+    // All paths adding an active class must serialize on the assigned owner.
+    private async Task EnsureCapacityAsync(Guid teacherId, Guid actorId, bool restoring, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock(hashtext('create_class:' || {0}))", [teacherId.ToString()], ct);
+        var activeCount = await db.Classes.CountAsync(
+            c => c.OwnerTeacherId == teacherId && c.Status == "ACTIVE", ct);
+        if (activeCount < MaxActiveClassesPerTeacher) return;
+        var owner = teacherId == actorId ? "Bạn" : "Giáo viên phụ trách";
+        var suggestion = restoring
+            ? "Hãy lưu trữ bớt một lớp trước khi khôi phục."
+            : "Hãy lưu trữ bớt lớp cũ trước khi tạo lớp mới.";
+        throw new ConflictException(
+            $"{owner} đã đạt giới hạn {MaxActiveClassesPerTeacher} lớp đang hoạt động. {suggestion}",
+            ErrorCode.MaxActiveClassesReached);
+    }
+
+    public async Task<ClassroomClass> CreateClassAsync(Guid actorId, string role, CreateClassRequest req, CancellationToken ct)
     {
         if (role is not ("TEACHER" or "ADMIN")) throw new ForbiddenException();
         if (string.IsNullOrWhiteSpace(req.Name))
@@ -50,21 +99,20 @@ internal sealed class ClassService(
         var defaults = await aiConfig.ReadAsync();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
-        // Advisory lock serialized per teacher user_id to prevent race > MaxActiveClassesPerTeacher active classes
-        await db.Database.ExecuteSqlRawAsync(
-            "SELECT pg_advisory_xact_lock(hashtext('create_class:' || {0}))",
-            [teacherId.ToString()],
-            ct);
-
-        var activeCount = await db.Classes.CountAsync(
-            c => c.OwnerTeacherId == teacherId && c.Status == "ACTIVE", ct);
-
-        if (activeCount >= MaxActiveClassesPerTeacher)
+        var teacherId = req.TeacherId ?? actorId;
+        if (teacherId != actorId && role != "ADMIN")
+            throw new ForbiddenException("Chỉ quản trị viên có thể tạo lớp cho người khác.");
+        if (req.TeacherId.HasValue)
         {
-            throw new ConflictException(
-                $"Bạn đã đạt giới hạn {MaxActiveClassesPerTeacher} lớp đang hoạt động. Hãy lưu trữ bớt lớp cũ trước khi tạo lớp mới.",
-                ErrorCode.MaxActiveClassesReached);
+            var eligible = await db.Database.SqlQuery<Guid>($"""
+                SELECT id AS "Value" FROM users
+                WHERE id = {teacherId} AND status = 'ACTIVE' AND sys_role IN ('TEACHER', 'ADMIN')
+                FOR SHARE
+                """).ToListAsync(ct);
+            if (eligible.Count == 0)
+                throw new BadRequestException("Hãy chọn giáo viên hoặc quản trị viên đang hoạt động.", "INVALID_CLASS_TEACHER");
         }
+        await EnsureCapacityAsync(teacherId, actorId, restoring: false, ct);
 
         var resolvedSubjectId = await ResolveOrCreateSubjectAsync(req.SubjectId, req.SubjectName, tx, ct);
 
@@ -111,19 +159,23 @@ internal sealed class ClassService(
             }
         }
 
+        if (actorId != teacherId)
+            await AuditAdminActionAsync(actorId, cls.Id, teacherId, cls.Name, "CLASS_CREATED", ct);
         await tx.CommitAsync(ct);
-
         return cls;
     }
 
-    public async Task<List<object>> GetMyClassesAsync(Guid userId, CancellationToken ct)
+    public async Task<List<object>> GetMyClassesAsync(Guid userId, bool ownedOnly, CancellationToken ct)
     {
         return await (
             from c in db.Classes.AsNoTracking()
             join m in db.ClassMembers.AsNoTracking() on c.Id equals m.ClassId
             join s in db.Subjects.AsNoTracking() on c.SubjectId equals s.Id into subjGroup
             from subj in subjGroup.DefaultIfEmpty()
-            where m.UserId == userId && (m.Status == "ACTIVE" || m.Status == "PENDING")
+            where m.UserId == userId
+                  && (ownedOnly
+                      ? m.Status == "ACTIVE" && c.OwnerTeacherId == userId
+                      : (m.Status == "ACTIVE" || m.Status == "PENDING"))
             orderby c.CreatedAt descending
             select (object)new
             {
@@ -140,6 +192,173 @@ internal sealed class ClassService(
         ).ToListAsync(ct);
     }
 
+    public async Task<List<object>> GetAllClassesForAdminAsync(
+        Guid adminUserId, string? search, string? status, Guid? subjectId, Guid? teacherId, CancellationToken ct)
+    {
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+            await conn.OpenAsync(ct);
+
+        var statusFilter = status?.Trim().ToUpperInvariant() ?? "";
+        if (statusFilter is not ("" or "ALL" or "ACTIVE" or "ARCHIVED"))
+            throw new BadRequestException("Trạng thái lớp không hợp lệ.");
+        var rows = await conn.QueryAsync<AdminClassListRow>(new CommandDefinition(
+            """
+            SELECT c.id AS Id,
+                   c.name AS Name,
+                   c.subject_id AS SubjectId,
+                   s.name AS SubjectName,
+                   s.code AS SubjectCode,
+                   c.owner_teacher_id AS OwnerTeacherId,
+                   u.full_name AS OwnerTeacherName,
+                   u.email AS OwnerTeacherEmail,
+                   c.description AS Description,
+                   c.status AS Status,
+                   c.created_at AS CreatedAt,
+                   c.updated_at AS UpdatedAt,
+                   c.row_version AS RowVersion,
+                   c.join_code AS JoinCode,
+                   c.join_code_expires_at AS JoinCodeExpiresAt,
+                   c.settings::text AS Settings,
+                   cm_self.status AS MembershipStatus,
+                   (SELECT COUNT(*)::int FROM class_members cm_stu
+                    WHERE cm_stu.class_id = c.id
+                      AND cm_stu.role = 'STUDENT'
+                      AND cm_stu.status = 'ACTIVE') AS StudentCount
+            FROM classes c
+            LEFT JOIN subjects s ON s.id = c.subject_id
+            LEFT JOIN users u ON u.id = c.owner_teacher_id
+            LEFT JOIN class_members cm_self ON cm_self.class_id = c.id AND cm_self.user_id = @AdminUserId
+            WHERE (@Status = '' OR c.status = @Status)
+              AND (@SubjectId::uuid IS NULL OR c.subject_id = @SubjectId)
+              AND (@TeacherId::uuid IS NULL OR c.owner_teacher_id = @TeacherId)
+              AND (@Search = '' OR strpos(lower(concat_ws(' ', c.name, c.join_code, s.name, u.full_name, u.email)), lower(@Search)) > 0)
+            ORDER BY CASE WHEN c.status = 'ACTIVE' THEN 0 ELSE 1 END, c.created_at DESC;
+            """,
+            new
+            {
+                AdminUserId = adminUserId, SubjectId = subjectId, TeacherId = teacherId,
+                Status = statusFilter == "ALL" ? "" : statusFilter,
+                Search = search?.Trim() ?? ""
+            },
+            cancellationToken: ct));
+
+        return rows.Select(r => (object)new
+        {
+            r.Id,
+            r.Name,
+            r.SubjectId,
+            subjectName = r.SubjectName,
+            subjectCode = r.SubjectCode,
+            ownerTeacherId = r.OwnerTeacherId,
+            ownerTeacherName = r.OwnerTeacherName,
+            ownerTeacherEmail = r.OwnerTeacherEmail,
+            r.Description,
+            r.Status,
+            r.CreatedAt,
+            r.UpdatedAt,
+            r.RowVersion,
+            joinCode = r.JoinCode,
+            joinCodeExpiresAt = r.JoinCodeExpiresAt,
+            settings = r.Settings,
+            maxActiveClasses = MaxActiveClassesPerTeacher,
+            membershipStatus = r.MembershipStatus,
+            requestedAt = (DateTimeOffset?)null,
+            studentCount = r.StudentCount
+        }).ToList();
+    }
+
+    public async Task<AdminClassesSummaryDto> GetAdminClassesSummaryAsync(CancellationToken ct)
+    {
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+            await conn.OpenAsync(ct);
+
+        return await conn.QuerySingleAsync<AdminClassesSummaryDto>(new CommandDefinition(
+            """
+            SELECT
+                (SELECT COUNT(*)::int FROM classes) AS TotalClasses,
+                (SELECT COUNT(*)::int FROM classes WHERE status = 'ACTIVE') AS ActiveClasses,
+                (SELECT COUNT(*)::int FROM classes WHERE status = 'ARCHIVED') AS ArchivedClasses,
+                (SELECT COUNT(DISTINCT cm.user_id)::int
+                 FROM class_members cm
+                 WHERE cm.role = 'STUDENT' AND cm.status = 'ACTIVE') AS UniqueStudentCount,
+                (SELECT COUNT(DISTINCT c.owner_teacher_id)::int FROM classes c) AS UniqueTeacherCount;
+            """,
+            cancellationToken: ct));
+    }
+
+    public async Task<object?> GetClassDetailAsync(Guid classId, bool isAdmin, CancellationToken ct)
+    {
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+            await conn.OpenAsync(ct);
+
+        var row = await conn.QuerySingleOrDefaultAsync<AdminClassListRow>(new CommandDefinition(
+            """
+            SELECT c.id AS Id,
+                   c.name AS Name,
+                   c.subject_id AS SubjectId,
+                   s.name AS SubjectName,
+                   s.code AS SubjectCode,
+                   c.owner_teacher_id AS OwnerTeacherId,
+                   u.full_name AS OwnerTeacherName,
+                   u.email AS OwnerTeacherEmail,
+                   c.description AS Description,
+                   c.status AS Status,
+                   c.created_at AS CreatedAt,
+                   c.updated_at AS UpdatedAt,
+                   c.row_version AS RowVersion,
+                   c.join_code AS JoinCode,
+                   c.join_code_expires_at AS JoinCodeExpiresAt,
+                   c.settings::text AS Settings,
+                   NULL::text AS MembershipStatus,
+                   CASE WHEN @IsAdmin THEN (SELECT COUNT(*)::int FROM materials m
+                       WHERE m.class_id = c.id AND m.is_active) END AS MaterialCount,
+                   CASE WHEN @IsAdmin THEN (SELECT COUNT(*)::int FROM assignments a
+                       WHERE a.class_id = c.id AND a.is_active AND a.assignment_type = 'HOMEWORK' AND a.status <> 'DRAFT') END AS HomeworkCount,
+                   CASE WHEN @IsAdmin THEN (SELECT COUNT(*)::int FROM class_members cm
+                       WHERE cm.class_id = c.id AND cm.role = 'STUDENT' AND cm.status = 'PENDING') END AS PendingStudentCount,
+                   (SELECT COUNT(*)::int FROM class_members cm_stu
+                    WHERE cm_stu.class_id = c.id
+                      AND cm_stu.role = 'STUDENT'
+                      AND cm_stu.status = 'ACTIVE') AS StudentCount
+            FROM classes c
+            LEFT JOIN subjects s ON s.id = c.subject_id
+            LEFT JOIN users u ON u.id = c.owner_teacher_id
+            WHERE c.id = @ClassId
+            LIMIT 1;
+            """,
+            new { ClassId = classId, IsAdmin = isAdmin },
+            cancellationToken: ct));
+
+        if (row is null)
+            return null;
+
+        return new
+        {
+            row.Id,
+            row.Name,
+            row.SubjectId,
+            subjectName = row.SubjectName,
+            subjectCode = row.SubjectCode,
+            ownerTeacherId = row.OwnerTeacherId,
+            ownerTeacherName = row.OwnerTeacherName,
+            ownerTeacherEmail = row.OwnerTeacherEmail,
+            row.Description,
+            row.Status,
+            row.CreatedAt,
+            row.UpdatedAt,
+            row.RowVersion,
+            joinCode = row.JoinCode,
+            joinCodeExpiresAt = row.JoinCodeExpiresAt,
+            settings = row.Settings,
+            maxActiveClasses = MaxActiveClassesPerTeacher,
+            row.MaterialCount, row.HomeworkCount, row.PendingStudentCount,
+            studentCount = row.StudentCount
+        };
+    }
+
     public async Task CancelRequestAsync(Guid classId, Guid userId, CancellationToken ct)
     {
         var removed = await db.ClassMembers.Where(m => m.ClassId == classId && m.UserId == userId
@@ -147,33 +366,41 @@ internal sealed class ClassService(
         if (removed == 0) throw new NotFoundException("Không tìm thấy yêu cầu đang chờ duyệt.");
     }
 
-    public async Task<ClassroomClass> RestoreAsync(Guid classId, Guid userId, CancellationToken ct)
+    public async Task<ClassroomClass> RestoreAsync(Guid classId, Guid userId, bool isAdmin, CancellationToken ct)
     {
+        var meta = await db.Classes.AsNoTracking()
+            .Where(c => c.Id == classId)
+            .Select(c => new { c.Id, c.OwnerTeacherId })
+            .SingleOrDefaultAsync(ct)
+            ?? throw new NotFoundException("Không tìm thấy lớp.");
+
+        if (!isAdmin && meta.OwnerTeacherId != userId)
+            throw new ForbiddenException();
+
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtext('create_class:' || {0}))",
-            [userId.ToString()], ct);
         var cls = await db.Classes.SingleOrDefaultAsync(c => c.Id == classId, ct)
             ?? throw new NotFoundException("Không tìm thấy lớp.");
-        if (cls.OwnerTeacherId != userId) throw new ForbiddenException();
         if (cls.Status != "ARCHIVED") throw new ConflictException("Lớp đang hoạt động.");
-        if (await db.Classes.CountAsync(c => c.OwnerTeacherId == userId && c.Status == "ACTIVE", ct) >= MaxActiveClassesPerTeacher)
-            throw new ConflictException(
-                $"Bạn đã đạt giới hạn {MaxActiveClassesPerTeacher} lớp đang hoạt động. Hãy lưu trữ bớt một lớp trước khi khôi phục.",
-                ErrorCode.MaxActiveClassesReached);
+        await EnsureCapacityAsync(cls.OwnerTeacherId, userId, restoring: true, ct);
         cls.Status = "ACTIVE";
         await db.SaveChangesAsync(ct);
+        var delegated = isAdmin && cls.OwnerTeacherId != userId;
+        if (delegated)
+            await AuditAdminActionAsync(userId, classId, cls.OwnerTeacherId, cls.Name, "CLASS_RESTORED", ct);
         await tx.CommitAsync(ct);
-        await auditLogger.LogAsync(userId, "CLASS_RESTORED", "CLASS", classId.ToString(), metadata: new { cls.Name }, ct: ct);
+        if (!delegated)
+            await auditLogger.LogAsync(userId, "CLASS_RESTORED", "CLASS", classId.ToString(),
+                metadata: new { classId, cls.Name }, ct: ct);
         return cls;
     }
 
-    public async Task<ClassroomClass> UpdateClassAsync(Guid classId, Guid actorId, UpdateClassRequest req, CancellationToken ct)
+    public async Task<ClassroomClass> UpdateClassAsync(Guid classId, Guid actorId, bool isAdmin, UpdateClassRequest req, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var cls = await db.Classes.FirstOrDefaultAsync(c => c.Id == classId, ct)
                   ?? throw new NotFoundException("Class not found.");
 
-        if (cls.OwnerTeacherId != actorId && (req.Settings.HasValue || req.RequireApproval.HasValue || req.SubjectName != null))
+        if (!isAdmin && cls.OwnerTeacherId != actorId && (req.Settings.HasValue || req.RequireApproval.HasValue || req.SubjectName != null || req.SubjectId.HasValue))
             throw new ForbiddenException();
         if (req.RowVersion != cls.RowVersion)
             throw new ConflictException("Concurrency conflict on class.", ErrorCode.ConcurrencyConflict);
@@ -182,11 +409,21 @@ internal sealed class ClassService(
         if (status is not ("ACTIVE" or "ARCHIVED"))
             throw new BadRequestException("status must be ACTIVE or ARCHIVED.");
 
+        if (cls.Status == "ARCHIVED" && status == "ACTIVE")
+            await EnsureCapacityAsync(cls.OwnerTeacherId, actorId, restoring: true, ct);
+
         if (req.SubjectName is not null)
         {
             if (string.IsNullOrWhiteSpace(req.SubjectName))
                 throw new BadRequestException("Vui lòng nhập tên môn học.");
             cls.SubjectId = await ResolveOrCreateSubjectAsync(null, req.SubjectName, tx, ct);
+        }
+        else if (req.SubjectId.HasValue && req.SubjectId.Value != Guid.Empty && req.SubjectId.Value != cls.SubjectId)
+        {
+            var subjExists = await db.Subjects.AnyAsync(s => s.Id == req.SubjectId.Value && s.IsActive, ct);
+            if (!subjExists)
+                throw new NotFoundException("Không tìm thấy môn học.");
+            cls.SubjectId = req.SubjectId.Value;
         }
 
         db.Entry(cls).Property(x => x.RowVersion).OriginalValue = req.RowVersion;
@@ -199,18 +436,23 @@ internal sealed class ClassService(
         cls.Settings = WithApproval(cls.Settings, req.RequireApproval);
 
         await db.SaveChangesAsync(ct);
+        var delegated = isAdmin && cls.OwnerTeacherId != actorId;
+        var auditAction = !statusChanged ? "CLASS_UPDATED" : status == "ARCHIVED" ? "CLASS_ARCHIVED" : "CLASS_RESTORED";
+        if (delegated)
+            await AuditAdminActionAsync(actorId, classId, cls.OwnerTeacherId, cls.Name, auditAction, ct);
         await tx.CommitAsync(ct);
-        if (statusChanged)
-            await auditLogger.LogAsync(actorId, status == "ARCHIVED" ? "CLASS_ARCHIVED" : "CLASS_RESTORED",
-                "CLASS", cls.Id.ToString(), metadata: new { cls.Name }, ct: ct);
+        if (statusChanged && !delegated)
+            await auditLogger.LogAsync(actorId, auditAction, "CLASS", classId.ToString(),
+                metadata: new { classId, cls.Name }, ct: ct);
         return cls;
     }
 
-    public async Task<object> RotateJoinCodeAsync(Guid classId, CancellationToken ct)
+    public async Task<object> RotateJoinCodeAsync(Guid classId, Guid actorId, bool isAdmin, CancellationToken ct)
     {
         var cls = await db.Classes.FirstOrDefaultAsync(c => c.Id == classId, ct)
                   ?? throw new NotFoundException("Class not found.");
 
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         var previousCode = cls.JoinCode;
         for (var attempt = 0; attempt < 5; attempt++)
         {
@@ -221,7 +463,10 @@ internal sealed class ClassService(
             try
             {
                 await db.SaveChangesAsync(ct);
-                return new { cls.Id, cls.JoinCode, cls.JoinCodeExpiresAt };
+                if (isAdmin && cls.OwnerTeacherId != actorId)
+                    await AuditAdminActionAsync(actorId, classId, cls.OwnerTeacherId, cls.Name, "CLASS_JOIN_CODE_ROTATED", ct);
+                await tx.CommitAsync(ct);
+                return new { cls.Id, cls.JoinCode, cls.JoinCodeExpiresAt, cls.RowVersion };
             }
             catch (DbUpdateException ex) when (attempt < 4 && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
@@ -328,12 +573,21 @@ internal sealed class ClassService(
         Guid classId,
         Guid memberId,
         Guid actorId,
+        bool isAdmin,
         string action,
         CancellationToken ct)
     {
         var actorMembership = await db.ClassMembers.AsNoTracking()
-            .FirstOrDefaultAsync(m => m.ClassId == classId && m.UserId == actorId && m.Status == "ACTIVE", ct)
-            ?? throw new ForbiddenException();
+            .FirstOrDefaultAsync(m => m.ClassId == classId && m.UserId == actorId && m.Status == "ACTIVE", ct);
+
+        if (!isAdmin && actorMembership is null)
+            throw new ForbiddenException();
+
+        var clsMeta = await db.Classes.AsNoTracking()
+            .Where(c => c.Id == classId)
+            .Select(c => new { c.Id, c.Name, c.OwnerTeacherId })
+            .SingleOrDefaultAsync(ct)
+            ?? throw new NotFoundException("Không tìm thấy lớp học.");
 
         var target = await db.ClassMembers
             .FirstOrDefaultAsync(m => m.Id == memberId && m.ClassId == classId, ct)
@@ -344,49 +598,60 @@ internal sealed class ClassService(
 
         var act = action.Trim().ToUpperInvariant();
         var now = DateTimeOffset.UtcNow;
+        var canManageMembers = isAdmin || actorMembership?.Role == "TEACHER";
+        var isForeignAdminAction = isAdmin && clsMeta.OwnerTeacherId != actorId;
+
+        async Task SaveDecisionAsync(string auditAction)
+        {
+            if (isForeignAdminAction)
+            {
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                await db.SaveChangesAsync(ct);
+                await AuditAdminActionAsync(actorId, classId, clsMeta.OwnerTeacherId, clsMeta.Name,
+                    auditAction, ct, memberId, target.UserId);
+                await tx.CommitAsync(ct);
+                return;
+            }
+            await db.SaveChangesAsync(ct);
+            await auditLogger.LogAsync(actorId, auditAction, "CLASS_MEMBER", memberId.ToString(),
+                metadata: new { classId, target.UserId }, ct: ct);
+        }
 
         async Task NotifyDecisionAsync(bool approved)
         {
-            var name = await db.Classes.Where(c => c.Id == classId).Select(c => c.Name).SingleAsync(ct);
             await notifications.SendAsync(target.UserId, approved ? "MEMBER_APPROVED" : "MEMBER_REJECTED",
                 approved ? "Đã duyệt yêu cầu tham gia lớp" : "Yêu cầu tham gia lớp bị từ chối",
-                approved ? $"Bạn đã tham gia lớp {name}." : $"Giáo viên đã từ chối yêu cầu vào lớp {name}.",
+                approved ? $"Bạn đã tham gia lớp {clsMeta.Name}." : $"Giáo viên đã từ chối yêu cầu vào lớp {clsMeta.Name}.",
                 new { classId }, ct);
         }
 
         switch (act)
         {
             case "APPROVE":
-                if (actorMembership.Role != "TEACHER") throw new ForbiddenException();
+                if (!canManageMembers) throw new ForbiddenException();
                 if (target.Status != "PENDING") throw new BadRequestException("Only PENDING members can be approved.");
                 target.Status = "ACTIVE";
                 target.JoinedAt = now;
                 target.UpdatedAt = now;
-                await db.SaveChangesAsync(ct);
+                await SaveDecisionAsync("MEMBER_APPROVED");
                 await NotifyDecisionAsync(true);
-                await auditLogger.LogAsync(actorId, "MEMBER_APPROVED", "CLASS_MEMBER", memberId.ToString(),
-                    metadata: new { classId, target.UserId }, ct: ct);
                 return new { target.Id, target.Status };
 
             case "REJECT":
-                if (actorMembership.Role != "TEACHER") throw new ForbiddenException();
+                if (!canManageMembers) throw new ForbiddenException();
                 if (target.Status != "PENDING") throw new BadRequestException("Only PENDING members can be rejected.");
                 db.ClassMembers.Remove(target);
-                await db.SaveChangesAsync(ct);
+                await SaveDecisionAsync("MEMBER_REJECTED");
                 await NotifyDecisionAsync(false);
-                await auditLogger.LogAsync(actorId, "MEMBER_REJECTED", "CLASS_MEMBER", memberId.ToString(),
-                    metadata: new { classId, target.UserId }, ct: ct);
                 return new { id = memberId, status = "REJECTED" };
 
             case "REMOVE":
-                if (actorMembership.Role != "TEACHER") throw new ForbiddenException();
+                if (!canManageMembers) throw new ForbiddenException();
                 if (target.Status != "ACTIVE") throw new BadRequestException("Only ACTIVE students can be removed.");
                 target.Status = "REMOVED";
                 target.RemovedAt = now;
                 target.UpdatedAt = now;
-                await db.SaveChangesAsync(ct);
-                await auditLogger.LogAsync(actorId, "MEMBER_REMOVED_BY_TEACHER", "CLASS_MEMBER", memberId.ToString(),
-                    metadata: new { classId, target.UserId }, ct: ct);
+                await SaveDecisionAsync(isForeignAdminAction ? "MEMBER_REMOVED_BY_ADMIN" : "MEMBER_REMOVED_BY_TEACHER");
                 return new { target.Id, target.Status };
 
             case "LEAVE":
@@ -395,9 +660,7 @@ internal sealed class ClassService(
                 target.Status = "REMOVED";
                 target.RemovedAt = now;
                 target.UpdatedAt = now;
-                await db.SaveChangesAsync(ct);
-                await auditLogger.LogAsync(actorId, "MEMBER_LEFT", "CLASS_MEMBER", memberId.ToString(),
-                    metadata: new { classId, target.UserId }, ct: ct);
+                await SaveDecisionAsync("MEMBER_LEFT");
                 return new { target.Id, target.Status };
 
             default:
@@ -595,5 +858,30 @@ internal sealed class ClassService(
             chars[i] = JoinCodeAlphabet[RandomNumberGenerator.GetInt32(JoinCodeAlphabet.Length)];
         }
         return new string(chars);
+    }
+
+    private sealed class AdminClassListRow
+    {
+        public Guid Id { get; init; }
+        public string Name { get; init; } = string.Empty;
+        public Guid SubjectId { get; init; }
+        public string? SubjectName { get; init; }
+        public string? SubjectCode { get; init; }
+        public Guid OwnerTeacherId { get; init; }
+        public string? OwnerTeacherName { get; init; }
+        public string? OwnerTeacherEmail { get; init; }
+        public string? Description { get; init; }
+        public string Status { get; init; } = "ACTIVE";
+        public DateTimeOffset CreatedAt { get; init; }
+        public DateTimeOffset UpdatedAt { get; init; }
+        public int RowVersion { get; init; }
+        public string JoinCode { get; init; } = string.Empty;
+        public DateTimeOffset? JoinCodeExpiresAt { get; init; }
+        public string Settings { get; init; } = "{}";
+        public string? MembershipStatus { get; init; }
+        public int StudentCount { get; init; }
+        public int? MaterialCount { get; init; }
+        public int? HomeworkCount { get; init; }
+        public int? PendingStudentCount { get; init; }
     }
 }

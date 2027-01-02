@@ -1,9 +1,12 @@
+using Shared.Kernel.Authorization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Dapper;
 using Hangfire;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
@@ -32,8 +35,8 @@ public sealed record CreateQuizRequest(
     List<QuizQuestionInput>? Questions,
     List<MatrixCellInput>? Matrix,
     decimal MaxScore,
-    int DurationMinutes,
-    int MaxAttempts = 1,
+    int? DurationMinutes,
+    int? MaxAttempts = 1,
     DateTimeOffset? OpenAt = null,
     DateTimeOffset? CloseAt = null,
     bool StrictClose = true,
@@ -48,7 +51,12 @@ public sealed record CreateQuizRequest(
     bool BlockClipboard = false,
     bool DetectDevTools = false,
     bool TrackResizeAnomaly = false,
-    JsonElement? DraftContent = null);
+    bool PreventScreenshot = false,
+    JsonElement? DraftContent = null,
+    string? AccessPassword = null,
+    Guid? ClassId = null,
+    string? Purpose = null,
+    bool? ShowAnswersAfterSubmit = null);
 
 public sealed record UpdateQuizRequest(
     string Title,
@@ -57,8 +65,8 @@ public sealed record UpdateQuizRequest(
     List<QuizQuestionInput>? Questions,
     List<MatrixCellInput>? Matrix,
     decimal MaxScore,
-    int DurationMinutes,
-    int MaxAttempts,
+    int? DurationMinutes,
+    int? MaxAttempts,
     DateTimeOffset? OpenAt,
     DateTimeOffset? CloseAt,
     bool StrictClose,
@@ -74,7 +82,26 @@ public sealed record UpdateQuizRequest(
     bool? BlockClipboard = null,
     bool? DetectDevTools = null,
     bool? TrackResizeAnomaly = null,
-    JsonElement? DraftContent = null);
+    bool? PreventScreenshot = null,
+    JsonElement? DraftContent = null,
+    string? AccessPassword = null,
+    bool ClearAccessPassword = false,
+    bool? ShowAnswersAfterSubmit = null);
+
+public sealed record CloneQuizToClassRequest(Guid TargetClassId, string? Title = null);
+
+public sealed record CloneQuizToClassResponse(
+    Guid Id,
+    Guid ClassId,
+    string Title,
+    string Status,
+    bool HasPassword,
+    DateTimeOffset? OpenAt,
+    DateTimeOffset? CloseAt,
+    string SelectionMode,
+    int ClonedQuestionCount);
+
+public sealed record VerifyQuizPasswordRequest(string Password);
 
 public sealed record AutoSaveAnswerItem(
     Guid SnapshotId,
@@ -89,8 +116,10 @@ public sealed record ReopenAttemptRequest(int ExtraMinutes, string? Reason);
 
 internal sealed partial class ExamService(
     ExamDbContext db,
+    IClassMembershipChecker membershipChecker,
     IConnectionMultiplexer redis,
     IQuestionBankSnapshotReader questionBankReader,
+    IQuestionBankCloner questionBankCloner,
     IObjectStorageService storage,
     IBackgroundJobClient backgroundJobs,
     IAuditLogger auditLogger,
@@ -99,9 +128,165 @@ internal sealed partial class ExamService(
     [GeneratedRegex(@"\s+")]
     private static partial Regex MultiWhitespaceRegex();
 
+    private static readonly PasswordHasher<Quiz> AccessPasswordHasher = new();
+    private const int MaxQuizPasswordFailures = 5;
+    private static readonly TimeSpan QuizPasswordRateWindow = TimeSpan.FromMinutes(5);
+
+    private static string ComputeUnlockFingerprint(string? hash)
+    {
+        if (string.IsNullOrEmpty(hash)) return string.Empty;
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(hash));
+        return Convert.ToHexString(bytes);
+    }
+
+    private async Task InvalidateQuizUnlocksBestEffortAsync(Guid quizId)
+    {
+        try
+        {
+            var cache = redis.GetDatabase();
+            await cache.KeyDeleteAsync($"quiz:unlock_epoch:{quizId}");
+        }
+        catch (RedisException)
+        {
+            // Ignore transient Redis error when rotating quiz unlock epoch
+        }
+    }
+
+    private async Task<bool> IsQuizUnlockedForStudentAsync(Quiz quiz, Guid studentId)
+    {
+        if (!quiz.HasPassword) return true;
+        try
+        {
+            var cache = redis.GetDatabase();
+            var epoch = await cache.StringGetAsync($"quiz:unlock_epoch:{quiz.Id}");
+            var token = await cache.StringGetAsync($"quiz:unlocked:{quiz.Id}:{studentId}");
+            if (epoch.IsNullOrEmpty || token.IsNullOrEmpty) return false;
+            var expected = $"{epoch}|{ComputeUnlockFingerprint(quiz.AccessPasswordHash)}";
+            return string.Equals(token.ToString(), expected, StringComparison.Ordinal);
+        }
+        catch (RedisException)
+        {
+            return false;
+        }
+    }
+
+    private async Task MarkQuizUnlockedForStudentAsync(Quiz quiz, Guid studentId)
+    {
+        var cache = redis.GetDatabase();
+        var epochKey = $"quiz:unlock_epoch:{quiz.Id}";
+        var epoch = await cache.StringGetAsync(epochKey);
+        if (epoch.IsNullOrEmpty)
+        {
+            var createdEpoch = Guid.NewGuid().ToString("N");
+            await cache.StringSetAsync(epochKey, createdEpoch, TimeSpan.FromDays(30), When.NotExists);
+            epoch = await cache.StringGetAsync(epochKey);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var ttl = TimeSpan.FromHours(24);
+        if (quiz.CloseAt.HasValue && quiz.CloseAt.Value > now)
+        {
+            var untilClose = quiz.CloseAt.Value - now + TimeSpan.FromHours(1);
+            if (untilClose > TimeSpan.FromHours(1) && untilClose < ttl) ttl = untilClose;
+        }
+
+        var stamp = $"{epoch}|{ComputeUnlockFingerprint(quiz.AccessPasswordHash)}";
+        await cache.StringSetAsync($"quiz:unlocked:{quiz.Id}:{studentId}", stamp, ttl);
+    }
+
+    public Task<bool> IsClassTeacherAsync(Guid classId, Guid userId, CancellationToken ct) =>
+        membershipChecker.CanManageClassAsync(userId, classId, ct);
+
+    public Task<bool> IsActiveClassMemberAsync(Guid classId, Guid userId, CancellationToken ct) =>
+        membershipChecker.HasActiveClassRoleAsync(userId, ClassResourceType.Class, classId, null,
+            [ClassRoles.Teacher, ClassRoles.Student], ct);
+
+    public async Task EnsureClassTeacherAsync(Guid classId, Guid userId, bool requireActiveClass, CancellationToken ct)
+    {
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+
+        var clsStatus = await conn.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT status FROM classes WHERE id = @ClassId LIMIT 1;",
+            new { ClassId = classId },
+            cancellationToken: ct));
+
+        if (clsStatus is null)
+            throw new NotFoundException("Class not found.");
+
+        if (!await IsClassTeacherAsync(classId, userId, ct))
+            throw new ForbiddenException("Bạn không có quyền thao tác với đề thi của lớp này.");
+
+        if (requireActiveClass && !string.Equals(clsStatus, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            throw new ConflictException("Lớp học đã được lưu trữ. Không thể thực hiện thay đổi.", ErrorCode.ClassArchived);
+    }
+
+    private async Task<Guid> EnsureQuizTeacherAsync(Guid quizId, Guid userId, CancellationToken ct)
+    {
+        var classId = await db.Quizzes.AsNoTracking()
+            .Where(q => q.Id == quizId)
+            .Select(q => (Guid?)q.ClassId)
+            .FirstOrDefaultAsync(ct)
+            ?? throw new NotFoundException("Quiz not found.");
+
+        await EnsureClassTeacherAsync(classId, userId, requireActiveClass: false, ct);
+        return classId;
+    }
+
+    private async Task<Guid> EnsureAttemptTeacherAsync(Guid attemptId, Guid userId, CancellationToken ct)
+    {
+        var classId = await (
+            from a in db.QuizAttempts.AsNoTracking()
+            join q in db.Quizzes.AsNoTracking() on a.QuizId equals q.Id
+            where a.Id == attemptId
+            select (Guid?)q.ClassId
+        ).FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Attempt not found.");
+
+        await EnsureClassTeacherAsync(classId, userId, requireActiveClass: false, ct);
+        return classId;
+    }
+
+    private async Task ValidateQuestionIdsBelongToClassAsync(
+        Guid classId,
+        Guid subjectId,
+        IReadOnlyCollection<Guid> questionIds,
+        CancellationToken ct)
+    {
+        var distinctIds = questionIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (distinctIds.Length == 0)
+            return;
+
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+
+        var rows = (await conn.QueryAsync<(Guid Id, Guid? ClassId, Guid SubjectId, string Status)>(new CommandDefinition(
+            """
+            SELECT id AS Id, class_id AS ClassId, subject_id AS SubjectId, status AS Status
+            FROM questions
+            WHERE id = ANY(@Ids);
+            """,
+            new { Ids = distinctIds },
+            cancellationToken: ct))).ToDictionary(x => x.Id);
+
+        foreach (var id in distinctIds)
+        {
+            if (!rows.TryGetValue(id, out var row))
+                throw new BadRequestException("Có câu hỏi không tồn tại trong ngân hàng câu hỏi của lớp này.");
+
+            if (row.ClassId != classId || row.SubjectId != subjectId)
+                throw new BadRequestException("Mọi câu hỏi gắn vào đề thi phải thuộc ngân hàng câu hỏi của chính lớp này.");
+
+            if (!string.Equals(row.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                throw new BadRequestException("Có câu hỏi đã bị lưu trữ, không thể gắn vào đề thi.");
+        }
+    }
+
     public async Task<int> AvailableAsync(Guid classId, Guid teacherId, Guid topicId, short difficulty, CancellationToken ct)
-        => await questionBankReader.CountActiveQuestionsAsync(teacherId,
-            await GetClassSubjectIdAsync(classId, ct), topicId, difficulty, ct);
+    {
+        await EnsureClassTeacherAsync(classId, teacherId, requireActiveClass: false, ct);
+        return await questionBankReader.CountActiveQuestionsAsync(teacherId,
+            await GetClassSubjectIdAsync(classId, ct), topicId, difficulty, classId, ct);
+    }
 
     private static void ValidatePoints(decimal maxScore, string mode, List<QuizQuestionInput>? questions,
         List<MatrixCellInput>? matrix)
@@ -115,13 +300,41 @@ internal sealed partial class ExamService(
 
     public async Task<Quiz> CreateQuizAsync(Guid classId, Guid teacherId, CreateQuizRequest req, CancellationToken ct)
     {
-        ValidateQuizTimingAndPolicy(req.MaxScore, req.DurationMinutes, req.MaxAttempts, req.OpenAt, req.CloseAt, req.ShowResultPolicy);
+        if (req.ClassId.HasValue && req.ClassId.Value != Guid.Empty && req.ClassId.Value != classId)
+            throw new BadRequestException("classId không khớp với lớp được chọn.");
+
+        await EnsureClassTeacherAsync(classId, teacherId, requireActiveClass: true, ct);
+        var purpose = string.IsNullOrWhiteSpace(req.Purpose) ? "EXAM" : req.Purpose.Trim().ToUpperInvariant();
+        if (purpose is not ("EXAM" or "HOMEWORK"))
+            throw new BadRequestException("purpose must be EXAM or HOMEWORK.");
+        var (normDuration, normMaxAttempts) = ValidateQuizTimingAndPolicy(
+            purpose, req.MaxScore, req.DurationMinutes, req.MaxAttempts, req.OpenAt, req.CloseAt, req.ShowResultPolicy);
 
         var mode = req.SelectionMode.Trim().ToUpperInvariant();
         if (mode is not ("MANUAL" or "MATRIX"))
             throw new BadRequestException("selection_mode must be MANUAL or MATRIX.");
 
         ValidateQuizSettings(req.Title, req.MaxViolations);
+        var subjectId = await GetClassSubjectIdAsync(classId, ct);
+        var draftRaw = req.DraftContent?.GetRawText();
+        var incomingQuestionIds = new List<Guid>();
+        if (mode == "MANUAL" && req.Questions is { Count: > 0 })
+            incomingQuestionIds.AddRange(req.Questions.Select(x => x.QuestionId));
+        if (!string.IsNullOrWhiteSpace(draftRaw))
+            incomingQuestionIds.AddRange(ExtractDraftQuestionBankIds(draftRaw));
+        await ValidateQuestionIdsBelongToClassAsync(classId, subjectId, incomingQuestionIds, ct);
+
+        string? passwordHash = null;
+        if (purpose != "HOMEWORK" && !string.IsNullOrWhiteSpace(req.AccessPassword))
+        {
+            if (!req.OpenAt.HasValue)
+                throw new BadRequestException("Đề thi có mật khẩu bắt buộc phải cấu hình thời gian mở đề.");
+            passwordHash = AccessPasswordHasher.HashPassword(new Quiz(), req.AccessPassword.Trim());
+        }
+
+        var isHomework = purpose == "HOMEWORK";
+        var showCorrect = req.ShowAnswersAfterSubmit ?? req.ShowCorrectAnswers;
+
         var quiz = new Quiz
         {
             ClassId = classId,
@@ -129,24 +342,27 @@ internal sealed partial class ExamService(
             Title = req.Title.Trim(),
             Description = req.Description?.Trim(),
             SelectionMode = mode,
+            Purpose = purpose,
             Matrix = mode == "MATRIX" && req.Matrix is not null ? JsonSerializer.Serialize(req.Matrix, Quiz.MatrixJson) : null,
             MaxScore = req.MaxScore,
-            DurationMinutes = req.DurationMinutes,
-            MaxAttempts = req.MaxAttempts,
+            DurationMinutes = normDuration,
+            MaxAttempts = normMaxAttempts,
             OpenAt = req.OpenAt,
             CloseAt = req.CloseAt,
             StrictClose = req.StrictClose,
             ShuffleQuestions = req.ShuffleQuestions,
             ShuffleOptions = req.ShuffleOptions,
             ShowResultPolicy = req.ShowResultPolicy.Trim().ToUpperInvariant(),
-            ShowCorrectAnswers = req.ShowCorrectAnswers,
+            ShowCorrectAnswers = showCorrect,
             MaxViolations = req.MaxViolations,
-            AutoSubmitOnLimit = req.AutoSubmitOnLimit,
-            RequireFullscreen = req.RequireFullscreen,
-            TrackFocusLoss = req.TrackFocusLoss,
-            BlockClipboard = req.BlockClipboard,
-            DetectDevTools = req.DetectDevTools,
-            TrackResizeAnomaly = req.TrackResizeAnomaly,
+            AutoSubmitOnLimit = !isHomework && req.AutoSubmitOnLimit,
+            RequireFullscreen = !isHomework && req.RequireFullscreen,
+            TrackFocusLoss = !isHomework && req.TrackFocusLoss,
+            BlockClipboard = !isHomework && req.BlockClipboard,
+            DetectDevTools = !isHomework && req.DetectDevTools,
+            TrackResizeAnomaly = !isHomework && req.TrackResizeAnomaly,
+            PreventScreenshot = !isHomework && req.PreventScreenshot,
+            AccessPasswordHash = passwordHash,
             DraftContent = req.DraftContent?.GetRawText(),
             Status = "DRAFT",
             RowVersion = 1
@@ -169,7 +385,7 @@ internal sealed partial class ExamService(
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        await db.SaveClassWriteAsync(teacherId, quiz.ClassId, "QUIZ_CREATED", "QUIZ", quiz.Id, ct);
         return quiz;
     }
 
@@ -183,18 +399,50 @@ internal sealed partial class ExamService(
         await db.Quizzes.FromSqlInterpolated($"SELECT * FROM quizzes WHERE id = {id} FOR UPDATE")
             .SingleOrDefaultAsync(ct) ?? throw new NotFoundException("Quiz not found.");
 
-    public async Task<Quiz> UpdateQuizAsync(Guid quizId, UpdateQuizRequest req, CancellationToken ct)
+    public async Task<Quiz> UpdateQuizAsync(Guid quizId, Guid callerId, UpdateQuizRequest req, CancellationToken ct)
     {
         ValidateQuizSettings(req.Title, req.MaxViolations);
+        await EnsureQuizTeacherAsync(quizId, callerId, ct);
+
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var quiz = await LockQuizAsync(quizId, ct);
-        if (req.DraftContent.HasValue && quiz.Status != "DRAFT")
-            throw new BadRequestException("Không thể lưu câu hỏi chưa hoàn chỉnh vào đề đã xuất bản.");
+        if (quiz.Status != "DRAFT")
+            throw new ConflictException(
+                "Cần thu hồi đề thi về trạng thái Nháp trước khi chỉnh sửa.",
+                ErrorCode.QuizMustRevokeToDraft);
 
         if (req.RowVersion != quiz.RowVersion)
             throw new ConflictException("Concurrency conflict on quiz.", ErrorCode.ConcurrencyConflict);
 
-        ValidateQuizTimingAndPolicy(req.MaxScore, req.DurationMinutes, req.MaxAttempts, req.OpenAt, req.CloseAt, req.ShowResultPolicy);
+        var isHomework = string.Equals(quiz.Purpose, "HOMEWORK", StringComparison.OrdinalIgnoreCase);
+        var (normDuration, normMaxAttempts) = ValidateQuizTimingAndPolicy(
+            quiz.Purpose, req.MaxScore, req.DurationMinutes, req.MaxAttempts, req.OpenAt, req.CloseAt, req.ShowResultPolicy);
+
+        var subjectId = await GetClassSubjectIdAsync(quiz.ClassId, ct);
+        var incomingQuestionIds = new List<Guid>();
+        if (req.Questions is { Count: > 0 })
+            incomingQuestionIds.AddRange(req.Questions.Select(x => x.QuestionId));
+        if (req.DraftContent.HasValue)
+            incomingQuestionIds.AddRange(ExtractDraftQuestionBankIds(req.DraftContent.Value.GetRawText()));
+        await ValidateQuestionIdsBelongToClassAsync(quiz.ClassId, subjectId, incomingQuestionIds, ct);
+
+        var passwordChanged = false;
+        if (isHomework || req.ClearAccessPassword)
+        {
+            if (quiz.AccessPasswordHash is not null)
+            {
+                quiz.AccessPasswordHash = null;
+                passwordChanged = true;
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(req.AccessPassword))
+        {
+            quiz.AccessPasswordHash = AccessPasswordHasher.HashPassword(quiz, req.AccessPassword.Trim());
+            passwordChanged = true;
+        }
+
+        if (!string.IsNullOrEmpty(quiz.AccessPasswordHash) && !req.OpenAt.HasValue)
+            throw new BadRequestException("Đề thi có mật khẩu bắt buộc phải cấu hình thời gian mở đề.");
 
         var hasAttempts = await db.QuizAttempts.AnyAsync(a => a.QuizId == quizId && a.AttemptMode == "GRADED", ct);
         var mode = req.SelectionMode.Trim().ToUpperInvariant();
@@ -206,18 +454,20 @@ internal sealed partial class ExamService(
         {
             if ((req.ShuffleQuestions ?? quiz.ShuffleQuestions) != quiz.ShuffleQuestions ||
                 (req.ShuffleOptions ?? quiz.ShuffleOptions) != quiz.ShuffleOptions ||
-                quiz.MaxViolations != req.MaxViolations || quiz.AutoSubmitOnLimit != req.AutoSubmitOnLimit ||
-                (req.RequireFullscreen ?? quiz.RequireFullscreen) != quiz.RequireFullscreen ||
-                (req.TrackFocusLoss ?? quiz.TrackFocusLoss) != quiz.TrackFocusLoss ||
-                (req.BlockClipboard ?? quiz.BlockClipboard) != quiz.BlockClipboard ||
-                (req.DetectDevTools ?? quiz.DetectDevTools) != quiz.DetectDevTools ||
-                (req.TrackResizeAnomaly ?? quiz.TrackResizeAnomaly) != quiz.TrackResizeAnomaly)
+                (!isHomework && (
+                    quiz.MaxViolations != req.MaxViolations || quiz.AutoSubmitOnLimit != req.AutoSubmitOnLimit ||
+                    (req.RequireFullscreen ?? quiz.RequireFullscreen) != quiz.RequireFullscreen ||
+                    (req.TrackFocusLoss ?? quiz.TrackFocusLoss) != quiz.TrackFocusLoss ||
+                    (req.BlockClipboard ?? quiz.BlockClipboard) != quiz.BlockClipboard ||
+                    (req.DetectDevTools ?? quiz.DetectDevTools) != quiz.DetectDevTools ||
+                    (req.TrackResizeAnomaly ?? quiz.TrackResizeAnomaly) != quiz.TrackResizeAnomaly ||
+                    (req.PreventScreenshot ?? quiz.PreventScreenshot) != quiz.PreventScreenshot)))
                 throw new ConflictException("Đã có lượt thi. Không thể thay đổi trộn đề hoặc giám sát.", ErrorCode.QuizLockedByAttempts);
 
             if (quiz.SelectionMode != mode ||
                 req.Matrix is not null ||
                 quiz.MaxScore != req.MaxScore ||
-                quiz.DurationMinutes != req.DurationMinutes ||
+                quiz.DurationMinutes != normDuration ||
                 req.Questions is not null)
             {
                 throw new ConflictException(
@@ -248,24 +498,25 @@ internal sealed partial class ExamService(
         quiz.ShuffleQuestions = req.ShuffleQuestions ?? quiz.ShuffleQuestions;
         quiz.ShuffleOptions = req.ShuffleOptions ?? quiz.ShuffleOptions;
         quiz.ShowResultPolicy = req.ShowResultPolicy.Trim().ToUpperInvariant();
-        quiz.ShowCorrectAnswers = req.ShowCorrectAnswers;
+        quiz.ShowCorrectAnswers = req.ShowAnswersAfterSubmit ?? req.ShowCorrectAnswers;
         quiz.MaxViolations = req.MaxViolations;
-        quiz.AutoSubmitOnLimit = req.AutoSubmitOnLimit;
+        quiz.AutoSubmitOnLimit = !isHomework && req.AutoSubmitOnLimit;
 
         if (!hasAttempts)
         {
-            quiz.RequireFullscreen = req.RequireFullscreen ?? quiz.RequireFullscreen;
-            quiz.TrackFocusLoss = req.TrackFocusLoss ?? quiz.TrackFocusLoss;
-            quiz.BlockClipboard = req.BlockClipboard ?? quiz.BlockClipboard;
-            quiz.DetectDevTools = req.DetectDevTools ?? quiz.DetectDevTools;
-            quiz.TrackResizeAnomaly = req.TrackResizeAnomaly ?? quiz.TrackResizeAnomaly;
+            quiz.RequireFullscreen = !isHomework && (req.RequireFullscreen ?? quiz.RequireFullscreen);
+            quiz.TrackFocusLoss = !isHomework && (req.TrackFocusLoss ?? quiz.TrackFocusLoss);
+            quiz.BlockClipboard = !isHomework && (req.BlockClipboard ?? quiz.BlockClipboard);
+            quiz.DetectDevTools = !isHomework && (req.DetectDevTools ?? quiz.DetectDevTools);
+            quiz.TrackResizeAnomaly = !isHomework && (req.TrackResizeAnomaly ?? quiz.TrackResizeAnomaly);
+            quiz.PreventScreenshot = !isHomework && (req.PreventScreenshot ?? quiz.PreventScreenshot);
             if (req.DraftContent.HasValue || req.Questions != null || req.Matrix != null)
                 quiz.DraftContent = req.DraftContent?.GetRawText();
             quiz.SelectionMode = mode;
             quiz.Matrix = newMatrixJson;
             quiz.MaxScore = req.MaxScore;
-            quiz.DurationMinutes = req.DurationMinutes;
-            quiz.MaxAttempts = req.MaxAttempts;
+            quiz.DurationMinutes = normDuration;
+            quiz.MaxAttempts = normMaxAttempts;
 
             if (mode == "MANUAL" && req.Questions is not null || mode == "MATRIX" && req.Matrix is not null)
             {
@@ -286,13 +537,48 @@ internal sealed partial class ExamService(
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        await db.SaveClassWriteAsync(callerId, quiz.ClassId, "QUIZ_UPDATED", "QUIZ", quiz.Id, ct);
+        if (isHomework)
+        {
+            var conn = db.Database.GetDbConnection();
+            await conn.ExecuteAsync(new CommandDefinition(
+                """
+                UPDATE assignments
+                SET title = @Title,
+                    description = @Description,
+                    max_score = @MaxScore,
+                    due_at = COALESCE(@CloseAt, due_at),
+                    close_at = @CloseAt,
+                    show_correct_answers = @ShowCorrectAnswers,
+                    shuffle_questions = @ShuffleQuestions,
+                    shuffle_options = @ShuffleOptions,
+                    updated_at = now()
+                WHERE linked_quiz_id = @QuizId
+                  AND is_active = true;
+                """,
+                new
+                {
+                    QuizId = quiz.Id,
+                    quiz.Title,
+                    quiz.Description,
+                    quiz.MaxScore,
+                    quiz.CloseAt,
+                    quiz.ShowCorrectAnswers,
+                    quiz.ShuffleQuestions,
+                    quiz.ShuffleOptions,
+                },
+                transaction: db.Database.CurrentTransaction?.GetDbTransaction(),
+                cancellationToken: ct));
+        }
         await tx.CommitAsync(ct);
+        if (passwordChanged)
+            await InvalidateQuizUnlocksBestEffortAsync(quiz.Id);
         return quiz;
     }
 
-    public async Task<Quiz> PublishQuizAsync(Guid quizId, CancellationToken ct)
+    public async Task<Quiz> PublishQuizAsync(Guid quizId, Guid callerId, CancellationToken ct)
     {
+        await EnsureQuizTeacherAsync(quizId, callerId, ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var quiz = await LockQuizAsync(quizId, ct);
         if (quiz.DraftContent != null)
@@ -303,7 +589,11 @@ internal sealed partial class ExamService(
         {
             var items = await db.QuizQuestions.AsNoTracking().Where(x => x.QuizId == quizId).ToListAsync(ct);
             if (items.Count == 0)
+            {
+                if (string.Equals(quiz.Purpose, "HOMEWORK", StringComparison.OrdinalIgnoreCase))
+                    throw new BadRequestException("Không thể xuất bản: bài tập trắc nghiệm phải có ít nhất 1 câu hỏi.");
                 throw new BusinessRuleException("MANUAL quiz must contain at least 1 question.");
+            }
             await ReadManualQuestionsAsync(quiz, subjectId, items, ct);
 
             ValidatePoints(quiz.MaxScore, quiz.SelectionMode, items.Select(q =>
@@ -322,12 +612,45 @@ internal sealed partial class ExamService(
         }
 
         quiz.Status = "PUBLISHED";
-        await db.SaveChangesAsync(ct);
+        await db.SaveClassWriteAsync(callerId, quiz.ClassId, "QUIZ_PUBLISHED", "QUIZ", quiz.Id, ct);
+        if (string.Equals(quiz.Purpose, "HOMEWORK", StringComparison.OrdinalIgnoreCase))
+        {
+            var conn = db.Database.GetDbConnection();
+            await conn.ExecuteAsync(new CommandDefinition(
+                """
+                UPDATE assignments
+                SET status = 'PUBLISHED',
+                    title = @Title,
+                    max_score = @MaxScore,
+                    due_at = COALESCE(@CloseAt, due_at),
+                    close_at = @CloseAt,
+                    show_correct_answers = @ShowCorrectAnswers,
+                    updated_at = now()
+                WHERE linked_quiz_id = @QuizId
+                  AND is_active = true;
+                """,
+                new
+                {
+                    QuizId = quiz.Id,
+                    quiz.Title,
+                    quiz.MaxScore,
+                    quiz.CloseAt,
+                    quiz.ShowCorrectAnswers,
+                },
+                transaction: db.Database.CurrentTransaction?.GetDbTransaction(),
+                cancellationToken: ct));
+        }
         await tx.CommitAsync(ct);
         return quiz;
     }
 
-    public async Task<object> PreviewQuizAsync(Guid quizId, CancellationToken ct)
+    public async Task<object> PreviewQuizAsync(Guid quizId, Guid callerId, CancellationToken ct)
+    {
+        await EnsureQuizTeacherAsync(quizId, callerId, ct);
+        return await PreviewQuizCoreAsync(quizId, ct);
+    }
+
+    private async Task<object> PreviewQuizCoreAsync(Guid quizId, CancellationToken ct)
     {
         var quiz = await db.Quizzes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == quizId, ct)
                    ?? throw new NotFoundException("Quiz not found.");
@@ -336,6 +659,13 @@ internal sealed partial class ExamService(
             .Where(x => x.QuizId == quizId)
             .OrderBy(x => x.Position)
             .ToListAsync(ct);
+
+        var connLink = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (connLink.State != System.Data.ConnectionState.Open) await connLink.OpenAsync(ct);
+        var linkedAssignmentId = await connLink.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+            "SELECT id FROM assignments WHERE linked_quiz_id = @QuizId AND is_active = true LIMIT 1;",
+            new { QuizId = quizId },
+            cancellationToken: ct));
 
         var hasAttempts = await db.QuizAttempts.AnyAsync(a => a.QuizId == quizId && a.AttemptMode == "GRADED", ct);
         var subjectId = await GetClassSubjectIdAsync(quiz.ClassId, ct);
@@ -349,14 +679,209 @@ internal sealed partial class ExamService(
         catch (BusinessRuleException ex) when (quiz.Status == "DRAFT")
         {
             // Keep an incomplete draft editable without disclosing unavailable questions.
-            return new { quiz, draftContent = ParseJsonElementOrNull(quiz.DraftContent), hasAttempts, quizQuestions = qq, questions = Array.Empty<SnapshotSourceQuestion>(), warning = ex.Message };
+            return new { quiz, linkedAssignmentId, draftContent = ParseJsonElementOrNull(quiz.DraftContent), hasAttempts, quizQuestions = qq, questions = Array.Empty<SnapshotSourceQuestion>(), warning = ex.Message };
         }
 
-        return new { quiz, draftContent = ParseJsonElementOrNull(quiz.DraftContent), hasAttempts, quizQuestions = qq, questions };
+        return new { quiz, linkedAssignmentId, draftContent = ParseJsonElementOrNull(quiz.DraftContent), hasAttempts, quizQuestions = qq, questions };
     }
 
-    public async Task<Quiz> CloseQuizAsync(Guid quizId, CancellationToken ct)
+    public async Task<object> GetQuizDetailAsync(Guid quizId, Guid userId, CancellationToken ct)
     {
+        var quiz = await db.Quizzes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == quizId, ct)
+                   ?? throw new NotFoundException("Quiz not found.");
+
+        var isTeacher = await IsClassTeacherAsync(quiz.ClassId, userId, ct);
+        if (isTeacher)
+            return await PreviewQuizCoreAsync(quizId, ct);
+
+        if (!await IsActiveClassMemberAsync(quiz.ClassId, userId, ct))
+            throw new ForbiddenException("Bạn không có quyền truy cập đề thi của lớp này.");
+
+        if (quiz.Status == "DRAFT")
+            throw new NotFoundException("Quiz not found.");
+
+        var now = DateTimeOffset.UtcNow;
+        var isHomework = string.Equals(quiz.Purpose, "HOMEWORK", StringComparison.OrdinalIgnoreCase);
+        if (!isHomework && quiz.HasPassword)
+        {
+            if (!quiz.OpenAt.HasValue || now < quiz.OpenAt.Value)
+                throw new QuizLockedBeforeOpenException(
+                    "Đề thi có mật khẩu bảo vệ và chưa đến giờ mở.",
+                    quiz.OpenAt ?? now);
+
+            if (!await IsQuizUnlockedForStudentAsync(quiz, userId))
+                throw new ForbiddenException(
+                    "Vui lòng nhập mật khẩu để mở xem đề thi.",
+                    ErrorCode.QuizPasswordRequired);
+        }
+
+        var questionCount = string.Equals(quiz.SelectionMode, "MATRIX", StringComparison.OrdinalIgnoreCase)
+            ? (quiz.MatrixCells?.Sum(c => Math.Max(0, c.Count)) ?? 0)
+            : await db.QuizQuestions.AsNoTracking().CountAsync(x => x.QuizId == quizId, ct);
+
+        var attempts = await db.QuizAttempts.AsNoTracking()
+            .Where(a => a.QuizId == quizId && a.StudentId == userId && a.AttemptMode == "GRADED")
+            .OrderByDescending(a => a.AttemptNumber)
+            .ToListAsync(ct);
+
+        var isClosed = quiz.Status == "CLOSED" || (quiz.CloseAt.HasValue && quiz.CloseAt.Value <= now);
+        var activeAttemptId = attempts
+            .Where(a => a.Status == "IN_PROGRESS" && GetEffectiveDeadline(a, quiz) > now)
+            .Select(a => (Guid?)a.Id)
+            .FirstOrDefault();
+
+        var mappedAttempts = attempts.Select(a =>
+        {
+            var canShowScore = a.Status == "SUBMITTED" && quiz.ShowResultPolicy switch
+            {
+                "NEVER" => false,
+                "AFTER_CLOSE" => isClosed,
+                _ => true
+            };
+            return new
+            {
+                a.Id,
+                a.AttemptNumber,
+                a.Status,
+                a.StartedAt,
+                a.SubmittedAt,
+                finalScore = canShowScore ? a.FinalScore : null,
+                a.MaxScore,
+                a.NeedsManualGrading
+            };
+        }).ToList();
+
+        var connStuLink = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (connStuLink.State != System.Data.ConnectionState.Open) await connStuLink.OpenAsync(ct);
+        var linkedAssignmentId = await connStuLink.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+            "SELECT id FROM assignments WHERE linked_quiz_id = @QuizId AND is_active = true LIMIT 1;",
+            new { QuizId = quiz.Id },
+            cancellationToken: ct));
+
+        return new
+        {
+            quiz = new
+            {
+                quiz.Id,
+                quiz.ClassId,
+                quiz.Title,
+                quiz.Description,
+                quiz.Status,
+                quiz.SelectionMode,
+                quiz.Purpose,
+                linkedAssignmentId,
+                quiz.MaxScore,
+                quiz.DurationMinutes,
+                quiz.MaxAttempts,
+                quiz.OpenAt,
+                quiz.CloseAt,
+                quiz.StrictClose,
+                quiz.ShuffleQuestions,
+                quiz.ShuffleOptions,
+                quiz.ShowResultPolicy,
+                quiz.ShowCorrectAnswers,
+                showAnswersAfterSubmit = quiz.ShowCorrectAnswers,
+                quiz.RequireFullscreen,
+                quiz.TrackFocusLoss,
+                quiz.BlockClipboard,
+                quiz.DetectDevTools,
+                quiz.TrackResizeAnomaly,
+                quiz.PreventScreenshot,
+                quiz.HasSupervision,
+                hasPassword = !isHomework && quiz.HasPassword,
+                quiz.MaxViolations,
+                quiz.AutoSubmitOnLimit,
+                questionCount
+            },
+            attempts = mappedAttempts,
+            activeAttemptId,
+            unlocked = true
+        };
+    }
+
+    public async Task<object> VerifyQuizPasswordAsync(Guid quizId, Guid studentId, VerifyQuizPasswordRequest req, CancellationToken ct)
+    {
+        var quiz = await db.Quizzes.AsNoTracking().FirstOrDefaultAsync(q => q.Id == quizId, ct)
+                   ?? throw new NotFoundException("Quiz not found.");
+
+        if (quiz.Status != "PUBLISHED")
+            throw new BusinessRuleException("Đề thi chưa xuất bản hoặc đã đóng.");
+
+        if (!quiz.HasPassword)
+            return new { unlocked = true };
+
+        var now = DateTimeOffset.UtcNow;
+        if (!quiz.OpenAt.HasValue || now < quiz.OpenAt.Value)
+            throw new QuizLockedBeforeOpenException(
+                "Đề thi chưa đến giờ mở.",
+                quiz.OpenAt ?? now);
+
+        var cache = redis.GetDatabase();
+        var rateKey = $"ratelimit:quiz_pwd:{quizId}:{studentId}";
+        var currentFails = (int?)await cache.StringGetAsync(rateKey) ?? 0;
+        if (currentFails >= MaxQuizPasswordFailures)
+            throw new RateLimitException("Bạn đã nhập sai mật khẩu quá nhiều lần. Vui lòng thử lại sau 5 phút.");
+
+        var candidate = req.Password?.Trim() ?? string.Empty;
+        var verified = AccessPasswordHasher.VerifyHashedPassword(quiz, quiz.AccessPasswordHash!, candidate);
+        if (verified == PasswordVerificationResult.Failed)
+        {
+            var fails = await cache.StringIncrementAsync(rateKey);
+            if (fails == 1)
+                await cache.KeyExpireAsync(rateKey, QuizPasswordRateWindow);
+            throw new ForbiddenException("Mật khẩu đề thi không chính xác.", ErrorCode.InvalidQuizPassword);
+        }
+
+        await cache.KeyDeleteAsync(rateKey);
+        await MarkQuizUnlockedForStudentAsync(quiz, studentId);
+        return new { unlocked = true };
+    }
+
+    public async Task<Quiz> RevokeQuizAsync(Guid quizId, Guid callerId, CancellationToken ct)
+    {
+        await EnsureQuizTeacherAsync(quizId, callerId, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var quiz = await LockQuizAsync(quizId, ct);
+        if (quiz.Status == "DRAFT")
+        {
+            await tx.CommitAsync(ct);
+            return quiz;
+        }
+
+        var hasInProgress = await db.QuizAttempts.AnyAsync(
+            a => a.QuizId == quizId && a.AttemptMode == "GRADED" && a.Status == "IN_PROGRESS", ct);
+        if (hasInProgress)
+        {
+            if (string.Equals(quiz.Purpose, "HOMEWORK", StringComparison.OrdinalIgnoreCase))
+                throw new ConflictException(
+                    "Đang có học sinh làm bài tập, không thể thu hồi lúc này.",
+                    ErrorCode.AssignmentHasActiveAttempts);
+            throw new ConflictException(
+                "Đang có học sinh làm bài, không thể thu hồi đề lúc này.",
+                ErrorCode.QuizHasActiveAttempts);
+        }
+
+        quiz.Status = "DRAFT";
+        quiz.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveClassWriteAsync(callerId, quiz.ClassId, "QUIZ_REVOKED", "QUIZ", quiz.Id, ct);
+        if (string.Equals(quiz.Purpose, "HOMEWORK", StringComparison.OrdinalIgnoreCase))
+        {
+            var conn = db.Database.GetDbConnection();
+            await conn.ExecuteAsync(new CommandDefinition(
+                "UPDATE assignments SET status = 'DRAFT', updated_at = now() WHERE linked_quiz_id = @QuizId AND is_active = true;",
+                new { QuizId = quiz.Id },
+                transaction: db.Database.CurrentTransaction?.GetDbTransaction(),
+                cancellationToken: ct));
+        }
+        await tx.CommitAsync(ct);
+
+        await InvalidateQuizUnlocksBestEffortAsync(quizId);
+        return quiz;
+    }
+
+    public async Task<Quiz> CloseQuizAsync(Guid quizId, Guid callerId, CancellationToken ct)
+    {
+        await EnsureQuizTeacherAsync(quizId, callerId, ct);
         var quiz = await db.Quizzes.FirstOrDefaultAsync(q => q.Id == quizId, ct)
                    ?? throw new NotFoundException("Quiz not found.");
 
@@ -365,8 +890,259 @@ internal sealed partial class ExamService(
         if (!quiz.CloseAt.HasValue || quiz.CloseAt > now)
             quiz.CloseAt = now;
 
-        await db.SaveChangesAsync(ct);
+        await db.SaveClassWriteAsync(callerId, quiz.ClassId, "QUIZ_CLOSED", "QUIZ", quiz.Id, ct);
         return quiz;
+    }
+
+    public async Task DeleteQuizAsync(Guid quizId, Guid callerId, CancellationToken ct)
+    {
+        var classId = await EnsureQuizTeacherAsync(quizId, callerId, ct);
+        await EnsureClassTeacherAsync(classId, callerId, requireActiveClass: true, ct);
+
+        var hasGradedAttempts = await db.QuizAttempts.AnyAsync(
+            a => a.QuizId == quizId && a.AttemptMode == "GRADED", ct);
+        if (hasGradedAttempts)
+        {
+            throw new ConflictException(
+                "Đề thi đã có học sinh làm bài, không thể xóa.",
+                ErrorCode.QuizLockedByAttempts);
+        }
+
+        var quiz = await db.Quizzes.FirstOrDefaultAsync(q => q.Id == quizId, ct)
+                   ?? throw new NotFoundException("Quiz not found.");
+
+        db.Quizzes.Remove(quiz);
+        await db.SaveClassWriteAsync(callerId, quiz.ClassId, "QUIZ_DELETED", "QUIZ", quiz.Id, ct);
+        await InvalidateQuizUnlocksBestEffortAsync(quizId);
+    }
+
+    public async Task<CloneQuizToClassResponse> CloneQuizToClassAsync(
+        Guid sourceQuizId,
+        Guid callerId,
+        CloneQuizToClassRequest req,
+        CancellationToken ct)
+    {
+        if (req.TargetClassId == Guid.Empty)
+            throw new BadRequestException("Vui lòng chọn lớp đích.");
+
+        var sourceQuiz = await db.Quizzes.AsNoTracking()
+            .FirstOrDefaultAsync(q => q.Id == sourceQuizId, ct)
+            ?? throw new NotFoundException("Không tìm thấy đề thi nguồn.");
+
+        if (!await IsClassTeacherAsync(sourceQuiz.ClassId, callerId, ct))
+            throw new ForbiddenException("Bạn không có quyền nhân bản đề thi này.");
+
+        if (!await IsClassTeacherAsync(req.TargetClassId, callerId, ct))
+            throw new ForbiddenException("Bạn không có quyền nhân bản đề thi sang lớp đích này.");
+
+        var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+
+        var classes = (await conn.QueryAsync<(Guid Id, Guid SubjectId, string Status)>(new CommandDefinition(
+            """
+            SELECT id AS Id, subject_id AS SubjectId, status AS Status
+            FROM classes
+            WHERE id = ANY(@Ids);
+            """,
+            new { Ids = new[] { sourceQuiz.ClassId, req.TargetClassId } },
+            cancellationToken: ct))).ToDictionary(x => x.Id);
+
+        if (!classes.TryGetValue(sourceQuiz.ClassId, out var sourceClass) ||
+            !classes.TryGetValue(req.TargetClassId, out var targetClass))
+        {
+            throw new NotFoundException("Không tìm thấy lớp nguồn hoặc lớp đích.");
+        }
+
+        if (!string.Equals(targetClass.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            throw new BadRequestException("Lớp đích đang ở trạng thái lưu trữ, không thể nhân bản đề thi vào.");
+
+        if (sourceClass.SubjectId != targetClass.SubjectId)
+            throw new BadRequestException("Chỉ hỗ trợ nhân bản đề thi giữa các lớp cùng môn học để bảo toàn cây chủ đề và đánh giá AI.");
+
+        var newTitle = !string.IsNullOrWhiteSpace(req.Title)
+            ? req.Title.Trim()
+            : $"{sourceQuiz.Title} (Bản sao)";
+        if (newTitle.Length > 200)
+            newTitle = newTitle[..200];
+
+        var sourceQuestions = await db.QuizQuestions.AsNoTracking()
+            .Where(qq => qq.QuizId == sourceQuizId)
+            .OrderBy(qq => qq.Position)
+            .ToListAsync(ct);
+
+        var isSameClass = req.TargetClassId == sourceQuiz.ClassId;
+        var questionIdsToClone = new HashSet<Guid>(sourceQuestions.Select(x => x.QuestionId));
+        if (!isSameClass && !string.IsNullOrWhiteSpace(sourceQuiz.DraftContent))
+        {
+            foreach (var draftQId in ExtractDraftQuestionBankIds(sourceQuiz.DraftContent))
+                questionIdsToClone.Add(draftQId);
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        Dictionary<Guid, Guid> idMap = new();
+        if (!isSameClass && questionIdsToClone.Count > 0)
+        {
+            var validSourceIds = (await conn.QueryAsync<Guid>(new CommandDefinition(
+                "SELECT id FROM questions WHERE id = ANY(@Ids) AND class_id = @SourceClassId;",
+                new { Ids = questionIdsToClone.ToArray(), SourceClassId = sourceQuiz.ClassId },
+                transaction: tx.GetDbTransaction(),
+                cancellationToken: ct))).ToList();
+
+            if (validSourceIds.Count > 0)
+            {
+                idMap = await questionBankCloner.CloneQuestionsInTransactionAsync(
+                    conn,
+                    tx.GetDbTransaction(),
+                    sourceQuiz.ClassId,
+                    req.TargetClassId,
+                    targetClass.SubjectId,
+                    callerId,
+                    validSourceIds,
+                    includeArchived: true,
+                    ct);
+            }
+        }
+
+        var clonedDraftContent = isSameClass
+            ? sourceQuiz.DraftContent
+            : RewriteDraftContentForTargetClass(sourceQuiz.DraftContent, idMap);
+
+        var now = DateTimeOffset.UtcNow;
+        var clonedQuiz = new Quiz
+        {
+            ClassId = req.TargetClassId,
+            CreatedBy = callerId,
+            Title = newTitle,
+            Description = sourceQuiz.Description,
+            SelectionMode = sourceQuiz.SelectionMode,
+            Purpose = sourceQuiz.Purpose,
+            Matrix = sourceQuiz.Matrix,
+            MaxScore = sourceQuiz.MaxScore,
+            DurationMinutes = sourceQuiz.DurationMinutes,
+            MaxAttempts = sourceQuiz.MaxAttempts,
+            OpenAt = null,
+            CloseAt = null,
+            StrictClose = sourceQuiz.StrictClose,
+            ShuffleQuestions = sourceQuiz.ShuffleQuestions,
+            ShuffleOptions = sourceQuiz.ShuffleOptions,
+            ShowResultPolicy = sourceQuiz.ShowResultPolicy,
+            ShowCorrectAnswers = sourceQuiz.ShowCorrectAnswers,
+            RequireFullscreen = sourceQuiz.RequireFullscreen,
+            TrackFocusLoss = sourceQuiz.TrackFocusLoss,
+            BlockClipboard = sourceQuiz.BlockClipboard,
+            DetectDevTools = sourceQuiz.DetectDevTools,
+            TrackResizeAnomaly = sourceQuiz.TrackResizeAnomaly,
+            PreventScreenshot = sourceQuiz.PreventScreenshot,
+            LegacySupervision = sourceQuiz.LegacySupervision,
+            AccessPasswordHash = null,
+            DraftContent = clonedDraftContent,
+            MaxViolations = sourceQuiz.MaxViolations,
+            AutoSubmitOnLimit = sourceQuiz.AutoSubmitOnLimit,
+            Status = "DRAFT",
+            RowVersion = 1,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        db.Quizzes.Add(clonedQuiz);
+
+        foreach (var qq in sourceQuestions)
+        {
+            var mappedQuestionId = isSameClass
+                ? qq.QuestionId
+                : idMap.TryGetValue(qq.QuestionId, out var clonedQId) ? clonedQId : qq.QuestionId;
+
+            db.QuizQuestions.Add(new QuizQuestion
+            {
+                QuizId = clonedQuiz.Id,
+                QuestionId = mappedQuestionId,
+                Position = qq.Position,
+                MaxPoints = qq.MaxPoints,
+                SectionTitle = qq.SectionTitle,
+                SectionInstructions = qq.SectionInstructions
+            });
+        }
+
+        await db.SaveClassWriteAsync(callerId, clonedQuiz.ClassId, "QUIZ_CLONED", "QUIZ", clonedQuiz.Id, ct, sourceQuiz.ClassId, new { sourceQuizId, copiedQuestionIds = idMap.Values });
+        await tx.CommitAsync(ct);
+
+        return new CloneQuizToClassResponse(
+            clonedQuiz.Id,
+            clonedQuiz.ClassId,
+            clonedQuiz.Title,
+            clonedQuiz.Status,
+            clonedQuiz.HasPassword,
+            clonedQuiz.OpenAt,
+            clonedQuiz.CloseAt,
+            clonedQuiz.SelectionMode,
+            isSameClass ? sourceQuestions.Count : idMap.Count);
+    }
+
+    private static IEnumerable<Guid> ExtractDraftQuestionBankIds(string draftJson)
+    {
+        JsonNode? root;
+        try { root = JsonNode.Parse(draftJson); }
+        catch { yield break; }
+
+        if (root is not JsonObject obj || obj["drafts"] is not JsonArray drafts)
+            yield break;
+
+        foreach (var item in drafts.OfType<JsonObject>())
+        {
+            foreach (var key in new[] { "questionBankId", "sourceQuestionId" })
+            {
+                if (item[key]?.GetValue<string?>() is { } raw && Guid.TryParse(raw, out var g) && g != Guid.Empty)
+                    yield return g;
+            }
+        }
+    }
+
+    private static string? RewriteDraftContentForTargetClass(string? draftJson, Dictionary<Guid, Guid> idMap)
+    {
+        if (string.IsNullOrWhiteSpace(draftJson))
+            return null;
+
+        JsonNode? root;
+        try { root = JsonNode.Parse(draftJson); }
+        catch { return null; }
+
+        if (root is not JsonObject obj)
+            return null;
+
+        obj["dirtyIds"] = new JsonArray();
+        if (obj["drafts"] is JsonArray drafts)
+        {
+            foreach (var item in drafts.OfType<JsonObject>())
+            {
+                Guid? matchedNewId = null;
+                foreach (var key in new[] { "questionBankId", "sourceQuestionId" })
+                {
+                    if (item[key]?.GetValue<string?>() is { } raw &&
+                        Guid.TryParse(raw, out var oldId) &&
+                        idMap.TryGetValue(oldId, out var newId))
+                    {
+                        matchedNewId = newId;
+                        break;
+                    }
+                }
+
+                if (matchedNewId.HasValue)
+                {
+                    var idStr = matchedNewId.Value.ToString();
+                    item["questionBankId"] = idStr;
+                    item["sourceQuestionId"] = idStr;
+                    item["rowVersion"] = 1;
+                    item["isReadOnlyBank"] = false;
+                }
+                else
+                {
+                    item.Remove("questionBankId");
+                    item.Remove("sourceQuestionId");
+                }
+            }
+        }
+
+        return root.ToJsonString();
     }
 
     public async Task<object> StartOrResumeAttemptAsync(Guid quizId, Guid studentId, CancellationToken ct)
@@ -394,6 +1170,8 @@ internal sealed partial class ExamService(
             // Shared locks allow concurrent starts but serialize policy edits with the first graded start.
             var quiz = await db.Quizzes.FromSqlInterpolated($"SELECT * FROM quizzes WHERE id = {quizId} FOR SHARE")
                 .AsNoTracking().SingleOrDefaultAsync(ct) ?? throw new NotFoundException("Quiz not found.");
+            if (!await IsActiveClassMemberAsync(quiz.ClassId, studentId, ct))
+                throw new ForbiddenException("Bạn không có quyền tham gia đề thi của lớp này.");
             var nextNumber = await AttemptSession.NextNumberAsync(db.Database.GetDbConnection(),
                 tx.GetDbTransaction(), quizId, studentId, ct);
 
@@ -401,11 +1179,14 @@ internal sealed partial class ExamService(
             var existingInProgress = await db.QuizAttempts
                 .FirstOrDefaultAsync(a => a.QuizId == quizId && a.StudentId == studentId && a.Status == "IN_PROGRESS" && a.AttemptMode == "GRADED", ct);
 
+            var isHomework = string.Equals(quiz.Purpose, "HOMEWORK", StringComparison.OrdinalIgnoreCase);
             var now = DateTimeOffset.UtcNow;
             if (existingInProgress == null || GetEffectiveDeadline(existingInProgress, quiz) <= now)
             {
                 if (quiz.Status != "PUBLISHED" || quiz.OpenAt > now || quiz.CloseAt <= now)
                     throw new BusinessRuleException("Đề thi chưa mở hoặc đã đóng.");
+                if (!isHomework && quiz.HasPassword && !await IsQuizUnlockedForStudentAsync(quiz, studentId))
+                    throw new ForbiddenException("Vui lòng nhập mật khẩu đề thi trước khi bắt đầu làm bài.", ErrorCode.QuizPasswordRequired);
             }
             if (existingInProgress is not null)
             {
@@ -417,7 +1198,7 @@ internal sealed partial class ExamService(
             var priorAttemptsCount = await db.QuizAttempts
                 .CountAsync(a => a.QuizId == quizId && a.StudentId == studentId && a.AttemptMode == "GRADED", ct);
 
-            if (priorAttemptsCount >= quiz.MaxAttempts)
+            if (quiz.MaxAttempts is > 0 && priorAttemptsCount >= quiz.MaxAttempts.Value)
                 throw new BusinessRuleException("Maximum attempts reached for this quiz.");
 
             var subjectId = await GetClassSubjectIdAsync(quiz.ClassId, ct);
@@ -452,8 +1233,9 @@ internal sealed partial class ExamService(
                 drawnQuestions = shuffled;
             }
 
-            var durationDeadline = now.AddMinutes(quiz.DurationMinutes);
-            var effectiveDeadline = quiz.StrictClose && quiz.CloseAt.HasValue && quiz.CloseAt.Value < durationDeadline
+            var hasDuration = quiz.DurationMinutes is > 0;
+            var durationDeadline = hasDuration ? now.AddMinutes(quiz.DurationMinutes!.Value) : now.AddYears(10);
+            var effectiveDeadline = (quiz.StrictClose || !hasDuration) && quiz.CloseAt.HasValue && quiz.CloseAt.Value < durationDeadline
                 ? quiz.CloseAt.Value
                 : durationDeadline;
 
@@ -526,10 +1308,13 @@ internal sealed partial class ExamService(
 
             var sessionToken = await IssueExamSessionTokenAsync(studentId, attemptId, ct);
 
-            // Schedule delayed auto-submit at deadline_at + 5s
-            var delay = effectiveDeadline.AddSeconds(5) - DateTimeOffset.UtcNow;
-            if (delay < TimeSpan.Zero) delay = TimeSpan.FromSeconds(1);
-            backgroundJobs.Schedule<ExamSweeperJobs>(j => j.AutoSubmitAttemptAsync(attemptId), delay);
+            // Schedule delayed auto-submit only when a time limit or strict close exists
+            if (hasDuration || (quiz.StrictClose && quiz.CloseAt.HasValue))
+            {
+                var delay = effectiveDeadline.AddSeconds(5) - DateTimeOffset.UtcNow;
+                if (delay < TimeSpan.Zero) delay = TimeSpan.FromSeconds(1);
+                backgroundJobs.Schedule<ExamSweeperJobs>(j => j.AutoSubmitAttemptAsync(attemptId), delay);
+            }
 
             return await BuildAttemptStateResponseAsync(attempt, quiz, sessionToken, ct);
         }
@@ -914,13 +1699,28 @@ internal sealed partial class ExamService(
         var now = DateTimeOffset.UtcNow;
         var effectiveDeadline = GetEffectiveDeadline(attempt, quiz);
         var policy = SupervisionPolicy.Read(attempt);
+        var hasTimeLimit = quiz.DurationMinutes is > 0 || (quiz.StrictClose && quiz.CloseAt.HasValue);
         var remaining = Math.Max(0, (int)Math.Floor((effectiveDeadline - now).TotalSeconds));
+
+        var connAttempt = (NpgsqlConnection)db.Database.GetDbConnection();
+        if (connAttempt.State != System.Data.ConnectionState.Open) await connAttempt.OpenAsync(ct);
+        var linkedAssignmentId = await connAttempt.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+            "SELECT id FROM assignments WHERE linked_quiz_id = @QuizId AND is_active = true LIMIT 1;",
+            new { QuizId = quiz.Id },
+            cancellationToken: ct));
 
         return new
         {
             attemptId = attempt.Id,
             quizId = attempt.QuizId,
             classId = quiz.ClassId,
+            title = quiz.Title,
+            purpose = quiz.Purpose,
+            linkedAssignmentId,
+            hasTimeLimit,
+            durationMinutes = quiz.DurationMinutes,
+            closeAt = quiz.CloseAt,
+            showAnswersAfterSubmit = quiz.ShowCorrectAnswers,
             status = attempt.Status,
             attemptMode = attempt.AttemptMode,
             supervision = policy,
@@ -983,8 +1783,9 @@ internal sealed partial class ExamService(
     private async Task<IReadOnlyList<SnapshotSourceQuestion>> ReadManualQuestionsAsync(
         Quiz quiz, Guid subjectId, List<QuizQuestion> items, CancellationToken ct)
     {
+        await ValidateQuestionIdsBelongToClassAsync(quiz.ClassId, subjectId, items.Select(x => x.QuestionId).ToList(), ct);
         var questions = await questionBankReader.GetQuestionsByIdsAsync(quiz.CreatedBy, subjectId,
-            items.Select(x => x.QuestionId).ToList(), ct);
+            items.Select(x => x.QuestionId).ToList(), quiz.ClassId, ct);
         if (questions.Count != items.Count)
             throw new BusinessRuleException("Đề có câu hỏi không còn khả dụng hoặc không có quyền sử dụng.");
         return questions;
@@ -1018,7 +1819,7 @@ internal sealed partial class ExamService(
             if (cell.Count <= 0 || cell.PointsPerQuestion <= 0)
                 throw new BusinessRuleException($"Ô {i + 1} cần số câu và điểm lớn hơn 0.");
             var pool = (await questionBankReader.GetActiveQuestionsByTopicAndDifficultyAsync(
-                quiz.CreatedBy, subjectId, cell.TopicId, cell.Difficulty, ct)).ToList();
+                quiz.CreatedBy, subjectId, cell.TopicId, cell.Difficulty, quiz.ClassId, ct)).ToList();
             if (rng != null) FisherYatesShuffle(pool, rng);
             pools.Add(pool);
             for (var j = 0; j < cell.Count; j++)
@@ -1211,23 +2012,38 @@ internal sealed partial class ExamService(
     private static string NormalizeText(string? input)
         => string.IsNullOrWhiteSpace(input) ? string.Empty : MultiWhitespaceRegex().Replace(input.Trim(), " ");
 
-    private static void ValidateQuizTimingAndPolicy(
+    private static (int? DurationMinutes, int? MaxAttempts) ValidateQuizTimingAndPolicy(
+        string purpose,
         decimal maxScore,
-        int durationMinutes,
-        int maxAttempts,
+        int? durationMinutes,
+        int? maxAttempts,
         DateTimeOffset? openAt,
         DateTimeOffset? closeAt,
         string showResultPolicy)
     {
         if (maxScore <= 0) throw new BadRequestException("max_score must be > 0.");
-        if (durationMinutes <= 0) throw new BadRequestException("duration_minutes must be > 0.");
-        if (maxAttempts < 1) throw new BadRequestException("max_attempts must be >= 1.");
+        var isHomework = string.Equals(purpose, "HOMEWORK", StringComparison.OrdinalIgnoreCase);
+        int? normalizedDuration;
+        int? normalizedAttempts;
+        if (isHomework)
+        {
+            normalizedDuration = durationMinutes is > 0 ? durationMinutes : null;
+            normalizedAttempts = maxAttempts is > 0 ? maxAttempts : null;
+        }
+        else
+        {
+            if (durationMinutes is not > 0) throw new BadRequestException("duration_minutes must be > 0.");
+            if (maxAttempts is not >= 1) throw new BadRequestException("max_attempts must be >= 1.");
+            normalizedDuration = durationMinutes;
+            normalizedAttempts = maxAttempts;
+        }
         if (openAt.HasValue && closeAt.HasValue && closeAt <= openAt)
             throw new BadRequestException("close_at must be greater than open_at.");
 
         var policy = showResultPolicy.Trim().ToUpperInvariant();
         if (policy is not ("IMMEDIATE" or "AFTER_CLOSE" or "NEVER"))
             throw new BadRequestException("show_result_policy must be IMMEDIATE, AFTER_CLOSE, or NEVER.");
+        return (normalizedDuration, normalizedAttempts);
     }
 
     private sealed record ExamSessionRecord(Guid AttemptId, string Token);

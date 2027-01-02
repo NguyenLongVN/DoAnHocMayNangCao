@@ -75,11 +75,13 @@ internal static class TinHoc11DemoSeeder
         // 2. Topics (4 depth=1, 10 depth=2) & DAG (6 edges)
         var topics = await SeedTopicsAndDagAsync(db, csSubject.Id, ct);
 
-        // 3. Question Bank (35 Tin học 11 questions: 24 SINGLE, 6 MULTI, 5 SHORT)
-        var questions = await SeedQuestionsAsync(db, csSubject.Id, admin.Id, teacher.Id, topics, ct);
-
-        // 4. Classroom, Members, Materials, Assignments, Submissions
+        // 3. Classroom, Members
         var cls = await SeedClassroomAndMembersAsync(db, csSubject.Id, teacher.Id, users, now, ct);
+
+        // 4. Question Bank (35 Tin học 11 questions: 24 SINGLE, 6 MULTI, 5 SHORT)
+        var questions = await SeedQuestionsAsync(db, csSubject.Id, cls.Id, admin.Id, teacher.Id, topics, ct);
+
+        // 5. Materials, Assignments, Submissions
         var materials = await SeedMaterialsAsync(db, cls.Id, teacher.Id, topics, ct);
         await SeedAssignmentsAndSubmissionsAsync(db, cls.Id, teacher.Id, topics, questions, users, now, ct);
 
@@ -285,6 +287,7 @@ internal static class TinHoc11DemoSeeder
     private static async Task<Dictionary<string, Question>> SeedQuestionsAsync(
         AppDbContext db,
         Guid csSubjectId,
+        Guid classId,
         Guid adminId,
         Guid teacherId,
         Dictionary<string, Topic> topics,
@@ -301,6 +304,12 @@ internal static class TinHoc11DemoSeeder
 
             if (existing is not null)
             {
+                if (existing.Visibility != "PRIVATE" || existing.ClassId != classId || existing.CreatedBy != teacherId)
+                {
+                    existing.ClassId = classId;
+                    existing.CreatedBy = teacherId;
+                    existing.Visibility = "PRIVATE";
+                }
                 map[def.Key] = existing;
                 continue;
             }
@@ -313,7 +322,8 @@ internal static class TinHoc11DemoSeeder
             var question = WithId(new Question
             {
                 SubjectId = csSubjectId,
-                CreatedBy = def.IsShared ? adminId : teacherId,
+                ClassId = classId,
+                CreatedBy = teacherId,
                 Type = def.Type,
                 Content = def.Content,
                 Explanation = def.Explanation,
@@ -322,7 +332,7 @@ internal static class TinHoc11DemoSeeder
                 GradingRubric = rubricPayload,
                 Version = 1,
                 Status = "ACTIVE",
-                Visibility = def.IsShared ? "SHARED" : "PRIVATE",
+                Visibility = "PRIVATE",
                 RowVersion = 1
             }, expectedId);
             db.Questions.Add(question);
@@ -1127,7 +1137,7 @@ internal static class TinHoc11DemoSeeder
 
         var attemptId = SeedGuid($"attempt:{attemptKey}");
         var startedAt = submittedAt.AddMinutes(-durationMinutes);
-        var deadlineAt = startedAt.AddMinutes(quiz.DurationMinutes);
+        var deadlineAt = startedAt.AddMinutes(quiz.DurationMinutes ?? 15);
         if (deadlineAt <= startedAt)
             deadlineAt = startedAt.AddMinutes(15);
 

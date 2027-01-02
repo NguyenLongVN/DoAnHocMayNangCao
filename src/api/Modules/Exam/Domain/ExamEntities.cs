@@ -14,6 +14,7 @@ public sealed class Quiz : BaseEntity, IConcurrencyAware
     public string Title { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string SelectionMode { get; set; } = "MANUAL"; // MANUAL | MATRIX
+    public string Purpose { get; set; } = "EXAM"; // EXAM | HOMEWORK
     internal static readonly JsonSerializerOptions MatrixJson = new(JsonSerializerDefaults.Web);
     [JsonIgnore]
     public string? Matrix { get; set; } // Stored JSONB may contain legacy PascalCase fields.
@@ -21,8 +22,8 @@ public sealed class Quiz : BaseEntity, IConcurrencyAware
     public List<MatrixCellInput>? MatrixCells => string.IsNullOrWhiteSpace(Matrix)
         ? null : JsonSerializer.Deserialize<List<MatrixCellInput>>(Matrix, MatrixJson);
     public decimal MaxScore { get; set; } = 10m;
-    public int DurationMinutes { get; set; }
-    public int MaxAttempts { get; set; } = 1;
+    public int? DurationMinutes { get; set; }
+    public int? MaxAttempts { get; set; } = 1;
     public DateTimeOffset? OpenAt { get; set; }
     public DateTimeOffset? CloseAt { get; set; }
     public bool StrictClose { get; set; } = true;
@@ -35,9 +36,12 @@ public sealed class Quiz : BaseEntity, IConcurrencyAware
     public bool BlockClipboard { get; set; }
     public bool DetectDevTools { get; set; }
     public bool TrackResizeAnomaly { get; set; }
+    public bool PreventScreenshot { get; set; }
     [JsonIgnore] public bool LegacySupervision { get; set; }
+    [JsonIgnore] public string? AccessPasswordHash { get; set; }
+    [NotMapped] public bool HasPassword => !string.IsNullOrEmpty(AccessPasswordHash);
     [JsonIgnore, Column(TypeName = "jsonb")] public string? DraftContent { get; set; }
-    [NotMapped] public bool HasSupervision => RequireFullscreen || TrackFocusLoss || BlockClipboard || DetectDevTools || TrackResizeAnomaly;
+    [NotMapped] public bool HasSupervision => RequireFullscreen || TrackFocusLoss || BlockClipboard || DetectDevTools || TrackResizeAnomaly || PreventScreenshot;
     public int MaxViolations { get; set; } = 5;
     public bool AutoSubmitOnLimit { get; set; } = true;
     public string Status { get; set; } = "DRAFT"; // DRAFT | PUBLISHED | CLOSED

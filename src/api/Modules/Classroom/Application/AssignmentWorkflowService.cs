@@ -1,6 +1,8 @@
+using Shared.Kernel.Authorization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Dapper;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
 using Modules.Classroom.Domain;
@@ -138,8 +140,7 @@ internal sealed partial class MaterialAndAssignmentService
 
     public async Task<IReadOnlyList<object>> ListClassAssignmentsAsync(Guid classId, Guid userId, string? assignmentType, CancellationToken ct)
     {
-        var isTeacher = await db.ClassMembers.AsNoTracking()
-            .AnyAsync(m => m.ClassId == classId && m.UserId == userId && m.Status == "ACTIVE" && m.Role == "TEACHER", ct);
+        var isTeacher = await membershipChecker.CanManageClassAsync(userId, classId, ct);
 
         var query = db.Assignments.AsNoTracking()
             .Where(a => a.ClassId == classId && a.IsActive);
@@ -193,10 +194,150 @@ internal sealed partial class MaterialAndAssignmentService
             }
         }
 
+        var linkedQuizIds = assignments
+            .Where(a => a.LinkedQuizId.HasValue)
+            .Select(a => a.LinkedQuizId!.Value)
+            .Distinct()
+            .ToArray();
+
+        var linkedQuizMeta = new Dictionary<Guid, LinkedQuizMetaRow>();
+        var quizSubmittedStudentCounts = new Dictionary<Guid, int>();
+        var studentQuizProgress = new Dictionary<Guid, (int AttemptCount, decimal? BestScore, Guid? ActiveAttemptId, Guid? LatestAttemptId)>();
+
+        if (linkedQuizIds.Length > 0)
+        {
+            var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+            if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+
+            var metaRows = await conn.QueryAsync<LinkedQuizMetaRow>(new CommandDefinition(
+                """
+                SELECT q.id AS QuizId,
+                       q.duration_minutes AS DurationMinutes,
+                       q.max_attempts AS MaxAttempts,
+                       q.show_correct_answers AS ShowAnswersAfterSubmit,
+                       q.selection_mode AS SelectionMode,
+                       q.matrix::text AS MatrixJson,
+                       (SELECT COUNT(*) FROM quiz_questions qq WHERE qq.quiz_id = q.id)::int AS ManualQuestionCount
+                FROM quizzes q
+                WHERE q.id = ANY(@QuizIds);
+                """,
+                new { QuizIds = linkedQuizIds },
+                cancellationToken: ct));
+            foreach (var row in metaRows)
+                linkedQuizMeta[row.QuizId] = row;
+
+            if (isTeacher)
+            {
+                var qSubRows = await conn.QueryAsync<(Guid QuizId, int Count)>(new CommandDefinition(
+                    """
+                    SELECT quiz_id AS QuizId,
+                           COUNT(DISTINCT student_id)::int AS Count
+                    FROM quiz_attempts
+                    WHERE quiz_id = ANY(@QuizIds)
+                      AND attempt_mode = 'GRADED'
+                      AND status = 'SUBMITTED'
+                    GROUP BY quiz_id;
+                    """,
+                    new { QuizIds = linkedQuizIds },
+                    cancellationToken: ct));
+                foreach (var row in qSubRows)
+                    quizSubmittedStudentCounts[row.QuizId] = row.Count;
+            }
+            else
+            {
+                var attemptRows = (await conn.QueryAsync<StudentLinkedAttemptRow>(new CommandDefinition(
+                    """
+                    SELECT id AS Id,
+                           quiz_id AS QuizId,
+                           status AS Status,
+                           final_score AS FinalScore,
+                           deadline_at AS DeadlineAt,
+                           reopened_until AS ReopenedUntil,
+                           submitted_at AS SubmittedAt
+                    FROM quiz_attempts
+                    WHERE quiz_id = ANY(@QuizIds)
+                      AND student_id = @StudentId
+                      AND attempt_mode = 'GRADED'
+                    ORDER BY attempt_number DESC;
+                    """,
+                    new { QuizIds = linkedQuizIds, StudentId = userId },
+                    cancellationToken: ct))).ToList();
+
+                var now = DateTimeOffset.UtcNow;
+                foreach (var grp in attemptRows.GroupBy(x => x.QuizId))
+                {
+                    var submitted = grp.Where(x => x.Status == "SUBMITTED").ToList();
+                    var active = grp.FirstOrDefault(x =>
+                        x.Status == "IN_PROGRESS" &&
+                        (x.ReopenedUntil > now || x.DeadlineAt > now));
+                    decimal? best = submitted.Where(x => x.FinalScore.HasValue).Select(x => x.FinalScore!.Value) is var scores && scores.Any()
+                        ? scores.Max()
+                        : null;
+                    studentQuizProgress[grp.Key] = (
+                        grp.Count(),
+                        best,
+                        active?.Id,
+                        submitted.FirstOrDefault()?.Id);
+                }
+            }
+        }
+
         return assignments.Select(a =>
         {
             myLatestSubs.TryGetValue(a.Id, out var mySub);
             var isExam = string.Equals(a.AssignmentType, "EXAM", StringComparison.OrdinalIgnoreCase);
+            var isQuizHomework = string.Equals(a.AssignmentType, "QUIZ_HOMEWORK", StringComparison.OrdinalIgnoreCase) && a.LinkedQuizId.HasValue;
+
+            if (isQuizHomework)
+            {
+                linkedQuizMeta.TryGetValue(a.LinkedQuizId!.Value, out var qMeta);
+                var qCount = qMeta is null ? 0
+                    : string.Equals(qMeta.SelectionMode, "MATRIX", StringComparison.OrdinalIgnoreCase)
+                        ? CountLinkedMatrixQuestions(qMeta.MatrixJson)
+                        : qMeta.ManualQuestionCount;
+
+                studentQuizProgress.TryGetValue(a.LinkedQuizId.Value, out var prog);
+                var qStuStatus = prog.ActiveAttemptId.HasValue
+                    ? "IN_PROGRESS"
+                    : prog.AttemptCount > 0 ? "SUBMITTED" : null;
+
+                return (object)new
+                {
+                    a.Id,
+                    a.ClassId,
+                    a.CreatedBy,
+                    a.Title,
+                    a.AssignmentType,
+                    a.LinkedQuizId,
+                    a.Description,
+                    instructions = a.Instructions,
+                    a.MaxScore,
+                    a.OpenAt,
+                    a.DueAt,
+                    a.CloseAt,
+                    a.AllowLate,
+                    a.ShowCorrectAnswers,
+                    showAnswersAfterSubmit = qMeta?.ShowAnswersAfterSubmit ?? a.ShowCorrectAnswers,
+                    durationMinutes = qMeta?.DurationMinutes,
+                    maxAttempts = qMeta?.MaxAttempts,
+                    a.PublishGradesPolicy,
+                    a.Status,
+                    a.IsActive,
+                    a.RowVersion,
+                    a.CreatedAt,
+                    a.UpdatedAt,
+                    questionCount = qCount,
+                    topics = topicsByAssign.TryGetValue(a.Id, out var tListQ) ? (object)tListQ : Array.Empty<object>(),
+                    submittedStudentCount = isTeacher ? quizSubmittedStudentCounts.GetValueOrDefault(a.LinkedQuizId.Value, 0) : (int?)null,
+                    myAttemptCount = isTeacher ? (int?)null : prog.AttemptCount,
+                    myBestScore = isTeacher ? null : prog.BestScore,
+                    myActiveAttemptId = isTeacher ? null : prog.ActiveAttemptId,
+                    myLatestAttemptId = isTeacher ? null : prog.LatestAttemptId,
+                    mySubmissionStatus = isTeacher ? null : qStuStatus,
+                    mySubmissionScore = isTeacher ? null : prog.BestScore,
+                };
+            }
+
             var canSeeScore = mySub != null && CanShowResult(a, mySub);
             var studentStatus = mySub?.ScanStatus == "REJECTED" ? "REJECTED"
                 : isExam && mySub is not null && mySub.Status is "SUBMITTED" or "LATE" or "GRADED"
@@ -209,6 +350,7 @@ internal sealed partial class MaterialAndAssignmentService
                 a.CreatedBy,
                 a.Title,
                 a.AssignmentType,
+                a.LinkedQuizId,
                 a.Description,
                 instructions = !isTeacher && IsBeforeOpening(a) ? null : a.Instructions,
                 a.MaxScore,
@@ -219,6 +361,9 @@ internal sealed partial class MaterialAndAssignmentService
                 a.ShowCorrectAnswers,
                 a.PublishGradesPolicy,
                 a.Status,
+                a.RequireFileSubmission,
+                allowedFileExtensions = a.AllowedFileExtensionsList,
+                a.MaxFileSizeMb,
                 a.IsActive,
                 a.RowVersion,
                 a.CreatedAt,
@@ -256,8 +401,7 @@ internal sealed partial class MaterialAndAssignmentService
             .FirstOrDefaultAsync(a => a.Id == assignmentId && a.IsActive, ct)
             ?? throw new NotFoundException("Assignment not found.");
 
-        var isTeacher = await db.ClassMembers.AsNoTracking()
-            .AnyAsync(m => m.ClassId == assignment.ClassId && m.UserId == userId && m.Status == "ACTIVE" && m.Role == "TEACHER", ct);
+        var isTeacher = await membershipChecker.CanManageClassAsync(userId, assignment.ClassId, ct);
 
         if (!isTeacher && assignment.Status == "DRAFT")
             throw new ForbiddenException("Bài tập chưa được xuất bản.");
@@ -267,6 +411,143 @@ internal sealed partial class MaterialAndAssignmentService
             .Where(t => t.AssignmentId == assignmentId)
             .Select(t => new { t.TopicId, t.Weight })
             .ToListAsync(ct);
+
+        if (string.Equals(assignment.AssignmentType, "QUIZ_HOMEWORK", StringComparison.OrdinalIgnoreCase) &&
+            assignment.LinkedQuizId.HasValue)
+        {
+            var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+            if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+            var qMeta = await conn.QuerySingleOrDefaultAsync<LinkedQuizMetaRow>(new CommandDefinition(
+                """
+                SELECT q.id AS QuizId,
+                       q.duration_minutes AS DurationMinutes,
+                       q.max_attempts AS MaxAttempts,
+                       q.show_correct_answers AS ShowAnswersAfterSubmit,
+                       q.selection_mode AS SelectionMode,
+                       q.matrix::text AS MatrixJson,
+                       (SELECT COUNT(*) FROM quiz_questions qq WHERE qq.quiz_id = q.id)::int AS ManualQuestionCount
+                FROM quizzes q
+                WHERE q.id = @QuizId
+                LIMIT 1;
+                """,
+                new { QuizId = assignment.LinkedQuizId.Value },
+                cancellationToken: ct));
+
+            var qCount = qMeta is null ? 0
+                : string.Equals(qMeta.SelectionMode, "MATRIX", StringComparison.OrdinalIgnoreCase)
+                    ? CountLinkedMatrixQuestions(qMeta.MatrixJson)
+                    : qMeta.ManualQuestionCount;
+
+            var attemptCount = await conn.ExecuteScalarAsync<int>(new CommandDefinition(
+                "SELECT COUNT(*)::int FROM quiz_attempts WHERE quiz_id = @QuizId AND attempt_mode = 'GRADED';",
+                new { QuizId = assignment.LinkedQuizId.Value },
+                cancellationToken: ct));
+
+            if (isTeacher)
+            {
+                var studentAttempts = (await conn.QueryAsync(new CommandDefinition(
+                    """
+                    SELECT qa.id AS AttemptId,
+                           qa.student_id AS StudentId,
+                           u.full_name AS StudentName,
+                           u.email AS StudentEmail,
+                           qa.attempt_number AS AttemptNumber,
+                           qa.status AS Status,
+                           qa.started_at AS StartedAt,
+                           qa.submitted_at AS SubmittedAt,
+                           qa.final_score AS FinalScore,
+                           qa.max_score AS MaxScore,
+                           qa.needs_manual_grading AS NeedsManualGrading
+                    FROM quiz_attempts qa
+                    JOIN users u ON u.id = qa.student_id
+                    WHERE qa.quiz_id = @QuizId
+                      AND qa.attempt_mode = 'GRADED'
+                    ORDER BY qa.submitted_at DESC NULLS LAST, qa.started_at DESC;
+                    """,
+                    new { QuizId = assignment.LinkedQuizId.Value },
+                    cancellationToken: ct))).ToList();
+
+                return new
+                {
+                    assignment,
+                    topics,
+                    questions = Array.Empty<object>(),
+                    hasSubmissions = attemptCount > 0,
+                    hasAnyWork = attemptCount > 0,
+                    linkedQuiz = qMeta is null ? null : new
+                    {
+                        id = qMeta.QuizId,
+                        qMeta.DurationMinutes,
+                        qMeta.MaxAttempts,
+                        qMeta.ShowAnswersAfterSubmit,
+                        qMeta.SelectionMode,
+                        questionCount = qCount,
+                    },
+                    studentAttempts,
+                };
+            }
+
+            var myAttempts = (await conn.QueryAsync<StudentLinkedAttemptDetailRow>(new CommandDefinition(
+                """
+                SELECT id AS Id,
+                       attempt_number AS AttemptNumber,
+                       status AS Status,
+                       started_at AS StartedAt,
+                       submitted_at AS SubmittedAt,
+                       final_score AS FinalScore,
+                       max_score AS MaxScore,
+                       deadline_at AS DeadlineAt,
+                       reopened_until AS ReopenedUntil,
+                       needs_manual_grading AS NeedsManualGrading
+                FROM quiz_attempts
+                WHERE quiz_id = @QuizId
+                  AND student_id = @StudentId
+                  AND attempt_mode = 'GRADED'
+                ORDER BY attempt_number DESC;
+                """,
+                new { QuizId = assignment.LinkedQuizId.Value, StudentId = userId },
+                cancellationToken: ct))).ToList();
+
+            var now = DateTimeOffset.UtcNow;
+            var activeAttemptId = myAttempts
+                .Where(a => a.Status == "IN_PROGRESS" && (a.ReopenedUntil > now || a.DeadlineAt > now))
+                .Select(a => (Guid?)a.Id)
+                .FirstOrDefault();
+            var submittedScores = myAttempts.Where(a => a.Status == "SUBMITTED" && a.FinalScore.HasValue)
+                .Select(a => a.FinalScore!.Value).ToList();
+            decimal? bestScore = submittedScores.Count > 0 ? submittedScores.Max() : null;
+
+            return new
+            {
+                assignment,
+                topics,
+                questions = Array.Empty<object>(),
+                hasSubmissions = myAttempts.Any(a => a.Status == "SUBMITTED"),
+                hasAnyWork = myAttempts.Count > 0,
+                linkedQuiz = qMeta is null ? null : new
+                {
+                    id = qMeta.QuizId,
+                    qMeta.DurationMinutes,
+                    qMeta.MaxAttempts,
+                    qMeta.ShowAnswersAfterSubmit,
+                    qMeta.SelectionMode,
+                    questionCount = qCount,
+                },
+                attempts = myAttempts.Select(a => new
+                {
+                    a.Id,
+                    a.AttemptNumber,
+                    a.Status,
+                    a.StartedAt,
+                    a.SubmittedAt,
+                    a.FinalScore,
+                    a.MaxScore,
+                    a.NeedsManualGrading,
+                }),
+                activeAttemptId,
+                bestScore,
+            };
+        }
 
         var questions = await db.AssignmentQuestions.AsNoTracking()
             .Where(q => q.AssignmentId == assignmentId && q.IsActive)
@@ -290,12 +571,17 @@ internal sealed partial class MaterialAndAssignmentService
     }
 
     public async Task<object> SyncAssignmentQuestionsAsync(
-        Guid assignmentId,
+        Guid assignmentId, Guid actorId,
         SyncAssignmentQuestionsRequest req,
         CancellationToken ct)
     {
         var assignment = await db.Assignments.FirstOrDefaultAsync(a => a.Id == assignmentId && a.IsActive, ct)
                          ?? throw new NotFoundException("Assignment not found.");
+
+        if (assignment.Status != "DRAFT")
+            throw new ConflictException(
+                "Cần thu hồi bài tập về trạng thái Nháp trước khi chỉnh sửa.",
+                ErrorCode.AssignmentMustRevokeToDraft);
 
         var hasAnyAnswersOrSubs = await db.Submissions.AsNoTracking()
             .AnyAsync(s => s.AssignmentId == assignmentId, ct);
@@ -306,7 +592,7 @@ internal sealed partial class MaterialAndAssignmentService
 
         var incoming = req.Questions ?? [];
         var bankIds = incoming
-            .Where(q => q.SourceQuestionId.HasValue && string.IsNullOrWhiteSpace(q.Content))
+            .Where(q => q.SourceQuestionId.HasValue)
             .Select(q => q.SourceQuestionId!.Value)
             .Distinct()
             .ToList();
@@ -314,8 +600,11 @@ internal sealed partial class MaterialAndAssignmentService
         var bankMap = bankIds.Count > 0
             ? (await questionBankReader.GetQuestionsByIdsAsync(assignment.CreatedBy,
                 await db.Classes.Where(c => c.Id == assignment.ClassId).Select(c => c.SubjectId).SingleAsync(ct),
-                bankIds, ct)).ToDictionary(x => x.Id)
+                bankIds, assignment.ClassId, ct)).ToDictionary(x => x.Id)
             : new Dictionary<Guid, SnapshotSourceQuestion>();
+
+        if (bankMap.Count != bankIds.Count)
+            throw new BadRequestException("Câu hỏi phải thuộc ngân hàng câu hỏi của lớp này.");
 
         var existingQuestions = await db.AssignmentQuestions
             .Where(q => q.AssignmentId == assignmentId)
@@ -342,7 +631,7 @@ internal sealed partial class MaterialAndAssignmentService
             string? explanation;
             Guid? topicId = item.TopicId;
 
-            if (item.SourceQuestionId.HasValue && bankMap.TryGetValue(item.SourceQuestionId.Value, out var src))
+            if (string.IsNullOrWhiteSpace(item.Content) && item.SourceQuestionId.HasValue && bankMap.TryGetValue(item.SourceQuestionId.Value, out var src))
             {
                 qType = src.Type;
                 interactionType = QuestionInteractionTypes.Normalize(src.InteractionType, src.Type);
@@ -483,7 +772,7 @@ internal sealed partial class MaterialAndAssignmentService
         }
 
         assignment.UpdatedAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(ct);
+        await db.SaveClassWriteAsync(actorId, assignment.ClassId, "ASSIGNMENT_QUESTIONS_UPDATED", "ASSIGNMENT", assignment.Id, ct);
 
         return new
         {
@@ -501,6 +790,93 @@ internal sealed partial class MaterialAndAssignmentService
         if (assignment.Status == "DRAFT")
             throw new ForbiddenException("Bài tập chưa được xuất bản.");
         if (IsBeforeOpening(assignment)) return WaitingForExam(assignment);
+
+        if (string.Equals(assignment.AssignmentType, "QUIZ_HOMEWORK", StringComparison.OrdinalIgnoreCase) &&
+            assignment.LinkedQuizId.HasValue)
+        {
+            var conn = (NpgsqlConnection)db.Database.GetDbConnection();
+            if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+            var qMeta = await conn.QuerySingleOrDefaultAsync<LinkedQuizMetaRow>(new CommandDefinition(
+                """
+                SELECT q.id AS QuizId,
+                       q.duration_minutes AS DurationMinutes,
+                       q.max_attempts AS MaxAttempts,
+                       q.show_correct_answers AS ShowAnswersAfterSubmit,
+                       q.selection_mode AS SelectionMode,
+                       q.matrix::text AS MatrixJson,
+                       (SELECT COUNT(*) FROM quiz_questions qq WHERE qq.quiz_id = q.id)::int AS ManualQuestionCount
+                FROM quizzes q
+                WHERE q.id = @QuizId
+                LIMIT 1;
+                """,
+                new { QuizId = assignment.LinkedQuizId.Value },
+                cancellationToken: ct));
+
+            var qCount = qMeta is null ? 0
+                : string.Equals(qMeta.SelectionMode, "MATRIX", StringComparison.OrdinalIgnoreCase)
+                    ? CountLinkedMatrixQuestions(qMeta.MatrixJson)
+                    : qMeta.ManualQuestionCount;
+
+            var myAttempts = (await conn.QueryAsync<StudentLinkedAttemptDetailRow>(new CommandDefinition(
+                """
+                SELECT id AS Id,
+                       attempt_number AS AttemptNumber,
+                       status AS Status,
+                       started_at AS StartedAt,
+                       submitted_at AS SubmittedAt,
+                       final_score AS FinalScore,
+                       max_score AS MaxScore,
+                       deadline_at AS DeadlineAt,
+                       reopened_until AS ReopenedUntil,
+                       needs_manual_grading AS NeedsManualGrading
+                FROM quiz_attempts
+                WHERE quiz_id = @QuizId
+                  AND student_id = @StudentId
+                  AND attempt_mode = 'GRADED'
+                ORDER BY attempt_number DESC;
+                """,
+                new { QuizId = assignment.LinkedQuizId.Value, StudentId = studentId },
+                cancellationToken: ct))).ToList();
+
+            var now = DateTimeOffset.UtcNow;
+            var activeAttemptId = myAttempts
+                .Where(a => a.Status == "IN_PROGRESS" && (a.ReopenedUntil > now || a.DeadlineAt > now))
+                .Select(a => (Guid?)a.Id)
+                .FirstOrDefault();
+            var submittedScores = myAttempts.Where(a => a.Status == "SUBMITTED" && a.FinalScore.HasValue)
+                .Select(a => a.FinalScore!.Value).ToList();
+            decimal? bestScore = submittedScores.Count > 0 ? submittedScores.Max() : null;
+
+            return new
+            {
+                assignment,
+                questions = Array.Empty<object>(),
+                draftSubmission = (object?)null,
+                submittedVersions = Array.Empty<object>(),
+                linkedQuiz = qMeta is null ? null : new
+                {
+                    id = qMeta.QuizId,
+                    qMeta.DurationMinutes,
+                    qMeta.MaxAttempts,
+                    qMeta.ShowAnswersAfterSubmit,
+                    qMeta.SelectionMode,
+                    questionCount = qCount,
+                },
+                attempts = myAttempts.Select(a => new
+                {
+                    a.Id,
+                    a.AttemptNumber,
+                    a.Status,
+                    a.StartedAt,
+                    a.SubmittedAt,
+                    a.FinalScore,
+                    a.MaxScore,
+                    a.NeedsManualGrading,
+                }),
+                activeAttemptId,
+                bestScore,
+            };
+        }
 
         var questions = await db.AssignmentQuestions.AsNoTracking()
             .Where(q => q.AssignmentId == assignmentId && q.IsActive)
@@ -1168,9 +1544,10 @@ internal sealed partial class MaterialAndAssignmentService
             submission.GradesPublished = req.PublishGrades ?? true;
         }
 
-        await db.SaveChangesAsync(ct);
+        var audited = await db.SaveClassWriteAsync(teacherId, assignment.ClassId, "ASSIGNMENT_GRADED",
+            "ASSIGNMENT", assignment.Id, ct, details: new { submissionId, oldScore, newScore = submission.Score });
 
-        if (oldScore.HasValue && !stillNeedsManual)
+        if (!audited && oldScore.HasValue && !stillNeedsManual)
         {
             await auditLogger.LogAsync(
                 teacherId,
@@ -1532,4 +1909,63 @@ internal sealed partial class MaterialAndAssignmentService
             feedback = allowShowScore ? a.Feedback : null,
             a.UpdatedAt
         };
+
+    private static int CountLinkedMatrixQuestions(string? matrixJson)
+    {
+        if (string.IsNullOrWhiteSpace(matrixJson)) return 0;
+        try
+        {
+            using var doc = JsonDocument.Parse(matrixJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return 0;
+            var sum = 0;
+            foreach (var cell in doc.RootElement.EnumerateArray())
+            {
+                if (cell.TryGetProperty("count", out var cnt) && cnt.TryGetInt32(out var val))
+                    sum += Math.Max(0, val);
+                else if (cell.TryGetProperty("Count", out var cntPascal) && cntPascal.TryGetInt32(out var valP))
+                    sum += Math.Max(0, valP);
+            }
+            return sum;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private sealed class LinkedQuizMetaRow
+    {
+        public Guid QuizId { get; init; }
+        public int? DurationMinutes { get; init; }
+        public int? MaxAttempts { get; init; }
+        public bool ShowAnswersAfterSubmit { get; init; }
+        public string SelectionMode { get; init; } = "MANUAL";
+        public string? MatrixJson { get; init; }
+        public int ManualQuestionCount { get; init; }
+    }
+
+    private sealed class StudentLinkedAttemptRow
+    {
+        public Guid Id { get; init; }
+        public Guid QuizId { get; init; }
+        public string Status { get; init; } = string.Empty;
+        public decimal? FinalScore { get; init; }
+        public DateTimeOffset DeadlineAt { get; init; }
+        public DateTimeOffset? ReopenedUntil { get; init; }
+        public DateTimeOffset? SubmittedAt { get; init; }
+    }
+
+    private sealed class StudentLinkedAttemptDetailRow
+    {
+        public Guid Id { get; init; }
+        public int AttemptNumber { get; init; }
+        public string Status { get; init; } = string.Empty;
+        public DateTimeOffset StartedAt { get; init; }
+        public DateTimeOffset? SubmittedAt { get; init; }
+        public decimal? FinalScore { get; init; }
+        public decimal MaxScore { get; init; }
+        public DateTimeOffset DeadlineAt { get; init; }
+        public DateTimeOffset? ReopenedUntil { get; init; }
+        public bool NeedsManualGrading { get; init; }
+    }
 }

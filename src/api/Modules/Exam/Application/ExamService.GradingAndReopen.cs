@@ -1,3 +1,4 @@
+using Shared.Kernel.Authorization;
 using Dapper;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
@@ -12,8 +13,9 @@ namespace Modules.Exam.Application;
 
 internal sealed partial class ExamService
 {
-    public async Task<IReadOnlyList<object>> GetManualGradingQueueAsync(Guid quizId, CancellationToken ct)
+    public async Task<IReadOnlyList<object>> GetManualGradingQueueAsync(Guid quizId, Guid callerId, CancellationToken ct)
     {
+        await EnsureQuizTeacherAsync(quizId, callerId, ct);
         var conn = (NpgsqlConnection)db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
 
@@ -36,8 +38,9 @@ internal sealed partial class ExamService
         return rows.ToList();
     }
 
-    public async Task<object> GetAnswerDownloadAsync(Guid attemptId, Guid answerId, CancellationToken ct)
+    public async Task<object> GetAnswerDownloadAsync(Guid attemptId, Guid answerId, Guid callerId, CancellationToken ct)
     {
+        await EnsureAttemptTeacherAsync(attemptId, callerId, ct);
         var file = await (from answer in db.AttemptAnswers
                           join attempt in db.QuizAttempts on answer.AttemptId equals attempt.Id
                           join quiz in db.Quizzes on attempt.QuizId equals quiz.Id
@@ -62,6 +65,7 @@ internal sealed partial class ExamService
         GradeManualAnswerRequest req,
         CancellationToken ct)
     {
+        var classId = await EnsureAttemptTeacherAsync(attemptId, teacherId, ct);
         Guid? promotedJobId = null;
         decimal newFinalScore;
         bool remainingManual;
@@ -102,7 +106,8 @@ internal sealed partial class ExamService
         attempt.FinalScore = newFinalScore;
         attempt.NeedsManualGrading = remainingManual;
         attempt.UpdatedAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(ct);
+        var audited = await db.SaveClassWriteAsync(teacherId, classId, "ATTEMPT_GRADED", "ATTEMPT",
+            attemptId, ct, details: new { answerId, oldPoints, newPoints = roundedPoints });
 
         if (!remainingManual)
         {
@@ -134,7 +139,7 @@ internal sealed partial class ExamService
 
         await tx.CommitAsync(ct);
 
-        if (wasAlreadyGraded)
+        if (wasAlreadyGraded && !audited)
         {
             await auditLogger.LogAsync(
                 teacherId,
@@ -160,6 +165,7 @@ internal sealed partial class ExamService
         ReopenAttemptRequest req,
         CancellationToken ct)
     {
+        var classId = await EnsureAttemptTeacherAsync(attemptId, teacherId, ct);
         if (req.ExtraMinutes is < 1 or > 120)
             throw new BadRequestException("extra_minutes must be between 1 and 120.");
 
@@ -185,7 +191,8 @@ internal sealed partial class ExamService
         attempt.LastHeartbeatAt = now;
         attempt.UpdatedAt = now;
 
-        await db.SaveChangesAsync(ct);
+        var audited = await db.SaveClassWriteAsync(teacherId, classId, "ATTEMPT_REOPENED", "QUIZ_ATTEMPT",
+            attemptId, ct, details: new { req.ExtraMinutes, req.Reason, newDeadline });
 
         var conn = (NpgsqlConnection)db.Database.GetDbConnection();
         if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
@@ -204,12 +211,12 @@ internal sealed partial class ExamService
             j => j.AutoSubmitAttemptAsync(attemptId),
             (newDeadline - now).Add(TimeSpan.FromSeconds(5)));
 
-        await auditLogger.LogAsync(
+        if (!audited) await auditLogger.LogAsync(
             teacherId,
             "ATTEMPT_REOPENED",
             "QUIZ_ATTEMPT",
             attemptId.ToString(),
-            metadata: new { req.ExtraMinutes, req.Reason, newDeadline },
+            metadata: new { classId, req.ExtraMinutes, req.Reason, newDeadline },
             ct: ct);
 
         return new

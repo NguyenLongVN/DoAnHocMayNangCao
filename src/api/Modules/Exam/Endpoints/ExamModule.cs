@@ -27,6 +27,8 @@ public static class ExamModule
         services.AddScoped<TeacherExamsService>();
         services.AddScoped<AntiCheatAndResultService>();
         services.AddScoped<IExamSubmissionContract>(sp => sp.GetRequiredService<ExamService>());
+        services.AddScoped<IQuizDraftQuestionAppender, QuizDraftQuestionAppender>();
+        services.AddScoped<IHomeworkQuizSyncService, HomeworkQuizSyncService>();
         services.AddScoped<ExamSweeperJobs>();
 
         return services;
@@ -44,9 +46,42 @@ public static class ExamModule
             TeacherExamsService svc,
             CancellationToken ct) =>
         {
-            var isAdmin = string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase);
             return Results.Ok(await svc.GetExamsAsync(
-                http.User.GetUserId(), isAdmin, classId, hasSupervision, kind, status, q, ct));
+                http.User.GetUserId(), classId, hasSupervision, kind, status, q, ct));
+        })
+        .WithTags("Quizzes")
+        .RequireAuthorization(PolicyNames.RequireEducator);
+
+        endpoints.MapGet("/api/v1/quizzes", async (
+            Guid? classId,
+            string? status,
+            string? search,
+            string? q,
+            HttpContext http,
+            TeacherExamsService svc,
+            CancellationToken ct) =>
+        {
+            return Results.Ok(await svc.GetQuizzesAsync(
+                http.User.GetUserId(),
+                http.User.GetSystemRole(),
+                classId,
+                status,
+                string.IsNullOrWhiteSpace(search) ? q : search,
+                ct));
+        })
+        .WithTags("Quizzes")
+        .RequireAuthorization();
+
+        endpoints.MapPost("/api/v1/quizzes", async (
+            CreateQuizRequest req,
+            HttpContext http,
+            ExamService svc,
+            CancellationToken ct) =>
+        {
+            if (!req.ClassId.HasValue || req.ClassId.Value == Guid.Empty)
+                return Results.BadRequest(new { message = "Bắt buộc chọn lớp học (classId) cho đề thi." });
+            var created = await svc.CreateQuizAsync(req.ClassId.Value, http.User.GetUserId(), req, ct);
+            return Results.Created($"/api/v1/quizzes/{created.Id}", created);
         })
         .WithTags("Quizzes")
         .RequireAuthorization(PolicyNames.RequireEducator);
@@ -71,11 +106,18 @@ public static class ExamModule
             Results.Ok(new { count = await svc.AvailableAsync(classId, http.User.GetUserId(), topicId, difficulty, ct) }))
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
-        classQuizGroup.MapGet("/", async (Guid classId, HttpContext http, ExamDbContext db, CancellationToken ct) =>
+        classQuizGroup.MapGet("/", async (Guid classId, HttpContext http, ExamDbContext db, ExamService svc, CancellationToken ct) =>
         {
             var userId = http.User.GetUserId();
+            var isTeacher = await svc.IsClassTeacherAsync(classId, userId, ct);
+            if (!isTeacher && !await svc.IsActiveClassMemberAsync(classId, userId, ct))
+                return Results.Forbid();
             var attempts = db.QuizAttempts.AsNoTracking().Where(a => a.StudentId == userId && a.AttemptMode == "GRADED");
-            return Results.Ok(await db.Quizzes.AsNoTracking().Where(q => q.ClassId == classId)
+            var query = db.Quizzes.AsNoTracking().Where(q => q.ClassId == classId && q.Purpose == "EXAM");
+            if (!isTeacher)
+                query = query.Where(q => q.Status != "DRAFT");
+
+            return Results.Ok(await query
                 .OrderByDescending(q => q.CreatedAt)
                 .Select(q => new
                 {
@@ -83,7 +125,9 @@ public static class ExamModule
                     q.DurationMinutes, q.MaxAttempts, q.OpenAt, q.CloseAt, q.StrictClose, q.RowVersion,
                     q.ShowResultPolicy, q.ShowCorrectAnswers, q.MaxViolations, q.AutoSubmitOnLimit,
                     q.ShuffleQuestions, q.ShuffleOptions, q.RequireFullscreen, q.TrackFocusLoss, q.BlockClipboard,
-            q.DetectDevTools, q.TrackResizeAnomaly, q.HasSupervision, q.CreatedAt, q.UpdatedAt, matrix = q.MatrixCells,
+                    q.DetectDevTools, q.TrackResizeAnomaly, q.PreventScreenshot, q.HasSupervision,
+                    hasPassword = !string.IsNullOrEmpty(q.AccessPasswordHash),
+                    q.CreatedAt, q.UpdatedAt, matrix = q.MatrixCells,
                     latestAttempt = attempts.Where(a => a.QuizId == q.Id && a.Status == "SUBMITTED")
                         .OrderByDescending(a => a.SubmittedAt).Select(a => new { a.Id, a.AttemptNumber, a.SubmittedAt }).FirstOrDefault(),
                     activeAttemptId = attempts.Where(a => a.QuizId == q.Id && a.Status == "IN_PROGRESS"
@@ -98,28 +142,64 @@ public static class ExamModule
             .WithTags("Quizzes")
             .AddEndpointFilter<ArchivedClassReadOnlyEndpointFilter>();
 
-        quizGroup.MapPatch("/", async (Guid quizId, UpdateQuizRequest req, ExamService svc, CancellationToken ct) =>
-            Results.Ok(await svc.UpdateQuizAsync(quizId, req, ct)))
+        quizGroup.MapGet("/", async (Guid quizId, HttpContext http, ExamService svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetQuizDetailAsync(quizId, http.User.GetUserId(), ct)))
+            .RequireAuthorization(PolicyNames.RequireClassMember);
+
+        quizGroup.MapPatch("/", async (Guid quizId, UpdateQuizRequest req, HttpContext http, ExamService svc, CancellationToken ct) =>
+            Results.Ok(await svc.UpdateQuizAsync(quizId, http.User.GetUserId(), req, ct)))
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
-        quizGroup.MapPost("/publish", async (Guid quizId, ExamService svc, CancellationToken ct) =>
-            Results.Ok(await svc.PublishQuizAsync(quizId, ct)))
+        quizGroup.MapPut("/", async (Guid quizId, UpdateQuizRequest req, HttpContext http, ExamService svc, CancellationToken ct) =>
+            Results.Ok(await svc.UpdateQuizAsync(quizId, http.User.GetUserId(), req, ct)))
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
-        quizGroup.MapGet("/preview", async (Guid quizId, ExamService svc, CancellationToken ct) =>
-            Results.Ok(await svc.PreviewQuizAsync(quizId, ct)))
+        quizGroup.MapPost("/publish", async (Guid quizId, HttpContext http, ExamService svc, CancellationToken ct) =>
+            Results.Ok(await svc.PublishQuizAsync(quizId, http.User.GetUserId(), ct)))
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
-        quizGroup.MapPost("/close", async (Guid quizId, ExamService svc, CancellationToken ct) =>
-            Results.Ok(await svc.CloseQuizAsync(quizId, ct)))
+        quizGroup.MapPost("/revoke", async (Guid quizId, HttpContext http, ExamService svc, CancellationToken ct) =>
+            Results.Ok(await svc.RevokeQuizAsync(quizId, http.User.GetUserId(), ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        quizGroup.MapPost("/verify-password", async (
+            Guid quizId, VerifyQuizPasswordRequest req, HttpContext http, ExamService svc, CancellationToken ct) =>
+            Results.Ok(await svc.VerifyQuizPasswordAsync(quizId, http.User.GetUserId(), req, ct)))
+            .RequireAuthorization(PolicyNames.RequireClassMember);
+
+        quizGroup.MapGet("/preview", async (Guid quizId, HttpContext http, ExamService svc, CancellationToken ct) =>
+            Results.Ok(await svc.PreviewQuizAsync(quizId, http.User.GetUserId(), ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        quizGroup.MapPost("/close", async (Guid quizId, HttpContext http, ExamService svc, CancellationToken ct) =>
+            Results.Ok(await svc.CloseQuizAsync(quizId, http.User.GetUserId(), ct)))
+            .RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        quizGroup.MapDelete("/", async (Guid quizId, HttpContext http, ExamService svc, CancellationToken ct) =>
+        {
+            await svc.DeleteQuizAsync(quizId, http.User.GetUserId(), ct);
+            return Results.NoContent();
+        }).RequireAuthorization(PolicyNames.RequireClassTeacher);
+
+        endpoints.MapPost("/api/v1/quizzes/{quizId:guid}/clone-to-class", async (
+            Guid quizId,
+            CloneQuizToClassRequest req,
+            HttpContext http,
+            ExamService svc,
+            CancellationToken ct) =>
+        {
+            var created = await svc.CloneQuizToClassAsync(quizId, http.User.GetUserId(), req, ct);
+            return Results.Created($"/api/v1/quizzes/{created.Id}", created);
+        })
+            .WithTags("Quizzes")
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         quizGroup.MapPost("/attempts", async (Guid quizId, HttpContext http, ExamService svc, CancellationToken ct) =>
             Results.Ok(await svc.StartOrResumeAttemptAsync(quizId, http.User.GetUserId(), ct)))
             .RequireAuthorization(PolicyNames.RequireClassMember);
 
-        quizGroup.MapGet("/manual-grading", async (Guid quizId, ExamService svc, CancellationToken ct) =>
-            Results.Ok(await svc.GetManualGradingQueueAsync(quizId, ct)))
+        quizGroup.MapGet("/manual-grading", async (Guid quizId, HttpContext http, ExamService svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetManualGradingQueueAsync(quizId, http.User.GetUserId(), ct)))
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         var attemptGroup = endpoints.MapGroup("/api/v1/attempts/{attemptId:guid}")
@@ -157,8 +237,8 @@ public static class ExamModule
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         attemptGroup.MapGet("/answers/{answerId:guid}/download", async (
-            Guid attemptId, Guid answerId, ExamService svc, CancellationToken ct) =>
-            Results.Ok(await svc.GetAnswerDownloadAsync(attemptId, answerId, ct)))
+            Guid attemptId, Guid answerId, HttpContext http, ExamService svc, CancellationToken ct) =>
+            Results.Ok(await svc.GetAnswerDownloadAsync(attemptId, answerId, http.User.GetUserId(), ct)))
             .RequireAuthorization(PolicyNames.RequireClassTeacher);
 
         attemptGroup.MapPost("/events", async (

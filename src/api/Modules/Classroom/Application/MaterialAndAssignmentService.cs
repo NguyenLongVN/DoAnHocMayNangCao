@@ -3,6 +3,7 @@ using System.Text.Json;
 using Dapper;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Modules.Classroom.Domain;
@@ -25,6 +26,7 @@ public sealed record PresignUploadRequest(
     Guid? AssignmentId = null,
     Guid? QuestionId = null);
 public sealed record SuggestMaterialTopicsRequest(string MaterialTitle, string? MaterialDescription);
+public sealed record EditMaterialRequest(string Title, string? Description, string? ExternalUrl);
 public sealed record CreateMaterialRequest(string Title, string? Description, string MaterialType, string? StorageKey, string? ExternalUrl, string? MimeType, List<Guid>? TopicIds);
 
 public sealed record TopicWeightInput(Guid TopicId, decimal Weight);
@@ -46,7 +48,12 @@ public sealed record CreateAssignmentRequest(
     bool ShuffleOptions = false,
     bool RequireFileSubmission = false,
     List<string>? AllowedFileExtensions = null,
-    int? MaxFileSizeMb = null);
+    int? MaxFileSizeMb = null,
+    int? DurationMinutes = null,
+    int? MaxAttempts = null,
+    bool? ShowAnswersAfterSubmit = null,
+    string? SelectionMode = null,
+    List<HomeworkQuizQuestionInput>? Questions = null);
 
 public sealed record UpdateAssignmentRequest(
     string Title,
@@ -67,7 +74,10 @@ public sealed record UpdateAssignmentRequest(
     bool? ShuffleOptions = null,
     bool? RequireFileSubmission = null,
     List<string>? AllowedFileExtensions = null,
-    int? MaxFileSizeMb = null);
+    int? MaxFileSizeMb = null,
+    int? DurationMinutes = null,
+    int? MaxAttempts = null,
+    bool? ShowAnswersAfterSubmit = null);
 
 public sealed record SubmitAssignmentRequest(string? TextContent, string? AttachmentKey, string? AttachmentMime);
 public sealed record GradeSubmissionRequest(decimal? Score, string? Feedback);
@@ -80,6 +90,7 @@ internal sealed partial class MaterialAndAssignmentService(
     IAuditLogger auditLogger,
     IAiAnalysisDispatcher aiDispatcher,
     IQuestionBankSnapshotReader questionBankReader,
+    IHomeworkQuizSyncService homeworkQuizSync,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
     ILogger<MaterialAndAssignmentService> logger)
@@ -107,7 +118,7 @@ internal sealed partial class MaterialAndAssignmentService(
         if (purpose is not ("MATERIAL" or "SUBMISSION"))
             throw new BadRequestException("purpose must be MATERIAL or SUBMISSION.");
 
-        if (!isAdmin && await membershipChecker.IsClassArchivedAsync(ClassResourceType.Class, req.ClassId, null, ct))
+        if (await membershipChecker.IsClassArchivedAsync(ClassResourceType.Class, req.ClassId, null, ct))
             throw new ConflictException("Class is archived and read-only.", ErrorCode.ClassArchived);
 
         if (!isAdmin)
@@ -262,7 +273,7 @@ internal sealed partial class MaterialAndAssignmentService(
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        await db.SaveClassWriteAsync(teacherId, mat.ClassId, "MATERIAL_CREATED", "MATERIAL", mat.Id, ct);
 
         if (scanStatus == "PENDING")
         {
@@ -272,9 +283,48 @@ internal sealed partial class MaterialAndAssignmentService(
         return mat;
     }
 
-    public async Task<object> GetMaterialDownloadUrlAsync(Guid materialId, CancellationToken ct)
+    public async Task<Material> ChangeMaterialAsync(Guid materialId, Guid actorId, string action,
+        EditMaterialRequest? edit, CancellationToken ct)
     {
-        var mat = await db.Materials.AsNoTracking().FirstOrDefaultAsync(m => m.Id == materialId && m.IsActive, ct)
+        var material = await db.Materials.SingleOrDefaultAsync(m => m.Id == materialId && m.IsActive, ct)
+            ?? throw new NotFoundException("Không tìm thấy học liệu.");
+        switch (action)
+        {
+            case "MATERIAL_UPDATED" when edit is not null:
+                if (string.IsNullOrWhiteSpace(edit.Title) || edit.Title.Trim().Length > 255)
+                    throw new BadRequestException("Tên học liệu phải có từ 1 đến 255 ký tự.");
+                if (edit.ExternalUrl is not null)
+                {
+                    if (material.StorageKey is not null || edit.ExternalUrl.Length > 1024 ||
+                        !Uri.TryCreate(edit.ExternalUrl.Trim(), UriKind.Absolute, out var uri) ||
+                        (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                        (material.MaterialType == "VIDEO" && !AllowedVideoHosts.Contains(uri.Host)))
+                        throw new BadRequestException("Liên kết học liệu không hợp lệ.");
+                    material.ExternalUrl = edit.ExternalUrl.Trim();
+                }
+                material.Title = edit.Title.Trim();
+                material.Description = edit.Description?.Trim();
+                break;
+            case "MATERIAL_REVOKED":
+                material.IsPublished = false;
+                break;
+            case "MATERIAL_PUBLISHED":
+                material.IsPublished = true;
+                break;
+            case "MATERIAL_DELETED":
+                material.IsActive = false;
+                break;
+            default:
+                throw new BadRequestException("Thao tác không hợp lệ.");
+        }
+        material.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveClassWriteAsync(actorId, material.ClassId, action, "MATERIAL", material.Id, ct);
+        return material;
+    }
+
+    public async Task<object> GetMaterialDownloadUrlAsync(Guid materialId, bool educator, CancellationToken ct)
+    {
+        var mat = await db.Materials.AsNoTracking().FirstOrDefaultAsync(m => m.Id == materialId && m.IsActive && (educator || m.IsPublished), ct)
                   ?? throw new NotFoundException("Material not found.");
 
         if (mat.ScanStatus != "CLEAN")
@@ -433,8 +483,93 @@ internal sealed partial class MaterialAndAssignmentService(
         var assignmentType = string.IsNullOrWhiteSpace(req.AssignmentType)
             ? "HOMEWORK"
             : req.AssignmentType.Trim().ToUpperInvariant();
-        if (assignmentType is not ("HOMEWORK" or "EXAM"))
-            throw new BadRequestException("assignment_type must be HOMEWORK or EXAM.");
+        if (assignmentType is not ("HOMEWORK" or "FILE_SUBMISSION" or "QUIZ_HOMEWORK" or "EXAM"))
+            throw new BadRequestException("assignment_type must be FILE_SUBMISSION, QUIZ_HOMEWORK, HOMEWORK, or EXAM.");
+
+        if (assignmentType == "QUIZ_HOMEWORK")
+        {
+            var requestedStatus = string.IsNullOrWhiteSpace(req.Status)
+                ? "DRAFT"
+                : req.Status.Trim().ToUpperInvariant();
+            if (requestedStatus is not ("DRAFT" or "PUBLISHED"))
+                throw new BadRequestException("status must be DRAFT or PUBLISHED.");
+
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var conn = db.Database.GetDbConnection();
+            var dbTx = tx.GetDbTransaction();
+
+            var showAnswers = req.ShowAnswersAfterSubmit ?? req.ShowCorrectAnswers ?? true;
+            var quizCreated = await homeworkQuizSync.CreateHomeworkQuizAsync(
+                conn,
+                dbTx,
+                new HomeworkQuizCreateInput(
+                    ClassId: classId,
+                    TeacherId: teacherId,
+                    Title: req.Title,
+                    Description: req.Description ?? req.Instructions,
+                    SelectionMode: req.SelectionMode ?? "MANUAL",
+                    MaxScore: req.MaxScore,
+                    DurationMinutes: req.DurationMinutes,
+                    MaxAttempts: req.MaxAttempts,
+                    OpenAt: req.OpenAt,
+                    DueAt: req.DueAt,
+                    ShuffleQuestions: req.ShuffleQuestions,
+                    ShuffleOptions: req.ShuffleOptions,
+                    ShowAnswersAfterSubmit: showAnswers,
+                    Questions: req.Questions),
+                ct);
+
+            var quizAssignment = new Assignment
+            {
+                ClassId = classId,
+                CreatedBy = teacherId,
+                Title = req.Title.Trim(),
+                AssignmentType = "QUIZ_HOMEWORK",
+                LinkedQuizId = quizCreated.QuizId,
+                Description = req.Description?.Trim(),
+                Instructions = (req.Instructions ?? req.Description)?.Trim(),
+                MaxScore = quizCreated.MaxScore,
+                OpenAt = req.OpenAt,
+                DueAt = req.DueAt,
+                CloseAt = req.DueAt ?? req.CloseAt,
+                AllowLate = req.AllowLate,
+                ShuffleQuestions = req.ShuffleQuestions,
+                ShuffleOptions = req.ShuffleOptions,
+                ShowCorrectAnswers = showAnswers,
+                PublishGradesPolicy = "IMMEDIATE",
+                Status = "DRAFT",
+                RequireFileSubmission = false,
+                IsActive = true,
+                RowVersion = 1,
+            };
+            db.Assignments.Add(quizAssignment);
+
+            if (req.Topics is { Count: > 0 })
+            {
+                foreach (var t in req.Topics)
+                {
+                    db.AssignmentTopics.Add(new AssignmentTopic
+                    {
+                        AssignmentId = quizAssignment.Id,
+                        TopicId = t.TopicId,
+                        Weight = Math.Round(t.Weight, 2)
+                    });
+                }
+            }
+
+            await db.SaveClassWriteAsync(teacherId, quizAssignment.ClassId, "ASSIGNMENT_CREATED", "ASSIGNMENT", quizAssignment.Id, ct);
+
+            if (requestedStatus == "PUBLISHED")
+            {
+                var synced = await homeworkQuizSync.PublishLinkedQuizAsync(conn, dbTx, quizCreated.QuizId, teacherId, ct);
+                quizAssignment.Status = "PUBLISHED";
+                quizAssignment.MaxScore = synced.MaxScore;
+                await db.SaveClassWriteAsync(teacherId, quizAssignment.ClassId, "ASSIGNMENT_PUBLISHED", "ASSIGNMENT", quizAssignment.Id, ct);
+            }
+
+            await tx.CommitAsync(ct);
+            return quizAssignment;
+        }
 
         var normalizedExts = FileFormatValidator.NormalizeExtensions(req.AllowedFileExtensions);
         if (req.RequireFileSubmission && normalizedExts.Count == 0)
@@ -481,11 +616,11 @@ internal sealed partial class MaterialAndAssignmentService(
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        await db.SaveClassWriteAsync(teacherId, assignment.ClassId, "ASSIGNMENT_CREATED", "ASSIGNMENT", assignment.Id, ct);
         return assignment;
     }
 
-    public async Task<Assignment> UpdateAssignmentAsync(Guid assignmentId, UpdateAssignmentRequest req, CancellationToken ct)
+    public async Task<Assignment> UpdateAssignmentAsync(Guid assignmentId, Guid actorId, UpdateAssignmentRequest req, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Title))
             throw new BadRequestException("title is required.");
@@ -494,6 +629,11 @@ internal sealed partial class MaterialAndAssignmentService(
 
         var assignment = await db.Assignments.FirstOrDefaultAsync(a => a.Id == assignmentId && a.IsActive, ct)
                          ?? throw new NotFoundException("Assignment not found.");
+
+        if (assignment.Status != "DRAFT")
+            throw new ConflictException(
+                "Cần thu hồi bài tập về trạng thái Nháp trước khi chỉnh sửa.",
+                ErrorCode.AssignmentMustRevokeToDraft);
 
         if (req.RowVersion != assignment.RowVersion)
             throw new ConflictException("Concurrency conflict on assignment.", ErrorCode.ConcurrencyConflict);
@@ -514,7 +654,9 @@ internal sealed partial class MaterialAndAssignmentService(
              (req.ShuffleOptions.HasValue && req.ShuffleOptions.Value != assignment.ShuffleOptions)))
             throw new ConflictException("Không thể thay đổi cấu hình đảo câu hỏi hoặc đảo đáp án khi đã có học sinh làm bài.", ErrorCode.AssignmentHasSubmissions);
 
-        if (targetStatus == "PUBLISHED")
+        var isQuizHomework = string.Equals(assignment.AssignmentType, "QUIZ_HOMEWORK", StringComparison.OrdinalIgnoreCase)
+            && assignment.LinkedQuizId.HasValue;
+        if (!isQuizHomework && targetStatus == "PUBLISHED")
         {
             await ValidateAssignmentForPublishAsync(assignmentId, req.Title, req.Instructions, req.MaxScore, ct);
         }
@@ -533,7 +675,9 @@ internal sealed partial class MaterialAndAssignmentService(
             assignment.ShuffleQuestions = req.ShuffleQuestions.Value;
         if (req.ShuffleOptions.HasValue)
             assignment.ShuffleOptions = req.ShuffleOptions.Value;
-        if (req.ShowCorrectAnswers.HasValue)
+        if (req.ShowAnswersAfterSubmit.HasValue)
+            assignment.ShowCorrectAnswers = req.ShowAnswersAfterSubmit.Value;
+        else if (req.ShowCorrectAnswers.HasValue)
             assignment.ShowCorrectAnswers = req.ShowCorrectAnswers.Value;
         if (!string.IsNullOrWhiteSpace(req.PublishGradesPolicy))
         {
@@ -565,8 +709,8 @@ internal sealed partial class MaterialAndAssignmentService(
         if (!string.IsNullOrWhiteSpace(req.AssignmentType))
         {
             var nextType = req.AssignmentType.Trim().ToUpperInvariant();
-            if (nextType is not ("HOMEWORK" or "EXAM"))
-                throw new BadRequestException("assignment_type must be HOMEWORK or EXAM.");
+            if (nextType is not ("HOMEWORK" or "FILE_SUBMISSION" or "QUIZ_HOMEWORK" or "EXAM"))
+                throw new BadRequestException("assignment_type must be FILE_SUBMISSION, QUIZ_HOMEWORK, HOMEWORK, or EXAM.");
             assignment.AssignmentType = nextType;
         }
         assignment.UpdatedAt = DateTimeOffset.UtcNow;
@@ -596,21 +740,154 @@ internal sealed partial class MaterialAndAssignmentService(
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        if (isQuizHomework)
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var conn = db.Database.GetDbConnection();
+            var dbTx = tx.GetDbTransaction();
+
+            await homeworkQuizSync.UpdateHomeworkQuizMetadataAsync(
+                conn,
+                dbTx,
+                assignment.LinkedQuizId!.Value,
+                assignment.Title,
+                assignment.Description ?? assignment.Instructions,
+                assignment.MaxScore,
+                assignment.DueAt,
+                req.DurationMinutes,
+                req.MaxAttempts,
+                req.ShowAnswersAfterSubmit ?? req.ShowCorrectAnswers,
+                req.ShuffleQuestions,
+                req.ShuffleOptions,
+                ct);
+
+            if (targetStatus == "PUBLISHED")
+            {
+                var synced = await homeworkQuizSync.PublishLinkedQuizAsync(conn, dbTx, assignment.LinkedQuizId.Value, actorId, ct);
+                assignment.MaxScore = synced.MaxScore;
+                assignment.Status = "PUBLISHED";
+            }
+
+            await db.SaveClassWriteAsync(actorId, assignment.ClassId, "ASSIGNMENT_UPDATED", "ASSIGNMENT", assignment.Id, ct);
+            await tx.CommitAsync(ct);
+            return assignment;
+        }
+
+        await db.SaveClassWriteAsync(actorId, assignment.ClassId, "ASSIGNMENT_UPDATED", "ASSIGNMENT", assignment.Id, ct);
         return assignment;
     }
 
-    public async Task DeleteAssignmentAsync(Guid assignmentId, CancellationToken ct)
+    public async Task<Assignment> RevokeAssignmentAsync(Guid assignmentId, Guid actorId, CancellationToken ct)
     {
         var assignment = await db.Assignments.FirstOrDefaultAsync(a => a.Id == assignmentId && a.IsActive, ct)
                          ?? throw new NotFoundException("Assignment not found.");
+
+        if (assignment.Status == "DRAFT")
+            return assignment;
+
+        if (string.Equals(assignment.AssignmentType, "QUIZ_HOMEWORK", StringComparison.OrdinalIgnoreCase) &&
+            assignment.LinkedQuizId.HasValue)
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await homeworkQuizSync.RevokeLinkedQuizAsync(
+                db.Database.GetDbConnection(),
+                tx.GetDbTransaction(),
+                assignment.LinkedQuizId.Value,
+                actorId,
+                ct);
+
+            assignment.Status = "DRAFT";
+            assignment.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveClassWriteAsync(actorId, assignment.ClassId, "ASSIGNMENT_REVOKED", "ASSIGNMENT", assignment.Id, ct);
+            await tx.CommitAsync(ct);
+            return assignment;
+        }
+
+        assignment.Status = "DRAFT";
+        assignment.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveClassWriteAsync(actorId, assignment.ClassId, "ASSIGNMENT_REVOKED", "ASSIGNMENT", assignment.Id, ct);
+        return assignment;
+    }
+
+    public async Task<Assignment> PublishAssignmentAsync(Guid assignmentId, Guid actorId, CancellationToken ct)
+    {
+        var assignment = await db.Assignments.FirstOrDefaultAsync(a => a.Id == assignmentId && a.IsActive, ct)
+                         ?? throw new NotFoundException("Assignment not found.");
+
+        if (assignment.Status == "PUBLISHED")
+            return assignment;
+
+        if (string.Equals(assignment.AssignmentType, "QUIZ_HOMEWORK", StringComparison.OrdinalIgnoreCase) &&
+            assignment.LinkedQuizId.HasValue)
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var synced = await homeworkQuizSync.PublishLinkedQuizAsync(
+                db.Database.GetDbConnection(),
+                tx.GetDbTransaction(),
+                assignment.LinkedQuizId.Value,
+                actorId,
+                ct);
+
+            assignment.Status = "PUBLISHED";
+            assignment.MaxScore = synced.MaxScore;
+            assignment.ShowCorrectAnswers = synced.ShowAnswersAfterSubmit;
+            assignment.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveClassWriteAsync(actorId, assignment.ClassId, "ASSIGNMENT_PUBLISHED", "ASSIGNMENT", assignment.Id, ct);
+            await tx.CommitAsync(ct);
+            return assignment;
+        }
+
+        var hasQuestions = await db.AssignmentQuestions.AsNoTracking()
+            .AnyAsync(q => q.AssignmentId == assignmentId && q.IsActive, ct);
+
+        if (hasQuestions || string.Equals(assignment.AssignmentType, "EXAM", StringComparison.OrdinalIgnoreCase))
+        {
+            await ValidateAssignmentForPublishAsync(
+                assignmentId,
+                assignment.Title,
+                assignment.Instructions ?? assignment.Description,
+                assignment.MaxScore,
+                ct);
+        }
+        else if (string.IsNullOrWhiteSpace(assignment.Title) ||
+                 (string.IsNullOrWhiteSpace(assignment.Instructions) && string.IsNullOrWhiteSpace(assignment.Description)))
+        {
+            throw new BadRequestException("Không thể xuất bản: bài tập cần có tiêu đề và nội dung hướng dẫn.");
+        }
+
+        assignment.Status = "PUBLISHED";
+        assignment.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveClassWriteAsync(actorId, assignment.ClassId, "ASSIGNMENT_PUBLISHED", "ASSIGNMENT", assignment.Id, ct);
+        return assignment;
+    }
+
+    public async Task DeleteAssignmentAsync(Guid assignmentId, Guid actorId, CancellationToken ct)
+    {
+        var assignment = await db.Assignments.FirstOrDefaultAsync(a => a.Id == assignmentId && a.IsActive, ct)
+                         ?? throw new NotFoundException("Assignment not found.");
+
+        if (string.Equals(assignment.AssignmentType, "QUIZ_HOMEWORK", StringComparison.OrdinalIgnoreCase) &&
+            assignment.LinkedQuizId.HasValue)
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var quizId = assignment.LinkedQuizId.Value;
+            await homeworkQuizSync.DeleteLinkedQuizIfUnusedAsync(
+                db.Database.GetDbConnection(),
+                tx.GetDbTransaction(),
+                quizId,
+                ct);
+            db.Assignments.Remove(assignment);
+            await db.SaveClassWriteAsync(actorId, assignment.ClassId, "ASSIGNMENT_DELETED", "ASSIGNMENT", assignment.Id, ct);
+            await tx.CommitAsync(ct);
+            return;
+        }
 
         var hasSubmissions = await db.Submissions.AnyAsync(s => s.AssignmentId == assignmentId, ct);
         if (hasSubmissions)
             throw new ConflictException("Cannot delete assignment with existing submissions.", ErrorCode.AssignmentHasSubmissions);
 
         db.Assignments.Remove(assignment);
-        await db.SaveChangesAsync(ct);
+        await db.SaveClassWriteAsync(actorId, assignment.ClassId, "ASSIGNMENT_DELETED", "ASSIGNMENT", assignment.Id, ct);
     }
 
     public async Task<Submission> SubmitAssignmentAsync(Guid assignmentId, Guid studentId, SubmitAssignmentRequest req, CancellationToken ct)
@@ -618,6 +895,8 @@ internal sealed partial class MaterialAndAssignmentService(
         var assignment = await db.Assignments.AsNoTracking()
             .FirstOrDefaultAsync(a => a.Id == assignmentId && a.IsActive, ct)
             ?? throw new NotFoundException("Assignment not found.");
+        if (assignment.Status != "PUBLISHED")
+            throw new ForbiddenException("Bài tập hiện không mở để nộp bài.");
         if (IsBeforeOpening(assignment)) throw new ForbiddenException("Bài kiểm tra chưa mở.");
         if (assignment.RequireFileSubmission && string.IsNullOrWhiteSpace(req.AttachmentKey))
             throw new BadRequestException("Bài tập này bắt buộc phải tải lên tệp bài làm trước khi nộp.", ErrorCode.FileRequired);
@@ -738,9 +1017,10 @@ internal sealed partial class MaterialAndAssignmentService(
         submission.GradedAt = DateTimeOffset.UtcNow;
         submission.UpdatedAt = DateTimeOffset.UtcNow;
 
-        await db.SaveChangesAsync(ct);
+        var audited = await db.SaveClassWriteAsync(teacherId, assignment.ClassId, "ASSIGNMENT_GRADED",
+            "ASSIGNMENT", assignment.Id, ct, details: new { submissionId, oldScore, newScore = submission.Score });
 
-        if (oldScore.HasValue)
+        if (!audited && oldScore.HasValue)
         {
             await auditLogger.LogAsync(
                 teacherId,

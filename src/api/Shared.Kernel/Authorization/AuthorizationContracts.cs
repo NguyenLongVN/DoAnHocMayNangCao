@@ -43,6 +43,19 @@ public enum ClassResourceType
     AttemptAnswer
 }
 
+public static class ClassAccess
+{
+    // Caller queries use alias c for the persisted class, never a client-supplied owner.
+    public const string CanManage = """
+        EXISTS (SELECT 1 FROM users actor WHERE actor.id = @UserId AND actor.status = 'ACTIVE'
+                AND (actor.sys_role = 'ADMIN' OR (actor.sys_role = 'TEACHER' AND c.owner_teacher_id = actor.id)))
+        """;
+
+    public static Task<bool> CanManageClassAsync(this IClassMembershipChecker checker, Guid userId,
+        Guid classId, CancellationToken ct) =>
+        checker.HasActiveClassRoleAsync(userId, ClassResourceType.Class, classId, null, [ClassRoles.Teacher], ct);
+}
+
 public interface IClassMembershipChecker
 {
     Task<bool> HasActiveClassRoleAsync(
@@ -120,7 +133,7 @@ public static class ClassRouteResourceResolver
 
 /// <summary>
 /// Enforces read-only behavior on ARCHIVED classes across POST/PUT/PATCH/DELETE endpoints
-/// (only GET/HEAD or ADMIN bypass).
+/// (except admin edits to class metadata and the separate restore endpoint).
 /// </summary>
 public sealed class ArchivedClassReadOnlyEndpointFilter(
     IClassMembershipChecker membershipChecker) : IEndpointFilter
@@ -130,7 +143,9 @@ public sealed class ArchivedClassReadOnlyEndpointFilter(
         var http = context.HttpContext;
         if (!HttpMethods.IsGet(http.Request.Method) &&
             !HttpMethods.IsHead(http.Request.Method) &&
-            !string.Equals(http.User.GetSystemRole(), SystemRoles.Admin, StringComparison.OrdinalIgnoreCase))
+            !(http.User.GetSystemRole() == SystemRoles.Admin &&
+              (HttpMethods.IsPatch(http.Request.Method) || HttpMethods.IsPut(http.Request.Method)) &&
+              http.GetEndpoint()?.Metadata.GetMetadata<AllowArchivedClassEdit>() is not null))
         {
             if (ClassRouteResourceResolver.TryResolveFromRoute(http, out var resourceType, out var guidId, out var longId))
             {
@@ -146,3 +161,5 @@ public sealed class ArchivedClassReadOnlyEndpointFilter(
         return await next(context);
     }
 }
+
+public sealed class AllowArchivedClassEdit;

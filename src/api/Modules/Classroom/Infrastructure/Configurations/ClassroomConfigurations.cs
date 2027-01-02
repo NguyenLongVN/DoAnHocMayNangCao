@@ -137,6 +137,7 @@ public sealed class AssignmentConfiguration : IEntityTypeConfiguration<Assignmen
         builder.Property(x => x.Id).HasDefaultValueSql("gen_random_uuid()");
         builder.Property(x => x.Title).HasMaxLength(255).IsRequired();
         builder.Property(x => x.AssignmentType).HasMaxLength(20).HasDefaultValue("HOMEWORK").IsRequired();
+        builder.Property(x => x.LinkedQuizId).IsRequired(false);
         builder.Property(x => x.MaxScore).HasPrecision(6, 2).HasDefaultValue(100m).IsRequired();
         builder.Property(x => x.OpenAt).HasColumnType("timestamptz");
         builder.Property(x => x.DueAt).HasColumnType("timestamptz");
@@ -155,6 +156,7 @@ public sealed class AssignmentConfiguration : IEntityTypeConfiguration<Assignmen
         builder.Property(x => x.UpdatedAt).HasColumnType("timestamptz").HasDefaultValueSql("now()");
 
         builder.HasIndex(x => new { x.ClassId, x.Status });
+        builder.HasIndex(x => x.LinkedQuizId).IsUnique().HasFilter("linked_quiz_id IS NOT NULL");
 
         builder.HasOne<ClassroomClass>()
             .WithMany()
