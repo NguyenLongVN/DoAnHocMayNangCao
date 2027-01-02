@@ -45,6 +45,7 @@ public sealed class Step5AntiCheatAndLearningPathTests(TestWebAppFactory factory
         var qRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.CsSubjectId,
+            classId,
             type = "SINGLE",
             content = "HTTP 403 means?",
             difficulty = 1,
@@ -236,6 +237,7 @@ public sealed class Step5AntiCheatAndLearningPathTests(TestWebAppFactory factory
         var qRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.CsSubjectId,
+            classId,
             type = "SINGLE",
             content = "Python keyword?",
             difficulty = 1,
@@ -333,6 +335,10 @@ public sealed class Step5AntiCheatAndLearningPathTests(TestWebAppFactory factory
         Assert.Equal("PRACTICE", practiceState.GetProperty("attemptMode").GetString());
         Assert.Equal(0, practiceState.GetProperty("supervision").GetProperty("version").GetInt32());
 
+        var revokedRes = await teacher.PostAsync($"/api/v1/quizzes/{quizId}/revoke", null);
+        revokedRes.EnsureSuccessStatusCode();
+        var revokedQuiz = await revokedRes.Content.ReadFromJsonAsync<JsonElement>();
+
         var editAfterPractice = await teacher.PatchAsJsonAsync($"/api/v1/quizzes/{quizId}", new
         {
             title = "Unified Quiz",
@@ -349,19 +355,21 @@ public sealed class Step5AntiCheatAndLearningPathTests(TestWebAppFactory factory
             maxViolations = 5,
             autoSubmitOnLimit = true,
             trackFocusLoss = true,
-            rowVersion = publishedQuiz.GetProperty("rowVersion").GetInt32()
+            rowVersion = revokedQuiz.GetProperty("rowVersion").GetInt32()
         });
         editAfterPractice.EnsureSuccessStatusCode();
-        var editedQuiz = await editAfterPractice.Content.ReadFromJsonAsync<JsonElement>();
+        var rePubRes = await teacher.PostAsync($"/api/v1/quizzes/{quizId}/publish", null);
+        rePubRes.EnsureSuccessStatusCode();
+        var editedQuiz = await rePubRes.Content.ReadFromJsonAsync<JsonElement>();
 
-        // 3. First GRADED attempt creates supervision_snapshot & locks supervision/shuffle
+        // 3. First GRADED attempt creates supervision_snapshot & blocks revoke while IN_PROGRESS
         var gradedRes = await student.PostAsync($"/api/v1/quizzes/{quizId}/attempts", null);
         gradedRes.EnsureSuccessStatusCode();
         var gradedJson = await gradedRes.Content.ReadFromJsonAsync<JsonElement>();
         var attemptId = gradedJson.GetProperty("attemptId").GetGuid();
         Assert.Equal(2, gradedJson.GetProperty("supervision").GetProperty("version").GetInt32());
 
-        var lockedEdit = await teacher.PatchAsJsonAsync($"/api/v1/quizzes/{quizId}", new
+        var lockedEditPublished = await teacher.PatchAsJsonAsync($"/api/v1/quizzes/{quizId}", new
         {
             title = "Unified Quiz",
             selectionMode = "MANUAL",
@@ -379,8 +387,12 @@ public sealed class Step5AntiCheatAndLearningPathTests(TestWebAppFactory factory
             trackFocusLoss = false,
             rowVersion = editedQuiz.GetProperty("rowVersion").GetInt32()
         });
-        Assert.Equal(HttpStatusCode.Conflict, lockedEdit.StatusCode);
-        Assert.Equal("QUIZ_LOCKED_BY_ATTEMPTS", (await lockedEdit.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, lockedEditPublished.StatusCode);
+        Assert.Equal("QUIZ_MUST_REVOKE_TO_DRAFT", (await lockedEditPublished.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
+
+        var activeRevoke = await teacher.PostAsync($"/api/v1/quizzes/{quizId}/revoke", null);
+        Assert.Equal(HttpStatusCode.Conflict, activeRevoke.StatusCode);
+        Assert.Equal("QUIZ_HAS_ACTIVE_ATTEMPTS", (await activeRevoke.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errorCode").GetString());
 
         // 4. TAB_HIDDEN + WINDOW_BLUR within 4s dedups to total weight 1; disabled RESIZE_ANOMALY = 0
         var evRes = await student.PostAsJsonAsync($"/api/v1/attempts/{attemptId}/events", new
@@ -445,5 +457,111 @@ public sealed class Step5AntiCheatAndLearningPathTests(TestWebAppFactory factory
         });
         legacyEv.EnsureSuccessStatusCode();
         Assert.Equal(5, (await legacyEv.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("addedWeight").GetInt32());
+    }
+
+    [Fact]
+    public async Task PreventScreenshot_FreezesSnapshot_LogsScreenshotAndWatermarkViolations_AndAutoSubmitsAtLimit()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ps_t_{tag}@gmail.com", "TEACHER");
+        var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"ps_s_{tag}@gmail.com");
+
+        var clsRes = await teacher.PostAsJsonAsync("/api/v1/classes", new
+        {
+            subjectId = SubjectConfiguration.CsSubjectId,
+            name = $"PreventSS Class {tag}"
+        });
+        clsRes.EnsureSuccessStatusCode();
+        var clsJson = await clsRes.Content.ReadFromJsonAsync<JsonElement>();
+        var classId = clsJson.GetProperty("id").GetGuid();
+        var joinCode = clsJson.GetProperty("joinCode").GetString()!;
+        await student.PostAsJsonAsync("/api/v1/classes/join", new { joinCode });
+
+        var tRes = await teacher.PostAsJsonAsync("/api/v1/topics", new
+        {
+            subjectId = SubjectConfiguration.CsSubjectId,
+            parentId = (Guid?)null,
+            name = $"TopicPS-{tag}",
+            slug = $"topic-ps-{tag}"
+        });
+        tRes.EnsureSuccessStatusCode();
+        var topicId = (await tRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var qRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
+        {
+            subjectId = SubjectConfiguration.CsSubjectId,
+            classId,
+            type = "SINGLE",
+            content = $"PS Question {tag}",
+            difficulty = 1,
+            options = new[]
+            {
+                new { label = "A", content = "True", isCorrect = true, position = 1 },
+                new { label = "B", content = "False", isCorrect = false, position = 2 }
+            },
+            topics = new[] { new { topicId, weight = 1.00m } }
+        });
+        qRes.EnsureSuccessStatusCode();
+        var qId = (await qRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var quizRes = await teacher.PostAsJsonAsync($"/api/v1/classes/{classId}/quizzes", new
+        {
+            title = $"Protected Quiz {tag}",
+            selectionMode = "MANUAL",
+            questions = new[] { new { questionId = qId, position = 1, maxPoints = 10m } },
+            maxScore = 10m,
+            durationMinutes = 15,
+            preventScreenshot = true,
+            maxViolations = 2,
+            autoSubmitOnLimit = true
+        });
+        quizRes.EnsureSuccessStatusCode();
+        var quiz = await quizRes.Content.ReadFromJsonAsync<JsonElement>();
+        var quizId = quiz.GetProperty("id").GetGuid();
+        Assert.True(quiz.GetProperty("preventScreenshot").GetBoolean());
+
+        await teacher.PostAsync($"/api/v1/quizzes/{quizId}/publish", null);
+
+        var detailRes = await student.GetAsync($"/api/v1/quizzes/{quizId}");
+        detailRes.EnsureSuccessStatusCode();
+        var detail = await detailRes.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(detail.GetProperty("quiz").GetProperty("preventScreenshot").GetBoolean());
+
+        var startRes = await student.PostAsync($"/api/v1/quizzes/{quizId}/attempts", null);
+        startRes.EnsureSuccessStatusCode();
+        var attemptJson = await startRes.Content.ReadFromJsonAsync<JsonElement>();
+        var attemptId = attemptJson.GetProperty("attemptId").GetGuid();
+        Assert.True(attemptJson.GetProperty("supervision").GetProperty("preventScreenshot").GetBoolean());
+
+        // Event 1: SCREENSHOT_ATTEMPT -> +1 violationScore (1/2)
+        var ev1 = await student.PostAsJsonAsync($"/api/v1/attempts/{attemptId}/events", new
+        {
+            events = new[] { new { eventUid = $"ss-{tag}-1", violationType = "SCREENSHOT_ATTEMPT" } }
+        });
+        ev1.EnsureSuccessStatusCode();
+        var ev1Json = await ev1.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, ev1Json.GetProperty("addedWeight").GetInt32());
+        Assert.Equal(1, ev1Json.GetProperty("violationScore").GetInt32());
+        Assert.Equal(1, ev1Json.GetProperty("remainingViolations").GetInt32());
+        Assert.False(ev1Json.GetProperty("autoSubmitted").GetBoolean());
+
+        // Event 2: WATERMARK_TAMPER -> +1 violationScore (2/2) -> autoSubmitted = true
+        var ev2 = await student.PostAsJsonAsync($"/api/v1/attempts/{attemptId}/events", new
+        {
+            events = new[] { new { eventUid = $"wm-{tag}-2", violationType = "WATERMARK_TAMPER" } }
+        });
+        ev2.EnsureSuccessStatusCode();
+        var ev2Json = await ev2.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, ev2Json.GetProperty("addedWeight").GetInt32());
+        Assert.Equal(2, ev2Json.GetProperty("violationScore").GetInt32());
+        Assert.Equal(0, ev2Json.GetProperty("remainingViolations").GetInt32());
+        Assert.True(ev2Json.GetProperty("autoSubmitted").GetBoolean());
+
+        using var scope = factory.Services.CreateScope();
+        var examDb = scope.ServiceProvider.GetRequiredService<ExamDbContext>();
+        var savedAttempt = await examDb.QuizAttempts.AsNoTracking().SingleAsync(a => a.Id == attemptId);
+        Assert.Equal("SUBMITTED", savedAttempt.Status);
+        Assert.Equal("VIOLATION_LIMIT", savedAttempt.SubmitReason);
+        Assert.True(JsonDocument.Parse(savedAttempt.SupervisionSnapshot!).RootElement.GetProperty("preventScreenshot").GetBoolean());
     }
 }

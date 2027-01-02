@@ -168,6 +168,7 @@ public sealed partial class Step4ExamCoreTests
         var tfBankRes = await Json(await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "SINGLE",
             content = $"Quiz Đúng Sai {tag}",
             difficulty = 1,
@@ -216,6 +217,12 @@ public sealed partial class Step4ExamCoreTests
 
         // 1. STUDENT forbidden (403)
         var docxBytes = BuildSampleDocx();
+        var (admin, _, _, _) = await factory.CreateAuthenticatedClientAsync($"imp_adm{tag}@gmail.com", "ADMIN");
+        var (other, _, _, _) = await factory.CreateAuthenticatedClientAsync($"imp_other{tag}@gmail.com", "TEACHER");
+        var (classId, _, _, _) = await SetupClassAndQuestionsAsync(teacher, student, tag);
+        var importUrl = $"/api/v1/questions/import-document?targetMode=QUIZ&classId={classId}";
+        Assert.Equal(HttpStatusCode.OK, (await PostMultipartFileAsync(admin, importUrl, "exam.docx", docxBytes)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostMultipartFileAsync(other, importUrl, "exam.docx", docxBytes)).StatusCode);
         var studentRes = await PostMultipartFileAsync(student, "/api/v1/questions/import-document?targetMode=QUIZ", "de-thi.docx", docxBytes);
         Assert.Equal(HttpStatusCode.Forbidden, studentRes.StatusCode);
 
@@ -269,6 +276,7 @@ public sealed partial class Step4ExamCoreTests
             "B. SELECT",
             "C. DELETE",
             "Key: B");
+        Assert.Equal(HttpStatusCode.OK, (await PostMultipartFileAsync(admin, importUrl, "exam.pdf", pdfBytes)).StatusCode);
         var parsedPdf = await Json(await PostMultipartFileAsync(teacher, "/api/v1/questions/import-document?targetMode=QUIZ", "de.pdf", pdfBytes));
         Assert.Equal(1, parsedPdf.GetProperty("summary").GetProperty("totalQuestions").GetInt32());
         Assert.True(parsedPdf.GetProperty("sections")[0].GetProperty("questions")[0].GetProperty("options")[1].GetProperty("isCorrect").GetBoolean());

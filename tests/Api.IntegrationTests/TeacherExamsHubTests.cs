@@ -64,6 +64,7 @@ public sealed class TeacherExamsHubTests(TestWebAppFactory factory)
         var qA = await ReadJsonAsync(await teacherA.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId = classA1Id,
             type = "SINGLE",
             content = "Câu hỏi A",
             difficulty = 1,
@@ -75,6 +76,22 @@ public sealed class TeacherExamsHubTests(TestWebAppFactory factory)
             topics = new[] { new { topicId = topicAId, weight = 1.00m } }
         }));
         var qAId = qA.GetProperty("id").GetGuid();
+
+        var qA2 = await ReadJsonAsync(await teacherA.PostAsJsonAsync("/api/v1/questions", new
+        {
+            subjectId = SubjectConfiguration.MathSubjectId,
+            classId = classA2Id,
+            type = "SINGLE",
+            content = "Câu hỏi A2",
+            difficulty = 1,
+            options = new[]
+            {
+                new { label = "A", content = "1", isCorrect = true, position = 1 },
+                new { label = "B", content = "2", isCorrect = false, position = 2 }
+            },
+            topics = new[] { new { topicId = topicAId, weight = 1.00m } }
+        }));
+        var qA2Id = qA2.GetProperty("id").GetGuid();
 
         var topicB = await ReadJsonAsync(await teacherB.PostAsJsonAsync("/api/v1/topics", new
         {
@@ -89,6 +106,7 @@ public sealed class TeacherExamsHubTests(TestWebAppFactory factory)
         var qB = await ReadJsonAsync(await teacherB.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId = classBId,
             type = "SINGLE",
             content = "Câu hỏi B",
             difficulty = 1,
@@ -120,7 +138,7 @@ public sealed class TeacherExamsHubTests(TestWebAppFactory factory)
         {
             title = $"Nháp Giữa kỳ {tag}",
             selectionMode = "MANUAL",
-            questions = new[] { new { questionId = qAId, position = 1, maxPoints = 10m } },
+            questions = new[] { new { questionId = qA2Id, position = 1, maxPoints = 10m } },
             maxScore = 10m,
             durationMinutes = 45,
             maxAttempts = 1
@@ -214,12 +232,262 @@ public sealed class TeacherExamsHubTests(TestWebAppFactory factory)
         Assert.Single(itemsSearchA2);
         Assert.Equal(quizA2Id, itemsSearchA2[0].GetProperty("id").GetGuid());
 
-        // 5. ADMIN sees BOTH Teacher A's and Teacher B's exams
+        // ADMIN can filter the exams of all class owners.
         var hubAdmin = await ReadJsonAsync(await admin.GetAsync($"/api/v1/teacher/exams?q={Uri.EscapeDataString(tag)}"));
         var adminIds = hubAdmin.GetProperty("items").EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
         Assert.Contains(quizA1Id, adminIds);
         Assert.Contains(quizA2Id, adminIds);
         Assert.Contains(asgExamId, adminIds);
         Assert.Contains(quizBId, adminIds);
+
+        var adminClassRes = await admin.GetAsync($"/api/v1/teacher/exams?classId={classA1Id}");
+        Assert.Equal(HttpStatusCode.OK, adminClassRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task PerClass_Quiz_Isolation_And_Admin_Boundary_Works()
+    {
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var (teacherA, _, _, _) = await factory.CreateAuthenticatedClientAsync($"pqc_ta_{tag}@gmail.com", "TEACHER");
+        var (teacherB, _, _, _) = await factory.CreateAuthenticatedClientAsync($"pqc_tb_{tag}@gmail.com", "TEACHER");
+        var (admin, _, _, _) = await factory.CreateAuthenticatedClientAsync($"pqc_adm_{tag}@gmail.com", "ADMIN");
+        var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"pqc_stu_{tag}@gmail.com", "STUDENT");
+
+        // Setup classes (same subject Math for Teacher A's two classes + Teacher B's class + Admin's own class)
+        var clsA1 = await ReadJsonAsync(await teacherA.PostAsJsonAsync("/api/v1/classes", new
+        {
+            subjectId = SubjectConfiguration.MathSubjectId,
+            name = $"11A1-{tag}"
+        }));
+        var clsA1Id = clsA1.GetProperty("id").GetGuid();
+        var clsA1Join = clsA1.GetProperty("joinCode").GetString()!;
+
+        var clsA2 = await ReadJsonAsync(await teacherA.PostAsJsonAsync("/api/v1/classes", new
+        {
+            subjectId = SubjectConfiguration.MathSubjectId,
+            name = $"11A2-{tag}"
+        }));
+        var clsA2Id = clsA2.GetProperty("id").GetGuid();
+
+        var clsB = await ReadJsonAsync(await teacherB.PostAsJsonAsync("/api/v1/classes", new
+        {
+            subjectId = SubjectConfiguration.MathSubjectId,
+            name = $"11B-{tag}"
+        }));
+        var clsBId = clsB.GetProperty("id").GetGuid();
+
+        var clsAdm = await ReadJsonAsync(await admin.PostAsJsonAsync("/api/v1/classes", new
+        {
+            subjectId = SubjectConfiguration.MathSubjectId,
+            name = $"11Adm-{tag}"
+        }));
+        var clsAdmId = clsAdm.GetProperty("id").GetGuid();
+
+        // Student joins ONLY clsA1
+        (await student.PostAsJsonAsync("/api/v1/classes/join", new { joinCode = clsA1Join })).EnsureSuccessStatusCode();
+
+        // Topic & questions in clsA1, clsA2, clsAdm
+        var topicRes = await admin.PostAsJsonAsync("/api/v1/topics", new
+        {
+            subjectId = SubjectConfiguration.MathSubjectId,
+            name = $"Chủ đề đề thi {tag}",
+            slug = $"cd-de-{tag}"
+        });
+        topicRes.EnsureSuccessStatusCode();
+        var topicId = (await topicRes.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        async Task<Guid> CreateQuestionAsync(HttpClient client, Guid classId, string content)
+        {
+            var res = await client.PostAsJsonAsync("/api/v1/questions", new
+            {
+                subjectId = SubjectConfiguration.MathSubjectId,
+                classId,
+                type = "SINGLE",
+                content,
+                difficulty = 1,
+                options = new[]
+                {
+                    new { label = "A", content = "Đúng", isCorrect = true, position = 1 },
+                    new { label = "B", content = "Sai", isCorrect = false, position = 2 }
+                },
+                topics = new[] { new { topicId, weight = 1.00m } }
+            });
+            return (await ReadJsonAsync(res)).GetProperty("id").GetGuid();
+        }
+
+        var qA1 = await CreateQuestionAsync(teacherA, clsA1Id, $"Câu A1 {tag}");
+        var qA2 = await CreateQuestionAsync(teacherA, clsA2Id, $"Câu A2 {tag}");
+        var qAdm = await CreateQuestionAsync(admin, clsAdmId, $"Câu Adm {tag}");
+
+        // 1. POST /api/v1/quizzes requires valid classId and teacher ownership
+        Assert.Equal(HttpStatusCode.BadRequest, (await teacherA.PostAsJsonAsync("/api/v1/quizzes", new
+        {
+            title = $"No Class {tag}",
+            selectionMode = "MANUAL",
+            maxScore = 10m,
+            durationMinutes = 15
+        })).StatusCode);
+
+        // Cross-class question (qA2 attached to clsA1 quiz) -> 400 Bad Request
+        Assert.Equal(HttpStatusCode.BadRequest, (await teacherA.PostAsJsonAsync("/api/v1/quizzes", new
+        {
+            classId = clsA1Id,
+            title = $"Sai lớp {tag}",
+            selectionMode = "MANUAL",
+            maxScore = 10m,
+            durationMinutes = 15,
+            questions = new[] { new { questionId = qA2, position = 1, maxPoints = 10m } }
+        })).StatusCode);
+
+        // Teacher A creates published quiz in clsA1 (via POST /api/v1/quizzes) and draft quiz in clsA1 + draft quiz in clsA2
+        var quizA1Pub = await ReadJsonAsync(await teacherA.PostAsJsonAsync("/api/v1/quizzes", new
+        {
+            classId = clsA1Id,
+            title = $"Đề A1 Công khai {tag}",
+            selectionMode = "MANUAL",
+            maxScore = 10m,
+            durationMinutes = 20,
+            questions = new[] { new { questionId = qA1, position = 1, maxPoints = 10m } }
+        }));
+        var quizA1PubId = quizA1Pub.GetProperty("id").GetGuid();
+        var quizA1PubRowVer = quizA1Pub.GetProperty("rowVersion").GetInt32();
+        (await teacherA.PostAsync($"/api/v1/quizzes/{quizA1PubId}/publish", null)).EnsureSuccessStatusCode();
+
+        var quizA1Draft = await ReadJsonAsync(await teacherA.PostAsJsonAsync($"/api/v1/classes/{clsA1Id}/quizzes", new
+        {
+            title = $"Đề A1 Nháp {tag}",
+            selectionMode = "MANUAL",
+            maxScore = 10m,
+            durationMinutes = 15,
+            questions = new[] { new { questionId = qA1, position = 1, maxPoints = 10m } }
+        }));
+        var quizA1DraftId = quizA1Draft.GetProperty("id").GetGuid();
+        var quizA1DraftRowVer = quizA1Draft.GetProperty("rowVersion").GetInt32();
+
+        // Cross-class question on PUT/PATCH update -> 400 Bad Request
+        Assert.Equal(HttpStatusCode.BadRequest, (await teacherA.PutAsJsonAsync($"/api/v1/quizzes/{quizA1DraftId}", new
+        {
+            title = $"Đề A1 Nháp {tag}",
+            selectionMode = "MANUAL",
+            maxScore = 10m,
+            durationMinutes = 15,
+            maxAttempts = 1,
+            strictClose = true,
+            showResultPolicy = "IMMEDIATE",
+            showCorrectAnswers = true,
+            maxViolations = 5,
+            autoSubmitOnLimit = true,
+            rowVersion = quizA1DraftRowVer,
+            questions = new[] { new { questionId = qA2, position = 1, maxPoints = 10m } }
+        })).StatusCode);
+
+        var quizA2 = await ReadJsonAsync(await teacherA.PostAsJsonAsync("/api/v1/quizzes", new
+        {
+            classId = clsA2Id,
+            title = $"Đề A2 {tag}",
+            selectionMode = "MANUAL",
+            maxScore = 10m,
+            durationMinutes = 20,
+            questions = new[] { new { questionId = qA2, position = 1, maxPoints = 10m } }
+        }));
+        var quizA2Id = quizA2.GetProperty("id").GetGuid();
+
+        var quizAdm = await ReadJsonAsync(await admin.PostAsJsonAsync("/api/v1/quizzes", new
+        {
+            classId = clsAdmId,
+            title = $"Đề Admin riêng {tag}",
+            selectionMode = "MANUAL",
+            maxScore = 10m,
+            durationMinutes = 20,
+            questions = new[] { new { questionId = qAdm, position = 1, maxPoints = 10m } }
+        }));
+        var quizAdmId = quizAdm.GetProperty("id").GetGuid();
+
+        // 2. GET /api/v1/quizzes?classId=... strictly isolates clsA1 vs clsA2 for Teacher A
+        var listA1 = (await ReadJsonAsync(await teacherA.GetAsync($"/api/v1/quizzes?classId={clsA1Id}")))
+            .EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+        Assert.Contains(quizA1PubId, listA1);
+        Assert.Contains(quizA1DraftId, listA1);
+        Assert.DoesNotContain(quizA2Id, listA1);
+
+        var listA2 = (await ReadJsonAsync(await teacherA.GetAsync($"/api/v1/quizzes?classId={clsA2Id}")))
+            .EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+        Assert.Contains(quizA2Id, listA2);
+        Assert.DoesNotContain(quizA1PubId, listA2);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/v1/quizzes", new
+        {
+            classId = clsA1Id, title = "Cross class", selectionMode = "MANUAL", maxScore = 10m,
+            durationMinutes = 15, questions = new[] { new { questionId = qA2, position = 1, maxPoints = 10m } }
+        })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/api/v1/quizzes/{quizA1PubId}/manual-grading")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacherB.GetAsync($"/api/v1/classes/{clsA1Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await teacherB.PatchAsJsonAsync($"/api/v1/classes/{clsA1Id}", new { name = "Other", rowVersion = 1 })).StatusCode);
+
+        {
+            var outsider = teacherB;
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.PostAsJsonAsync("/api/v1/quizzes", new
+            {
+                classId = clsA1Id,
+                title = "Cross create",
+                selectionMode = "MANUAL",
+                maxScore = 10m,
+                durationMinutes = 15
+            })).StatusCode);
+
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.PostAsJsonAsync($"/api/v1/classes/{clsA1Id}/quizzes", new
+            {
+                title = "Cross create route",
+                selectionMode = "MANUAL",
+                maxScore = 10m,
+                durationMinutes = 15
+            })).StatusCode);
+
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync($"/api/v1/quizzes?classId={clsA1Id}")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync($"/api/v1/classes/{clsA1Id}/quizzes")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync($"/api/v1/quizzes/{quizA1PubId}")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync($"/api/v1/quizzes/{quizA1PubId}/preview")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync($"/api/v1/quizzes/{quizA1PubId}/manual-grading")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.PostAsync($"/api/v1/quizzes/{quizA1PubId}/revoke", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.PostAsync($"/api/v1/quizzes/{quizA1PubId}/close", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.PostAsync($"/api/v1/quizzes/{quizA1DraftId}/publish", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.PatchAsJsonAsync($"/api/v1/quizzes/{quizA1DraftId}", new
+            {
+                title = "Hack",
+                selectionMode = "MANUAL",
+                maxScore = 10m,
+                durationMinutes = 15,
+                maxAttempts = 1,
+                strictClose = true,
+                showResultPolicy = "IMMEDIATE",
+                showCorrectAnswers = true,
+                maxViolations = 5,
+                autoSubmitOnLimit = true,
+                rowVersion = quizA1DraftRowVer
+            })).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.DeleteAsync($"/api/v1/quizzes/{quizA1DraftId}")).StatusCode);
+        }
+
+        // ADMIN calling GET /api/v1/quizzes without classId sees quizzes across all classes
+        var listAdm = (await ReadJsonAsync(await admin.GetAsync("/api/v1/quizzes")))
+            .EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+        Assert.Contains(quizAdmId, listAdm);
+        Assert.Contains(quizA1PubId, listAdm);
+        Assert.Contains(quizA2Id, listAdm);
+
+        // 4. STUDENT only sees PUBLISHED quizzes of clsA1 (never DRAFT, never clsA2, 403 on clsA2 filter)
+        var stuList = (await ReadJsonAsync(await student.GetAsync("/api/v1/quizzes")))
+            .EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+        Assert.Contains(quizA1PubId, stuList);
+        Assert.DoesNotContain(quizA1DraftId, stuList);
+        Assert.DoesNotContain(quizA2Id, stuList);
+        Assert.Equal(HttpStatusCode.Forbidden, (await student.GetAsync($"/api/v1/quizzes?classId={clsA2Id}")).StatusCode);
+
+        // 5. Teacher A can delete own draft quiz -> 204 NoContent (and unused clsB var check)
+        Assert.NotEqual(Guid.Empty, clsBId);
+        Assert.Equal(HttpStatusCode.NoContent, (await teacherA.DeleteAsync($"/api/v1/quizzes/{quizA1DraftId}")).StatusCode);
+        var afterDeleteList = (await ReadJsonAsync(await teacherA.GetAsync($"/api/v1/quizzes?classId={clsA1Id}")))
+            .EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+        Assert.DoesNotContain(quizA1DraftId, afterDeleteList);
     }
 }

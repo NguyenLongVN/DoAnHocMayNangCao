@@ -42,11 +42,12 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"dqt_qb_t_{tag}@gmail.com", "TEACHER");
 
         // Ensure teacher is active in MATH subject
-        await ReadJsonAsync(await teacher.PostAsJsonAsync("/api/v1/classes", new
+        var cls = await ReadJsonAsync(await teacher.PostAsJsonAsync("/api/v1/classes", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
             name = $"Diverse QB Class {tag}"
         }));
+        var classId = cls.GetProperty("id").GetGuid();
 
         var topicRes = await ReadJsonAsync(await teacher.PostAsJsonAsync("/api/v1/topics", new
         {
@@ -62,6 +63,7 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         var invalidOrderRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "MULTI",
             interactionType = "ORDERING",
             content = "Sắp xếp 2 bước?",
@@ -79,6 +81,7 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         var invalidBlankRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "MULTI",
             interactionType = "FILL_BLANK",
             content = "Từ khóa {{1}}",
@@ -95,6 +98,7 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         var invalidMatchRes = await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "MULTI",
             interactionType = "MATCHING",
             content = "Nối 1 cặp",
@@ -114,6 +118,7 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         var tfGroup = await ReadJsonAsync(await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "MULTI",
             interactionType = "TRUE_FALSE_GROUP",
             content = "Xét các mệnh đề SQL:",
@@ -138,6 +143,7 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         var essay = await ReadJsonAsync(await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "SHORT",
             interactionType = "ESSAY",
             content = "Phân tích ưu nhược điểm của chỉ mục B-Tree",
@@ -150,11 +156,15 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         Assert.Equal("ESSAY", essayDetail.GetProperty("interactionType").GetString());
     }
 
-    [Fact]
-    public async Task Quiz_StructuredTypes_StripSecretsFromSnapshot_AndAutoGradePartialCredit()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Quiz_StructuredTypes_StripSecretsFromSnapshot_AndAutoGradePartialCredit(bool asAdmin)
     {
         var tag = Guid.NewGuid().ToString("N")[..8];
         var (teacher, _, _, _) = await factory.CreateAuthenticatedClientAsync($"dqt_qz_t_{tag}@gmail.com", "TEACHER");
+        var (admin, adminId, _, _) = await factory.CreateAuthenticatedClientAsync($"grader_{tag}@gmail.com", "ADMIN");
+        var grader = asAdmin ? admin : teacher;
         var (student, _, _, _) = await factory.CreateAuthenticatedClientAsync($"dqt_qz_s_{tag}@gmail.com");
 
         var cls = await ReadJsonAsync(await teacher.PostAsJsonAsync("/api/v1/classes", new
@@ -179,6 +189,7 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         var qTfId = (await ReadJsonAsync(await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "MULTI",
             interactionType = "TRUE_FALSE_GROUP",
             content = "Đánh giá 4 phát biểu",
@@ -199,6 +210,7 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         var qMatchId = (await ReadJsonAsync(await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "MULTI",
             interactionType = "MATCHING",
             content = "Ghép từ khóa SQL",
@@ -221,6 +233,7 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         var qBlankId = (await ReadJsonAsync(await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "MULTI",
             interactionType = "FILL_BLANK",
             content = "Dùng {{1}} để sắp xếp và {{2}} để lọc nhóm.",
@@ -239,6 +252,7 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         var qOrderId = (await ReadJsonAsync(await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "MULTI",
             interactionType = "ORDERING",
             content = "Sắp xếp 3 bước",
@@ -259,6 +273,7 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         var qEssayId = (await ReadJsonAsync(await teacher.PostAsJsonAsync("/api/v1/questions", new
         {
             subjectId = SubjectConfiguration.MathSubjectId,
+            classId,
             type = "SHORT",
             interactionType = "ESSAY",
             content = "Trình bày vai trò của khóa ngoại",
@@ -373,17 +388,18 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         Assert.Equal(10m, submitJson.GetProperty("finalScore").GetDecimal());
 
         // Manual grading queue contains only ESSAY
-        var queue = await ReadJsonAsync(await teacher.GetAsync($"/api/v1/quizzes/{quizId}/manual-grading"));
+        var queue = await ReadJsonAsync(await grader.GetAsync($"/api/v1/quizzes/{quizId}/manual-grading"));
         Assert.Equal(1, queue.GetArrayLength());
         var essayRow = queue[0];
         Assert.Equal("ESSAY", essayRow.GetProperty("interaction_type").GetString());
         var essayAnswerId = essayRow.GetProperty("answer_id").GetGuid();
 
         // Teacher grades essay 4.00 => finalScore becomes 14.00
-        var gradeJson = await ReadJsonAsync(await teacher.PatchAsJsonAsync(
+        var gradeJson = await ReadJsonAsync(await grader.PatchAsJsonAsync(
             $"/api/v1/attempts/{attemptId}/answers/{essayAnswerId}/grade",
             new { awardedPoints = 4m, feedback = "Tốt" }));
         Assert.Equal(14m, gradeJson.GetProperty("finalScore").GetDecimal());
+        if (asAdmin) await ClassAuditAssert.Recorded(admin, adminId, classId, attemptId, "ATTEMPT_GRADED");
 
         var result = await ReadJsonAsync(await student.GetAsync($"/api/v1/attempts/{attemptId}/result"));
         Assert.Equal(14m, result.GetProperty("finalScore").GetDecimal());
@@ -412,6 +428,7 @@ public sealed class DiverseQuestionTypesTests(TestWebAppFactory factory)
         {
             title = "Đề kiểm tra đa dạng",
             assignmentType = "EXAM",
+            status = "DRAFT",
             maxScore = 15m,
             showCorrectAnswers = true,
             publishGradesPolicy = "AFTER_GRADING"
