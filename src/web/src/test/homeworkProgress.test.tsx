@@ -8,9 +8,9 @@ import { getHomeworkProgressStatus } from '../lib/homeworkProgress';
 import { useAuthStore } from '../stores/authStore';
 import * as apiClient from '../lib/api-client';
 
-function renderClassAssignments(userId: string) {
+function renderClassAssignments(userId: string, sysRole: 'TEACHER' | 'STUDENT' = 'STUDENT') {
   useAuthStore.setState({
-    user: { id: userId, email: `${userId}@gmail.com`, fullName: userId, sysRole: 'STUDENT', status: 'ACTIVE' },
+    user: { id: userId, email: `${userId}@gmail.com`, fullName: userId, sysRole, status: 'ACTIVE' },
     accessToken: 'tok',
     isBootstrapped: true,
     isAccountLocked: false,
@@ -138,10 +138,10 @@ describe('Student HOMEWORK progress badges in ClassDetailPage', () => {
       return [];
     });
 
-    renderClassAssignments('teacher-1');
+    renderClassAssignments('teacher-1', 'TEACHER');
 
     expect(await screen.findByText('Đã xuất bản')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Chỉnh sửa' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xem chi tiết' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Xem bài nộp & phản hồi' })).toBeInTheDocument();
   });
 

@@ -130,7 +130,7 @@ describe('ExamQuestionCardEditor Card Style & Dashed Bottom Bar', () => {
 
     const bankBtn = screen.getByRole('button', { name: /\+ Chọn từ ngân hàng/i });
     const addBtn = screen.getByRole('button', { name: /\+ Thêm câu hỏi/i });
-    const importBtn = screen.getByRole('button', { name: /\+ Nhập từ Word \/ PDF/i });
+    const importBtn = screen.getByRole('button', { name: /\+ Nhập từ DOCX \/ PDF/i });
     expect(bankBtn).toBeInTheDocument();
     expect(addBtn).toBeInTheDocument();
     expect(importBtn).toBeInTheDocument();
